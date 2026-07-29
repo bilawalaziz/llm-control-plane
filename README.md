@@ -68,6 +68,48 @@ be quoted as a precise figure.
 Raw locust output, CSVs and captured machine state:
 [`loadtest/results/ab/`](loadtest/results/ab/).
 
+### What the gateway itself costs — measured per stage
+
+The A/B above resolves the gateway's overhead only at concurrency 1, because a
+serialising backend buries 10 ms under seconds of queueing. **Raising
+`OLLAMA_NUM_PARALLEL` to 4 did not fix that** — it replaced queueing with
+variance. At 50 users the gateway came out *faster than no gateway* on every
+percentile, which is not a result, it is the signature of noise exceeding the
+signal. That run is kept with its own post-mortem in
+[`loadtest/results/ab-np4/`](loadtest/results/ab-np4/).
+
+The measurement that does work does not involve the backend at all. Every stage
+is already instrumented, so the gateway's cost can be read directly from
+`lcp_stage_duration_seconds` and the backend's variance never enters it:
+
+| stage | mean | what it is |
+|---|---|---|
+| cache lookup | 2.452 ms | Redis GET, key derivation |
+| admission | 1.593 ms | tiktoken estimate + atomic Redis check-and-reserve |
+| auth | 0.171 ms | JWT signature verification |
+| policy | 0.031 ms | entitlement and routing decision |
+| **total** | **4.25 ms** | |
+| *upstream, for scale* | *1223.6 ms* | |
+
+Taken over 415 requests of the 512-prompt cache arm. **Mean, not p50** — the
+histogram buckets are coarse at this scale and a percentile would be a
+stretch of them.
+
+Two things follow that the end-to-end number could not tell you:
+
+- **The cache lookup is the most expensive thing the gateway does**, and it runs
+  on every request including the ones that miss. With the cache disabled the
+  overhead is closer to 1.8 ms. That is a real trade, not a free feature.
+- **~4.25 ms of the ~10 ms seen end-to-end at concurrency 1 is in instrumented
+  stages.** The remainder is ASGI framing, HTTP hop and response assembly, which
+  these timers do not cover. Both numbers are honest; they measure different
+  boundaries, and neither is "the" overhead on its own.
+
+**This should have been the first attempt rather than the third.** Two load-test
+campaigns went into trying to see 4 ms through a backend with seconds of
+variance, when the instrumentation to measure it directly was already in the
+request path.
+
 ### What the cache does — hit rate against workload repeat rate
 
 **A cache hit rate on its own is not a result.** Feed any cache eight distinct
