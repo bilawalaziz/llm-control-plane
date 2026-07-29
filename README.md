@@ -16,6 +16,19 @@ them.
 
 ## Results
 
+> ⚠️ **These numbers predate the router.** They were taken against a
+> single-backend path, before routing, failover, circuit breaking and the cache
+> were wired in. They remain accurate for what they measure — the proxy overhead
+> of the step-2 gateway — and they are **not** a measurement of the system as it
+> now stands. Re-running them against the three-backend path is the next piece of
+> work, and no figure here should be quoted as the gateway's current cost or
+> latency until that happens.
+>
+> The backend set also changed after these runs: `mistral:latest` was dropped
+> because llama + phi + mistral is 7.9 GB against ~6.0 GB usable, and a set that
+> does not fit does not fail — it pages, at roughly 54s per reload, which a load
+> test would report as gateway latency.
+
 ### Baseline: backend direct, no gateway in the path
 
 `llama3.2:1b` on host Ollama 0.32.1, `max_tokens=64`, `temperature=0`,
