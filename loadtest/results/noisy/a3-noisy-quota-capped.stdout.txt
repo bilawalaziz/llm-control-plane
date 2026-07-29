@@ -1,35 +1,35 @@
-[2026-07-29 19:42:42,786] FX507ZV4/INFO/locust.main: Starting Locust 2.46.2
-[2026-07-29 19:42:42,787] FX507ZV4/INFO/locust.main: Run time limit set to 120 seconds
+[2026-07-29 20:51:35,413] FX507ZV4/INFO/locust.main: Starting Locust 2.46.2
+[2026-07-29 20:51:35,413] FX507ZV4/INFO/locust.main: Run time limit set to 120 seconds
 [warmup] noisy-neighbour against http://127.0.0.1:8080, model=llama3.2:1b
-[warmup] llama3.2:1b: cold=0.20s warm=0.18s..0.20s
-[2026-07-29 19:42:43,367] FX507ZV4/INFO/locust.runners: Ramping to 20 users at a rate of 20.00 per second
-[2026-07-29 19:42:43,368] FX507ZV4/INFO/locust.runners: All users spawned: {"NoisyUser": 18, "VictimUser": 2} (20 total users)
-[2026-07-29 19:43:42,797] FX507ZV4/WARNING/root: CPU usage above 90%! This may constrain your throughput and may even give inconsistent response time measurements! See https://docs.locust.io/en/stable/running-distributed.html for how to distribute the load over multiple CPU cores or machines
-[2026-07-29 19:44:42,593] FX507ZV4/INFO/locust.main: --run-time limit reached, shutting down
-[2026-07-29 19:44:42,625] FX507ZV4/WARNING/locust.runners: CPU usage was too high at some point during the test! See https://docs.locust.io/en/stable/running-distributed.html for how to distribute the load over multiple CPU cores or machines
-[2026-07-29 19:44:42,625] FX507ZV4/INFO/locust.main: Shutting down (exit code 1)
+[warmup] llama3.2:1b: cold=0.10s warm=0.09s..0.10s
+[2026-07-29 20:51:35,699] FX507ZV4/INFO/locust.runners: Ramping to 20 users at a rate of 20.00 per second
+[2026-07-29 20:51:35,699] FX507ZV4/INFO/locust.runners: All users spawned: {"NoisyUser": 18, "VictimUser": 2} (20 total users)
+[2026-07-29 20:52:05,416] FX507ZV4/WARNING/root: CPU usage above 90%! This may constrain your throughput and may even give inconsistent response time measurements! See https://docs.locust.io/en/stable/running-distributed.html for how to distribute the load over multiple CPU cores or machines
+[2026-07-29 20:53:35,318] FX507ZV4/INFO/locust.main: --run-time limit reached, shutting down
+[2026-07-29 20:53:35,337] FX507ZV4/WARNING/locust.runners: CPU usage was too high at some point during the test! See https://docs.locust.io/en/stable/running-distributed.html for how to distribute the load over multiple CPU cores or machines
+[2026-07-29 20:53:35,337] FX507ZV4/INFO/locust.main: Shutting down (exit code 1)
 Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
 --------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
-POST     noisy total                                                                    71404 71241(99.77%) |     26       2    6730     14 |  595.85      594.49
-POST     noisy ttft                                                                       163     0(0.00%) |   5332     407    6375   5700 |    1.36        0.00
-POST     victim total                                                                      84     0(0.00%) |   1756     402    6488    600 |    0.70        0.00
-POST     victim ttft                                                                       84     0(0.00%) |   1434     176    6099    240 |    0.70        0.00
+POST     noisy total                                                                   186585 186497(99.95%) |      9       0    5774      7 | 1555.89     1555.16
+POST     noisy ttft                                                                        88     0(0.00%) |   4337     276    5451   4900 |    0.73        0.00
+POST     victim total                                                                     106     0(0.00%) |    856     293    5520    420 |    0.88        0.00
+POST     victim ttft                                                                      106     0(0.00%) |    578     101    5166    120 |    0.88        0.00
 --------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
-         Aggregated                                                                     71735 71241(99.31%) |     42       2    6730     14 |  598.61      594.49
+         Aggregated                                                                    186885 186497(99.79%) |     12       0    5774      7 | 1558.39     1555.16
 
 Response time percentiles (approximated)
 Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
 --------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
-POST     noisy total                                                                            14     15     16     17     19     21     25     31   6100   6500   6700  71404
-POST     noisy ttft                                                                           5700   5800   5900   5900   6000   6100   6300   6400   6400   6400   6400    163
-POST     victim total                                                                          610    670   1200   4100   6100   6200   6300   6500   6500   6500   6500     84
-POST     victim ttft                                                                           240    330   1000   3800   5800   5900   6000   6100   6100   6100   6100     84
+POST     noisy total                                                                             7      8      8      9     10     11     13     14     54   5300   5800 186585
+POST     noisy ttft                                                                           4900   5000   5000   5100   5100   5200   5300   5500   5500   5500   5500     88
+POST     victim total                                                                          420    450    460    470   2100   5200   5300   5400   5500   5500   5500    106
+POST     victim ttft                                                                           120    120    130    130   1900   4900   5000   5200   5200   5200   5200    106
 --------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
-         Aggregated                                                                             14     15     16     17     19     21     26     66   6100   6500   6700  71735
+         Aggregated                                                                              7      8      8      9     10     11     13     14   1500   5300   5800 186885
 
 Error report
 # occurrences      Error                                                                                               
 ------------------|---------------------------------------------------------------------------------------------------------------------------------------------
-71241              POST noisy total: RuntimeError('HTTP 429: {"error":{"message":"monthly quota of $0.00 exhausted for tenant \'noisy\' (used $0.0015)","type":"rate_limit_error"}}')
+186497             POST noisy total: RuntimeError('HTTP 429: {"error":{"message":"monthly quota of $0.00 exhausted for tenant \'noisy\' (used $0.0008)","type":"rate_limit_error"}}')
 ------------------|---------------------------------------------------------------------------------------------------------------------------------------------
 
