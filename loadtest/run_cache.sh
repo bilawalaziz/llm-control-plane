@@ -31,31 +31,49 @@ export LOADTEST_TOKEN
 # Each pool size gets a fresh gateway *and* a flushed cache. Carrying entries
 # between arms would credit the next arm with the previous one's warm keys, and
 # the whole point is that each arm's hit rate follows from its own repeat rate.
+for SF in false true; do
 for UNIQUE in 8 64 512; do
-  echo "=== ${UNIQUE} distinct prompts ==="
+  echo "=== ${UNIQUE} distinct prompts, single_flight=${SF} ==="
+  export LCP_CACHE_SINGLE_FLIGHT="$SF"
   docker exec lcp-redis sh -c "redis-cli --scan --pattern 'lcp:cache:*' | xargs -r redis-cli del" >/dev/null 2>&1 || true
 
   "$PY" -m uvicorn llm_control_plane.main:app \
     --host 127.0.0.1 --port "$PORT" --log-level warning \
-    > "${OUT}/gateway-u${UNIQUE}.log" 2>&1 &
+    > "${OUT}/gateway-u${UNIQUE}-sf${SF}.log" 2>&1 &
   GW=$!
   for _ in $(seq 1 100); do
     curl -sf "http://127.0.0.1:${PORT}/healthz" >/dev/null && break
     sleep 0.5
   done
 
+  # One real request before committing to the arm. run_ab.sh has carried this
+  # since a campaign silently measured 50,524 auth failures and wrote plausible
+  # CSVs full of percentiles for the error path; the same applies here.
+  PROBE="$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+    "http://127.0.0.1:${PORT}/v1/chat/completions" \
+    -H "Authorization: Bearer ${LOADTEST_TOKEN}" -H 'content-type: application/json' \
+    -d "{\"model\":\"${LOADTEST_MODEL:-llama3.2:1b}\",\"max_tokens\":1,\"messages\":[{\"role\":\"user\",\"content\":\"probe\"}]}")"
+  if [ "$PROBE" != "200" ]; then
+    echo "preflight returned HTTP ${PROBE}; refusing to measure the error path" >&2
+    kill "$GW" 2>/dev/null || true
+    exit 1
+  fi
+  # The probe just populated a cache entry. Flush again so the arm starts cold.
+  docker exec lcp-redis sh -c "redis-cli --scan --pattern 'lcp:cache:*' | xargs -r redis-cli del" >/dev/null 2>&1 || true
+
   LOADTEST_UNIQUE_PROMPTS="$UNIQUE" "$LOCUST" \
     -f "${REPO_ROOT}/loadtest/locustfile_gateway.py" \
     --headless -u "$USERS" -r "$USERS" -t "$RUNTIME" \
-    --csv "${OUT}/u${UNIQUE}" --only-summary \
-    > "${OUT}/u${UNIQUE}.stdout.txt" 2>&1 || true
+    --csv "${OUT}/u${UNIQUE}-sf${SF}" --only-summary \
+    > "${OUT}/u${UNIQUE}-sf${SF}.stdout.txt" 2>&1 || true
 
   # Scrape the gateway's own counters before it goes away. locust cannot see
   # these -- a cache hit and a miss are both HTTP 200 from its side.
-  curl -s "http://127.0.0.1:${PORT}/metrics" > "${OUT}/u${UNIQUE}.metrics.txt"
+  curl -s "http://127.0.0.1:${PORT}/metrics" > "${OUT}/u${UNIQUE}-sf${SF}.metrics.txt"
 
   kill "$GW" 2>/dev/null || true
   wait "$GW" 2>/dev/null || true
+done
 done
 
 echo
