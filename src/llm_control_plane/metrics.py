@@ -62,6 +62,18 @@ BREAKER_STATE = Gauge(
     "Circuit breaker state: 0 closed, 1 half-open, 2 open.",
     labelnames=("backend",),
 )
+CONCURRENCY_REJECTIONS = Counter(
+    "lcp_concurrency_rejections_total",
+    "Requests refused because the tenant was already at its in-flight ceiling. "
+    "Distinct from a quota rejection: the tenant has budget, it is holding too "
+    "much of a shared backend at once.",
+    labelnames=("tenant",),
+)
+CONCURRENCY_IN_FLIGHT = Gauge(
+    "lcp_concurrency_in_flight",
+    "Requests currently occupying a backend slot, per tenant.",
+    labelnames=("tenant",),
+)
 QUOTA_REJECTIONS = Counter(
     "lcp_quota_rejections_total", "Requests refused by pre-flight admission control.",
     labelnames=("reason",),
