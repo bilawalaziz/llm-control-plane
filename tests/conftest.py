@@ -104,7 +104,17 @@ def _reset_stubs(stub: StubBackend, stub_b: StubBackend) -> None:
 
 @pytest.fixture
 def settings() -> Settings:
-    return Settings(database_url=TEST_DATABASE_URL, enabled_backends="cheap")
+    """Baseline settings for tests that are not about auth.
+
+    Every field that matters is set explicitly rather than inherited from the
+    ambient environment, so the suite behaves the same on a machine with a .env
+    file as on one without.
+    """
+    return Settings(
+        database_url=TEST_DATABASE_URL,
+        enabled_backends="cheap",
+        auth_required=False,
+    )
 
 
 def spec_for(backend: StubBackend, name: str, **kwargs) -> BackendSpec:
@@ -123,14 +133,15 @@ def stub_spec(stub: StubBackend) -> BackendSpec:
 @pytest_asyncio.fixture
 async def gateway(settings: Settings, stub_spec: BackendSpec) -> AsyncIterator:
     """(httpx client bound to a live gateway, the app object)."""
-    async for item in _make_gateway(settings, [stub_spec]):
+    async for item in make_gateway(settings, [stub_spec]):
         yield item
 
 
-async def _make_gateway(settings: Settings, backends: list[BackendSpec]):
+async def make_gateway(settings: Settings, backends: list[BackendSpec], **kwargs):
+    """Start a gateway on a real port. ``kwargs`` are forwarded to ``create_app``."""
     from llm_control_plane.app import create_app
 
-    app = create_app(settings, backends=backends)
+    app = create_app(settings, backends=backends, **kwargs)
     server = ThreadedServer(app)
     server.start()
     try:

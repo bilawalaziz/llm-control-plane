@@ -43,6 +43,22 @@ class Settings(BaseSettings):
     # --- infrastructure ------------------------------------------------------
     database_url: str = "postgresql+asyncpg://lcp:lcp@localhost:5433/lcp"
 
+    # --- auth ----------------------------------------------------------------
+    # HS256 shared secret. Never committed; overridden from the environment.
+    # A symmetric secret is fine for a single-issuer, single-verifier gateway;
+    # the moment a third party needs to mint tokens this should become RS256
+    # with a published JWKS, and the algorithm is configurable for that reason.
+    jwt_secret: str = "dev-only-not-a-real-secret"
+    jwt_algorithm: str = "HS256"
+    jwt_audience: str = "llm-control-plane"
+    jwt_issuer: str = "llm-control-plane-dev"
+    # Entitlements live server-side, not in the token. See principals.py.
+    principals_file: str = "config/principals.json"
+    # Exists so the step-2 baseline measurement could run without auth in the
+    # path. Startup logs a warning when it is off, because an auth-optional
+    # gateway that nobody noticed is an incident report waiting to happen.
+    auth_required: bool = True
+
     # --- limits --------------------------------------------------------------
     max_request_bytes: int = 256 * 1024
 

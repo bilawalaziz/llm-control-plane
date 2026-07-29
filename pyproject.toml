@@ -36,7 +36,11 @@ where = ["src"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
-filterwarnings = ["ignore::DeprecationWarning"]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    # Test JWT secrets are short on purpose; production secrets come from env.
+    "ignore::jwt.warnings.InsecureKeyLengthWarning",
+]
 
 [tool.ruff]
 line-length = 100
