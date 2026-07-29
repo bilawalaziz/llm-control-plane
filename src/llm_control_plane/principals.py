@@ -35,6 +35,12 @@ class Principal:
     # Per-request ceiling, applied on top of the global cap. A tenant on a small
     # plan should not be able to issue a single enormous generation.
     max_output_tokens: int | None = None
+    # How this tenant's traffic is ordered across backends when it does not name
+    # a model: cheapest | fastest | quality. None inherits the service default.
+    # It is an entitlement, not a request parameter, for the same reason quotas
+    # are: a caller must not be able to promote itself to the expensive tier by
+    # editing its own request body.
+    routing_policy: str | None = None
 
     def may_use(self, model: str) -> bool:
         # An empty allow-list means "nothing", not "everything". Policy
@@ -73,6 +79,7 @@ class PrincipalStore:
                 monthly_usd_quota=float(entry["monthly_usd_quota"]),
                 allowed_models=tuple(entry.get("allowed_models") or ()),
                 max_output_tokens=entry.get("max_output_tokens"),
+                routing_policy=entry.get("routing_policy"),
             )
             principals[principal.subject] = principal
         return cls(principals)

@@ -58,6 +58,7 @@ decision_log = Table(
     Column("cache_hit", Boolean, nullable=False, default=False),
     Column("decision", String(32), nullable=False),
     Column("matched_rule", String(128), nullable=True),
+    Column("attempts", Integer, nullable=False, default=1),
     Column("status_code", Integer, nullable=False, default=0),
     Column("request_hash", String(64), nullable=False),
     Column("error", String(256), nullable=True),
@@ -86,6 +87,10 @@ class DecisionRecord:
     cache_hit: bool = False
     decision: str = "pending"
     matched_rule: str | None = None
+    # How many backends were tried. 1 is the normal case; >1 means failover
+    # happened, which is worth being able to query for without reconstructing it
+    # from the metrics.
+    attempts: int = 1
     status_code: int = 0
     request_hash: str = ""
     error: str | None = None

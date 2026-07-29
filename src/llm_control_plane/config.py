@@ -75,16 +75,31 @@ class Settings(BaseSettings):
 
     # --- backends ------------------------------------------------------------
     ollama_base_url: str = "http://localhost:11434"
-    enabled_backends: str = Field(default="cheap")
+    enabled_backends: str = Field(default="cheap,mid,expensive")
+    # Ordering applied when the caller does not name a model: cheapest | fastest
+    # | quality. 'fastest' reads each backend's observed rolling p95, not a
+    # static guess, so it needs traffic before it means anything.
+    routing_policy: str = "cheapest"
 
+    # The three tiers are chosen to be *co-resident*, not to be the most capable
+    # models available. Measured on the development host: an 8188 MiB card with
+    # ~2174 MiB held permanently by an unrelated process, so models get ~6.0 GB.
+    # These three total 4.54 GB on disk and stay loaded together.
+    #
+    # mistral:latest (4.37 GB) was the original 'expensive' tier and is still in
+    # the rate card, but it does not fit alongside the other two. Routing across
+    # a set that does not fit does not fail — Ollama evicts and reloads, each
+    # reload costing ~54s — so a load test would silently measure paging and
+    # report it as gateway latency. That is the exact failure this project is
+    # supposed to detect, so it must not be built into its own defaults.
     @property
     def backends(self) -> list[BackendSpec]:
         base = self.ollama_base_url
         return [
-            BackendSpec(name="cheap", base_url=base, model="llama3.2:1b", tier="cheap",
+            BackendSpec(name="cheap", base_url=base, model="qwen3.5:0.8b", tier="cheap",
                         quality=1),
-            BackendSpec(name="mid", base_url=base, model="phi3:mini", tier="mid", quality=2),
-            BackendSpec(name="expensive", base_url=base, model="mistral:latest",
+            BackendSpec(name="mid", base_url=base, model="llama3.2:1b", tier="mid", quality=2),
+            BackendSpec(name="expensive", base_url=base, model="phi3:mini",
                         tier="expensive", quality=3),
         ]
 

@@ -37,6 +37,20 @@ class ModelRate:
 
 # Prices below are the source's per-token figures multiplied by 1,000.
 RATE_CARD: dict[str, ModelRate] = {
+    "qwen3.5:0.8b": ModelRate(
+        local_model="qwen3.5:0.8b",
+        hosted_equivalent="qwen/qwen-2.5-0.5b-instruct",
+        usd_per_1k_input=0.000020,
+        usd_per_1k_output=0.000040,
+        exact_match=False,
+        note=(
+            "No hosted listing for this model at this parameter count. Priced as the "
+            "nearest listed sub-1B model of the same family (0.5B vs 0.8B). This is a "
+            "substitution, not a quote — and the smallest tier is where a modelled "
+            "rate is least trustworthy, because hosted providers rarely serve models "
+            "this small at all."
+        ),
+    ),
     "llama3.2:1b": ModelRate(
         local_model="llama3.2:1b",
         hosted_equivalent="meta-llama/llama-3.2-1b-instruct",

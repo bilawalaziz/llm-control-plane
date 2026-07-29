@@ -173,8 +173,12 @@ def create_app(
         try:
             principal = service.authenticate(request.headers.get("authorization"), record)
             service.validate(payload)
-            spec = service.select_backend(payload, principal, record)
-            admission = await service.admit(payload, principal, spec, record)
+            candidates = service.select_candidates(payload, principal, record)
+            # Admission reserves against the *first* candidate's rate. If
+            # failover moves the request to a different tier the settlement path
+            # reconciles the difference against the real usage, so the reserved
+            # amount is a ceiling rather than a prediction either way.
+            admission = await service.admit(payload, principal, candidates[0], record)
         except GatewayError as exc:
             record.decision = _decision_for(exc)
             record.status_code = exc.status_code
@@ -191,7 +195,7 @@ def create_app(
         if wants_stream:
             return StreamingResponse(
                 service.run_stream(
-                    spec, payload, record,
+                    candidates, payload, record,
                     forward_usage=forward_usage, started=started, headers=upstream_headers,
                     principal=principal, admission=admission,
                 ),
@@ -206,7 +210,7 @@ def create_app(
 
         try:
             body = await service.run_complete(
-                spec, payload, record, headers=upstream_headers
+                candidates, payload, record, headers=upstream_headers
             )
         except GatewayError as exc:
             record.decision = "upstream_error"

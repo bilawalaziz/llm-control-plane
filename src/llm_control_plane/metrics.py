@@ -81,6 +81,20 @@ UPSTREAM_ERRORS = Counter(
 ROUTED = Counter(
     "lcp_routed_total", "Requests dispatched to a backend.", labelnames=("backend",)
 )
+FAILOVERS = Counter(
+    "lcp_failovers_total",
+    "Requests that moved to the next candidate after a backend failed.",
+    labelnames=("from_backend", "to_backend"),
+)
+FAILOVER_EXHAUSTED = Counter(
+    "lcp_failover_exhausted_total",
+    "Requests where every candidate backend failed.",
+)
+ALL_BACKENDS_OPEN = Counter(
+    "lcp_all_backends_open_total",
+    "Requests refused because every permitted backend had an open breaker. "
+    "Distinct from a policy denial: the caller was entitled, the fleet was not available.",
+)
 DECISION_LOG_WRITE_FAILURES = Counter(
     "lcp_decision_log_write_failures_total", "Decision-log rows that could not be persisted."
 )
