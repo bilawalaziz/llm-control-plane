@@ -18,9 +18,8 @@ import random
 import time
 
 import requests
-from locust import User, task
-
 from common import MAX_TOKENS, PROMPTS, chat_payload, iter_sse_content
+from locust import User, task
 
 
 class StreamingChatUser(User):

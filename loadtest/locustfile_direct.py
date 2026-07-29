@@ -12,10 +12,9 @@ from __future__ import annotations
 
 import os
 
-from locust import constant, events
-
 from chat_user import StreamingChatUser
 from common import DIRECT_MODEL, OLLAMA_BASE, warm_models
+from locust import constant, events
 
 
 @events.test_start.add_listener

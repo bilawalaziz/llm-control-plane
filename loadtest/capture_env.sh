@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Record the state of the machine at the moment a measurement is taken.
+#
+# This exists because of a mistake worth keeping: the first baseline in this
+# repo was taken while the GPU was still recovering from having a 4.6 GB model
+# resident, and ran ~2.6x slower than the same test does on a settled machine.
+# Nothing in the captured environment file said so, and the only reason it was
+# caught was that a later run through the gateway came out *faster* than the
+# no-gateway baseline -- an impossible result that turned out to be a real one
+# about the machine rather than the code.
+#
+# So: residency and clocks get written down next to every number now.
+#   usage: capture_env.sh <label> <output-file>
+set -uo pipefail
+
+LABEL="${1:?label required}"
+OUT="${2:?output file required}"
+
+{
+  echo "--- ${LABEL} @ $(date -Is) ---"
+  echo "gpu: $(nvidia-smi --query-gpu=name,memory.total,memory.used,clocks.sm,temperature.gpu,utilization.gpu --format=csv,noheader 2>/dev/null || echo unknown)"
+  echo "gpu processes:"
+  nvidia-smi --query-compute-apps=pid,used_memory,name --format=csv,noheader 2>/dev/null | sed 's/^/  /' || echo "  unknown"
+  echo "ollama resident models (name, vram bytes):"
+  curl -s http://localhost:11434/api/ps \
+    | python3 -c "import json,sys
+try:
+    d=json.load(sys.stdin)
+except Exception:
+    print('  unavailable'); raise SystemExit
+for m in d.get('models',[]):
+    print(f\"  {m['name']} total={m['size']} vram={m.get('size_vram')}\")
+if not d.get('models'):
+    print('  none resident')" 2>/dev/null || echo "  unavailable"
+  echo "llama-server args: $(pgrep -a llama-server | head -1 || echo none)"
+} >> "$OUT"
