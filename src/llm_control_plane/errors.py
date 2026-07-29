@@ -101,6 +101,25 @@ class TenantAtCapacity(GatewayError):
     error_type = "rate_limit_error"
 
 
+class RateLimited(GatewayError):
+    """The tenant is sending faster than its allowed request rate.
+
+    The third 429, and the three are worth keeping apart because the honest
+    answer to "when may I try again" is different by orders of magnitude in each
+    case. ``QuotaExceeded`` clears at the end of the calendar month.
+    ``TenantAtCapacity`` clears as soon as one of the tenant's own in-flight
+    requests finishes -- seconds. This one clears in the time it takes a single
+    token to refill, which for a tenant at 5 req/s is 200 ms.
+
+    They also bound different resources. Quota bounds spend, capacity bounds the
+    tenant's share of the backend queue, and this bounds the tenant's share of
+    *the gateway itself* -- the work done before anything reaches a backend.
+    """
+
+    status_code = 429
+    error_type = "rate_limit_error"
+
+
 class ModelNotAvailable(GatewayError):
     """A named model that no configured backend serves.
 

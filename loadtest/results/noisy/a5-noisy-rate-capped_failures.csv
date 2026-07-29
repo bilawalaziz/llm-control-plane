@@ -1,0 +1,2 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+POST,noisy total,"RuntimeError('HTTP 429: {""error"":{""message"":""tenant \'noisy\' is over its rate limit of 5 requests/second"",""type"":""rate_limit_error""}}')",4953,2026-07-29T18:58:02Z,2026-07-29T18:58:06Z

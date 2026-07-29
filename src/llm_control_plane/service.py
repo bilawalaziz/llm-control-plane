@@ -34,6 +34,7 @@ from .errors import (
     NoBackendAvailable,
     PolicyDenied,
     QuotaExceeded,
+    RateLimited,
     TenantAtCapacity,
     UpstreamFailure,
 )
@@ -58,6 +59,7 @@ from .metrics import (
 )
 from .principals import Principal, PrincipalStore
 from .quota import QuotaDecision, QuotaLedger
+from .ratelimit import RateDecision, RateLimiter
 from .router import BackendHealth, Router, RoutingPolicy
 from .upstream import StreamOutcome, build_client, complete_chat, stream_chat
 
@@ -120,6 +122,7 @@ class GatewayService:
         self.quota: QuotaLedger | None = None
         self.cache: ResponseCache | None = None
         self.limiter: ConcurrencyLimiter | None = None
+        self.rate_limiter: RateLimiter | None = None
         self._settlements: asyncio.Queue = asyncio.Queue(maxsize=50_000)
         self._settlement_worker: asyncio.Task | None = None
         self.principals = principals or load_principals(settings)
@@ -168,6 +171,9 @@ class GatewayService:
         )
         self.limiter = ConcurrencyLimiter(
             self.redis, ttl_seconds=self.settings.inflight_ttl_seconds
+        )
+        self.rate_limiter = RateLimiter(
+            self.redis, ttl_seconds=self.settings.ratelimit_ttl_seconds
         )
         self._settlement_worker = asyncio.create_task(
             self._drain_settlements(), name="quota-settlement"
@@ -345,6 +351,58 @@ class GatewayService:
             # money rather than save it.
             record.usd_cost = 0.0
         return CacheLookup(hit, lock)
+
+    async def check_rate(self, principal: Principal, record: DecisionRecord) -> RateDecision:
+        """Spend one of the tenant's request tokens, or refuse.
+
+        Called **immediately after auth and before everything else**, and both
+        edges of that are the point of the stage.
+
+        It cannot run earlier. A rate limit needs somebody to attribute the
+        request to, and the alternatives to a tenant are a global bucket (where
+        one tenant's burst starves everyone) or a per-IP one (an identity this
+        gateway does not model, and one that a client behind a NAT shares with
+        strangers).
+
+        It must run before everything else, because the resource being bounded
+        is **the gateway itself**. Under the A4 rejection storm each refused
+        request still paid policy, a cache lookup and an admission round trip --
+        the ~4 ms the stage histograms attribute to the gateway -- on its way to
+        being told no. Placing this after admission would bound the backend for
+        a second time and the gateway not at all.
+
+        **It cannot make refusal free, and should not be described as if it
+        does.** A refused request still costs a TCP connection, a JWT
+        verification and one Redis round trip; that sum is the gateway's
+        irreducible per-request cost, and bounding *it* needs something in front
+        of this process rather than inside it.
+        """
+        rate, burst = self.effective_rate_limit(principal)
+        if rate is None or self.rate_limiter is None:
+            return RateDecision(True, 0.0, 0.0, 0.0, 0)
+        stage_started = time.perf_counter()
+        try:
+            decision = await self.rate_limiter.acquire(principal.tenant_id, rate, burst)
+        finally:
+            STAGE_LATENCY.labels(stage="ratelimit").observe(
+                time.perf_counter() - stage_started
+            )
+        if not decision.allowed:
+            raise RateLimited(
+                f"tenant '{principal.tenant_id}' is over its rate limit of "
+                f"{rate:g} requests/second",
+                headers=decision.headers(),
+            )
+        return decision
+
+    def effective_rate_limit(self, principal: Principal) -> tuple[float | None, int | None]:
+        """Per-principal entitlement, else the service default, else unlimited."""
+        if principal.requests_per_second is not None:
+            return principal.requests_per_second, principal.rate_burst
+        configured = self.settings.default_requests_per_second
+        if not configured or configured <= 0:
+            return None, None
+        return configured, self.settings.default_rate_burst
 
     async def acquire_slot(self, principal: Principal, record: DecisionRecord) -> None:
         """Take an in-flight slot, or refuse.

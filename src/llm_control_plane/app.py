@@ -24,9 +24,12 @@ from .errors import (
     GatewayError,
     PolicyDenied,
     QuotaExceeded,
+    RateLimited,
     RequestTooLarge,
+    TenantAtCapacity,
 )
 from .principals import ANONYMOUS, PrincipalStore
+from .ratelimit import RateDecision
 from .service import CacheLookup, GatewayService
 
 log = logging.getLogger(__name__)
@@ -84,13 +87,25 @@ def _quota_headers(admission) -> dict[str, str]:
 
 
 def _decision_for(exc: GatewayError) -> str:
-    """Map a refusal onto the decision-log vocabulary."""
+    """Map a refusal onto the decision-log vocabulary.
+
+    Every deliberate refusal needs its own word. Falling through to ``error``
+    records a decision the gateway made on purpose as a fault it suffered, and
+    the two are answered differently three days later: one is a limit doing its
+    job, the other is an incident. ``TenantAtCapacity`` did exactly that until
+    this branch existed, which made a working concurrency cap indistinguishable
+    from a broken gateway in the only place the difference is recorded.
+    """
     if isinstance(exc, AuthError):
         return "deny_auth"
     if isinstance(exc, PolicyDenied):
         return "deny_policy"
     if isinstance(exc, QuotaExceeded):
         return "deny_quota"
+    if isinstance(exc, TenantAtCapacity):
+        return "deny_concurrency"
+    if isinstance(exc, RateLimited):
+        return "deny_rate"
     if isinstance(exc, RequestTooLarge | BadRequest):
         return "deny_invalid"
     return "error"
@@ -178,8 +193,12 @@ def create_app(
         # before the cache stage runs, and the handler below reads it.
         lookup = CacheLookup(None, None)
         principal = ANONYMOUS
+        rate = RateDecision(True, 0.0, 0.0, 0.0, 0)
         try:
             principal = service.authenticate(request.headers.get("authorization"), record)
+            # The first thing after identity and before anything expensive. See
+            # GatewayService.check_rate for why both edges are deliberate.
+            rate = await service.check_rate(principal, record)
             service.validate(payload)
             candidates = service.select_candidates(payload, principal, record)
             lookup = await service.lookup_cache(principal, record)
@@ -230,11 +249,12 @@ def create_app(
                         "cache-control": "no-cache",
                         "x-accel-buffering": "no",
                         CACHE_HEADER: "hit",
+                        **rate.headers(),
                     },
                 )
             return JSONResponse(
                 cached.as_completion_body(request_id=f"chatcmpl-{trace_id}"),
-                headers={TRACE_HEADER: trace_id, CACHE_HEADER: "hit"},
+                headers={TRACE_HEADER: trace_id, CACHE_HEADER: "hit", **rate.headers()},
             )
         # Propagated upstream so a backend that also traces can be correlated
         # with the gateway's own decision-log row.
@@ -254,6 +274,7 @@ def create_app(
                     "x-accel-buffering": "no",  # nginx would otherwise buffer away the TTFT
                     CACHE_HEADER: "miss",
                     **_quota_headers(admission),
+                    **rate.headers(),
                 },
             )
 
@@ -276,6 +297,7 @@ def create_app(
             headers={
                 TRACE_HEADER: trace_id, CACHE_HEADER: "miss",
                 **_quota_headers(admission),
+                **rate.headers(),
             },
         )
 

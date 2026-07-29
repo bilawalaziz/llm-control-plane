@@ -73,10 +73,49 @@ def summarise(rows: list[dict], tenant: str) -> dict:
     return {
         "requests": len(mine),
         "allowed": len(ok),
+        # Three limits refuse for three different reasons and answer 429 for all
+        # of them, so the status code cannot tell them apart and the decision
+        # column is the only place that can. Counting them separately is what
+        # makes an arm attributable to the control it was testing.
         "denied_quota": sum(1 for r in mine if r["decision"] == "deny_quota"),
+        "denied_concurrency": sum(1 for r in mine if r["decision"] == "deny_concurrency"),
+        "denied_rate": sum(1 for r in mine if r["decision"] == "deny_rate"),
         "p50": pct(lat, 0.50), "p95": pct(lat, 0.95), "p99": pct(lat, 0.99),
         "ttft_p50": pct(ttft, 0.50), "ttft_p95": pct(ttft, 0.95),
     }
+
+
+# Every stage the gateway times, in the order a request meets them. Reading the
+# counts down this list says how far into the pipeline a storm got; reading the
+# means says what each stage charged for the privilege of refusing it.
+STAGES = ("auth", "ratelimit", "policy", "cache", "cache_wait", "admission", "upstream")
+
+
+def stage_costs(metrics_text: str) -> dict[str, tuple[float, float]]:
+    """{stage: (count, mean_ms)} from one /metrics scrape.
+
+    The A4 finding -- 104,176 requests reached auth and 322 reached a backend --
+    was assembled by hand from a scrape. It is the most direct evidence the
+    campaign produces about where a rejection storm actually lands, and it should
+    not need reassembling every time.
+    """
+    counts = dict(
+        re.findall(
+            r'^lcp_stage_duration_seconds_count\{stage="(\w+)"\}\s+(\S+)', metrics_text, re.M
+        )
+    )
+    sums = dict(
+        re.findall(
+            r'^lcp_stage_duration_seconds_sum\{stage="(\w+)"\}\s+(\S+)', metrics_text, re.M
+        )
+    )
+    out: dict[str, tuple[float, float]] = {}
+    for stage, raw_count in counts.items():
+        count = float(raw_count)
+        if count <= 0:
+            continue
+        out[stage] = (count, float(sums.get(stage, 0.0)) / count * 1000.0)
+    return out
 
 
 def fmt(value: float | None, samples: int, floor: int = 20) -> str:
@@ -106,17 +145,49 @@ async def main(root: Path) -> int:
         await engine.dispose()
 
     print("### Per-tenant latency by arm (decision log, exact percentiles)\n")
-    print("| arm | tenant | requests | allowed | quota-denied | p50 | p95 | p99 | TTFT p95 |")
-    print("|---|---|---|---|---|---|---|---|---|")
+    print(
+        "| arm | tenant | requests | allowed | quota | conc | rate "
+        "| p50 | p95 | p99 | TTFT p95 |"
+    )
+    print("|---|---|---|---|---|---|---|---|---|---|---|")
     for name, victim, noisy in arms:
         for label, s in (("victim", victim), ("noisy", noisy)):
             print(
                 f"| {name} | {label} | {s['requests']} | {s['allowed']} "
-                f"| {s['denied_quota']} | {fmt(s['p50'], s['allowed'])} "
+                f"| {s['denied_quota']} | {s['denied_concurrency']} | {s['denied_rate']} "
+                f"| {fmt(s['p50'], s['allowed'])} "
                 f"| {fmt(s['p95'], s['allowed'])} | {fmt(s['p99'], s['allowed'])} "
                 f"| {fmt(s['ttft_p95'], s['allowed'])} |"
             )
     print("\n`*` = fewer than 20 samples behind the percentile; indicative only.")
+    print("quota / conc / rate are refusals by each of the three limits.")
+
+    # How far into the pipeline each arm's load actually got, and what every
+    # stage charged. This is the only view that separates "the backend was
+    # protected" from "the gateway was protected" -- they are different claims
+    # and the three limits deliver them in different combinations.
+    print("\n### Where each arm's load landed, and what each stage cost\n")
+    print("| arm | " + " | ".join(STAGES) + " |")
+    print("|---" * (len(STAGES) + 1) + "|")
+    for name, _v, _n in arms:
+        metrics = root / f"{name}.metrics.txt"
+        if not metrics.exists():
+            continue
+        costs = stage_costs(metrics.read_text())
+        cells = []
+        for stage in STAGES:
+            if stage not in costs:
+                cells.append("—")
+                continue
+            count, mean_ms = costs[stage]
+            cells.append(f"{count:,.0f} @ {mean_ms:.2f}ms")
+        print(f"| {name} | " + " | ".join(cells) + " |")
+    print(
+        "\nCounts are requests reaching that stage, means are its cost per request.\n"
+        "A gateway can only be said to be protected when the count falls, not when\n"
+        "the mean does -- a cheap stage run a hundred thousand times is still the\n"
+        "storm arriving."
+    )
 
     # The decision log is written by a bounded, non-blocking queue that drops
     # rather than stalling the request path. Under a rejection storm -- which is
@@ -158,6 +229,21 @@ async def main(root: Path) -> int:
                 if r["tenant_id"] == "noisy" and r["decision"] == "deny_quota"
             )
             if not denials:
+                # The arm ran, every other table looked normal, and the one
+                # thing it exists to measure did not happen. Silence here is
+                # how a campaign reports "budget isolation works" from an arm
+                # in which no budget was ever enforced -- so say so loudly
+                # rather than skipping the section.
+                spend = sum(
+                    r["usd_cost"] for r in rows if r["tenant_id"] == "noisy"
+                )
+                print(
+                    f"\n⚠  {name}: the noisy tenant was never refused for budget "
+                    f"(settled spend ${spend:.5f}). NOISY_QUOTA_USD is sized above "
+                    "what the tenant can spend in one arm, so this arm shows no "
+                    "budget isolation because none was exercised. Lower it and "
+                    "re-run before quoting anything from this arm."
+                )
                 continue
             cut = denials[0]
             before = [r for r in rows if r["ts"] < cut]
