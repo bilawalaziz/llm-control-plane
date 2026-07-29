@@ -18,7 +18,8 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from .config import BackendSpec, Settings, get_settings
 from .db import Database, new_trace_id
-from .errors import BadRequest, GatewayError, RequestTooLarge
+from .errors import AuthError, BadRequest, GatewayError, PolicyDenied, RequestTooLarge
+from .principals import PrincipalStore
 from .service import GatewayService
 
 log = logging.getLogger(__name__)
@@ -64,17 +65,32 @@ class TraceMiddleware:
         await self.app(scope, receive, send_with_trace)
 
 
+def _decision_for(exc: GatewayError) -> str:
+    """Map a refusal onto the decision-log vocabulary."""
+    if isinstance(exc, AuthError):
+        return "deny_auth"
+    if isinstance(exc, PolicyDenied):
+        return "deny_policy"
+    if isinstance(exc, RequestTooLarge | BadRequest):
+        return "deny_invalid"
+    return "error"
+
+
 def create_app(
-    settings: Settings | None = None, backends: list[BackendSpec] | None = None
+    settings: Settings | None = None,
+    backends: list[BackendSpec] | None = None,
+    principals: PrincipalStore | None = None,
 ) -> FastAPI:
-    """``backends`` overrides the configured topology; tests use it to point at stubs."""
+    """``backends`` and ``principals`` override configured state; tests use both."""
     settings = settings or get_settings()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         database = Database(settings.database_url)
         await database.connect()
-        service = GatewayService(settings, database, backends=backends)
+        service = GatewayService(
+            settings, database, backends=backends, principals=principals
+        )
         await service.start()
         app.state.settings = settings
         app.state.db = database
@@ -118,25 +134,42 @@ def create_app(
         trace_id: str = request.state.trace_id
 
         raw = await request.body()
-        if len(raw) > settings.max_request_bytes:
-            raise RequestTooLarge(
-                f"request body exceeds {settings.max_request_bytes} bytes"
-            )
         try:
+            if len(raw) > settings.max_request_bytes:
+                raise RequestTooLarge(
+                    f"request body exceeds {settings.max_request_bytes} bytes"
+                )
             payload = json.loads(raw)
+            if not isinstance(payload, dict):
+                raise BadRequest("request body must be a JSON object")
         except json.JSONDecodeError as exc:
             raise BadRequest(f"invalid JSON: {exc.msg}") from exc
 
-        service.validate(payload)
         record = service.begin(trace_id, payload)
+
+        # Auth before validation: an unauthenticated caller should not be able
+        # to learn anything about the gateway's request schema by probing it,
+        # and should not reach any code that touches an upstream.
+        # Every pre-dispatch stage is inside one guard. An earlier version
+        # guarded auth but not policy, so a 403 was returned with no
+        # decision-log row behind it -- the exact request you would later be
+        # asked to explain, and the only one with no record.
+        try:
+            principal = service.authenticate(request.headers.get("authorization"), record)
+            service.validate(payload)
+            spec = service.select_backend(payload, principal, record)
+        except GatewayError as exc:
+            record.decision = _decision_for(exc)
+            record.status_code = exc.status_code
+            record.error = exc.message
+            await service.finish(record, started)
+            raise
 
         wants_stream = bool(payload.get("stream"))
         forward_usage = bool((payload.get("stream_options") or {}).get("include_usage"))
         # Propagated upstream so a backend that also traces can be correlated
         # with the gateway's own decision-log row.
         upstream_headers = {TRACE_HEADER: trace_id}
-
-        spec = service.select_backend(payload, record)
 
         if wants_stream:
             return StreamingResponse(

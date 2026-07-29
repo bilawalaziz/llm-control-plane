@@ -11,15 +11,18 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import AsyncIterator
+from pathlib import Path
 
 import httpx
 
+from .auth import Authenticator
 from .config import BackendSpec, Settings
 from .cost import usd_cost
 from .db import Database, DecisionRecord
-from .errors import BadRequest, GatewayError, UpstreamFailure
+from .errors import BadRequest, GatewayError, PolicyDenied, UpstreamFailure
 from .hashing import request_hash
 from .metrics import (
+    POLICY_DENIALS,
     REQUEST_LATENCY,
     ROUTED,
     STAGE_LATENCY,
@@ -28,6 +31,7 @@ from .metrics import (
     UPSTREAM_LATENCY,
     USD_SPEND,
 )
+from .principals import Principal, PrincipalStore
 from .upstream import StreamOutcome, build_client, complete_chat, stream_chat
 
 log = logging.getLogger(__name__)
@@ -39,11 +43,29 @@ class GatewayService:
     def __init__(
         self, settings: Settings, database: Database,
         backends: list[BackendSpec] | None = None,
+        principals: PrincipalStore | None = None,
     ) -> None:
         self.settings = settings
         self.db = database
         self.backends: list[BackendSpec] = backends or settings.active_backends()
         self._clients: dict[str, httpx.AsyncClient] = {}
+        self.principals = principals or load_principals(settings)
+        self.authenticator = Authenticator(settings, self.principals)
+        # Used only when auth is disabled for a measurement run. It is allowed
+        # every configured model so that turning auth off does not accidentally
+        # also turn routing off, and it carries a name that will be obvious in
+        # the decision log if it ever appears in a real deployment.
+        self.dev_principal = Principal(
+            subject="auth-disabled", tenant_id="auth-disabled",
+            monthly_usd_quota=float("inf"),
+            allowed_models=tuple(b.model for b in self.backends),
+        )
+        if not settings.auth_required:
+            log.warning(
+                "AUTH IS DISABLED (LCP_AUTH_REQUIRED=false). Every request will be "
+                "attributed to the 'auth-disabled' principal. This is for baseline "
+                "measurement only."
+            )
 
     async def start(self) -> None:
         for spec in self.backends:
@@ -68,11 +90,39 @@ class GatewayService:
             if not isinstance(message, dict) or "role" not in message:
                 raise BadRequest("each message needs a 'role'")
 
-    def select_backend(self, payload: dict, record: DecisionRecord) -> BackendSpec:
-        """Step 2 has one backend. Step 5 replaces this with the router."""
-        spec = self.backends[0]
-        record.matched_rule = "single-backend"
-        return spec
+    # -- auth -----------------------------------------------------------------
+
+    def authenticate(self, authorization: str | None, record: DecisionRecord) -> Principal:
+        stage_started = time.perf_counter()
+        try:
+            if not self.settings.auth_required:
+                principal = self.dev_principal
+            else:
+                principal = self.authenticator.authenticate(authorization)
+        finally:
+            STAGE_LATENCY.labels(stage="auth").observe(time.perf_counter() - stage_started)
+        record.principal = principal.subject
+        record.tenant_id = principal.tenant_id
+        return principal
+
+    def select_backend(
+        self, payload: dict, principal: Principal, record: DecisionRecord
+    ) -> BackendSpec:
+        """Step 2/3 have one backend. Step 5 replaces this with the router."""
+        stage_started = time.perf_counter()
+        try:
+            model = str(payload.get("model") or "")
+            if not principal.may_use(model):
+                # Fail closed. An empty allow-list denies; it does not wildcard.
+                POLICY_DENIALS.labels(rule="allowed_models").inc()
+                raise PolicyDenied(
+                    f"principal is not permitted to use model '{model}'",
+                    rule="allowed_models",
+                )
+            record.matched_rule = "single-backend"
+            return self.backends[0]
+        finally:
+            STAGE_LATENCY.labels(stage="policy").observe(time.perf_counter() - stage_started)
 
     # -- lifecycle ------------------------------------------------------------
 
@@ -178,3 +228,22 @@ def _sse_error(message: str) -> bytes:
 
 
 __all__ = ["GatewayService", "GatewayError"]
+
+
+def load_principals(settings: Settings) -> PrincipalStore:
+    """Load entitlements from disk, tolerating absence when auth is off."""
+    path = Path(settings.principals_file)
+    if path.exists():
+        store = PrincipalStore.from_file(path)
+        log.info("loaded %d principals from %s", len(store.principals), path)
+        return store
+    if settings.auth_required:
+        # Fail closed and loudly. Starting with auth on and no principals would
+        # reject every request, which is safe but baffling to debug at 3am.
+        raise RuntimeError(
+            f"auth is required but no principals file was found at {path}. "
+            "Point LCP_PRINCIPALS_FILE at one, or set LCP_AUTH_REQUIRED=false "
+            "for an unauthenticated measurement run."
+        )
+    log.warning("no principals file at %s; auth is disabled so continuing", path)
+    return PrincipalStore({})
