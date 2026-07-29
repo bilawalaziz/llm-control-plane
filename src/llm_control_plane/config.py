@@ -96,6 +96,19 @@ class Settings(BaseSettings):
     # made the request slower.
     cache_wait_seconds: float = 2.0
 
+    # --- concurrency ---------------------------------------------------------
+    # Per-tenant in-flight ceiling applied to every tenant without its own
+    # max_in_flight. 0 means unlimited, which is the behaviour the
+    # noisy-neighbour campaign measured: a neighbour's burst cost the victim
+    # 6.6x its p95. A spend ceiling bounds cost; only this bounds queue
+    # occupancy, and queue occupancy is what a neighbour feels.
+    default_max_in_flight: int = 0
+    # How long an in-flight counter survives without being touched. Longer than
+    # the slowest legitimate request (upstream timeout is 120s) so a busy tenant
+    # never has its counter expire underneath it, short enough that a slot
+    # leaked by a crash drains in minutes rather than never.
+    inflight_ttl_seconds: int = 300
+
     # --- limits --------------------------------------------------------------
     max_request_bytes: int = 256 * 1024
 

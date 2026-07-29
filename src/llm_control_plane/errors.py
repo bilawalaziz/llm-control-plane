@@ -88,6 +88,19 @@ class NoBackendAvailable(GatewayError):
     error_type = "api_error"
 
 
+class TenantAtCapacity(GatewayError):
+    """The tenant holds as many in-flight requests as it is allowed.
+
+    429 with Retry-After, like a quota rejection, but for a different reason and
+    on a very different timescale. Quota exhaustion resets at the end of the
+    month; this clears as soon as one of the tenant's own requests finishes, so
+    the honest Retry-After is seconds rather than weeks.
+    """
+
+    status_code = 429
+    error_type = "rate_limit_error"
+
+
 class ModelNotAvailable(GatewayError):
     """A named model that no configured backend serves.
 

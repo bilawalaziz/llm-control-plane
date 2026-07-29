@@ -41,6 +41,11 @@ class Principal:
     # are: a caller must not be able to promote itself to the expensive tier by
     # editing its own request body.
     routing_policy: str | None = None
+    # How many requests this tenant may have in flight at once. None means
+    # unlimited, which is the current behaviour and is why the measured
+    # noisy-neighbour degradation exists. A spend ceiling bounds what a tenant
+    # costs; only this bounds how much of a shared queue it can hold.
+    max_in_flight: int | None = None
 
     def may_use(self, model: str) -> bool:
         # An empty allow-list means "nothing", not "everything". Policy
@@ -80,6 +85,7 @@ class PrincipalStore:
                 allowed_models=tuple(entry.get("allowed_models") or ()),
                 max_output_tokens=entry.get("max_output_tokens"),
                 routing_policy=entry.get("routing_policy"),
+                max_in_flight=entry.get("max_in_flight"),
             )
             principals[principal.subject] = principal
         return cls(principals)

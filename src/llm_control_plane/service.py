@@ -23,6 +23,7 @@ from redis.asyncio import Redis
 from .auth import Authenticator
 from .breaker import CircuitBreaker, counts_as_failure
 from .cache import CachedResponse, LockOutcome, ResponseCache
+from .concurrency import ConcurrencyLimiter
 from .config import BackendSpec, Settings
 from .cost import rate_for, usd_cost
 from .db import Database, DecisionRecord
@@ -33,6 +34,7 @@ from .errors import (
     NoBackendAvailable,
     PolicyDenied,
     QuotaExceeded,
+    TenantAtCapacity,
     UpstreamFailure,
 )
 from .estimation import effective_max_tokens, estimate_prompt_tokens
@@ -117,6 +119,7 @@ class GatewayService:
         self.redis: Redis | None = None
         self.quota: QuotaLedger | None = None
         self.cache: ResponseCache | None = None
+        self.limiter: ConcurrencyLimiter | None = None
         self._settlements: asyncio.Queue = asyncio.Queue(maxsize=50_000)
         self._settlement_worker: asyncio.Task | None = None
         self.principals = principals or load_principals(settings)
@@ -162,6 +165,9 @@ class GatewayService:
             single_flight=self.settings.cache_single_flight,
             lock_ttl_seconds=self.settings.cache_lock_ttl_seconds,
             wait_seconds=self.settings.cache_wait_seconds,
+        )
+        self.limiter = ConcurrencyLimiter(
+            self.redis, ttl_seconds=self.settings.inflight_ttl_seconds
         )
         self._settlement_worker = asyncio.create_task(
             self._drain_settlements(), name="quota-settlement"
@@ -339,6 +345,49 @@ class GatewayService:
             # money rather than save it.
             record.usd_cost = 0.0
         return CacheLookup(hit, lock)
+
+    async def acquire_slot(self, principal: Principal, record: DecisionRecord) -> None:
+        """Take an in-flight slot, or refuse.
+
+        After admission, deliberately. A request that is about to be refused for
+        budget must not consume a concurrency slot on its way to being refused --
+        the slot would be released microseconds later, but under a burst that
+        churn is exactly when the counter matters.
+
+        Before dispatch, equally deliberately: the whole point is to bound how
+        much of the backend's queue one tenant can hold, and a slot taken after
+        the request is already queued bounds nothing.
+        """
+        limit = self.effective_in_flight_limit(principal)
+        if limit is None or self.limiter is None:
+            return
+        if not await self.limiter.acquire(principal.tenant_id, limit):
+            raise TenantAtCapacity(
+                f"tenant is already running {limit} concurrent requests",
+                headers={
+                    # Seconds, not the month-end a quota rejection would give:
+                    # this clears when one of the tenant's own requests finishes.
+                    "Retry-After": "1",
+                    "X-Tenant-In-Flight-Limit": str(limit),
+                },
+            )
+        record.held_slot = True
+
+    def effective_in_flight_limit(self, principal: Principal) -> int | None:
+        """Per-principal entitlement, else the service default, else unlimited."""
+        if principal.max_in_flight is not None:
+            return principal.max_in_flight
+        configured = self.settings.default_max_in_flight
+        return configured if configured and configured > 0 else None
+
+    async def release_slot(self, principal: Principal, record: DecisionRecord) -> None:
+        """Give the slot back exactly once, on whichever path the request ends."""
+        if not record.held_slot or self.limiter is None:
+            return
+        record.held_slot = False
+        await self.limiter.release(
+            principal.tenant_id, self.effective_in_flight_limit(principal)
+        )
 
     async def store_in_cache(
         self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome,
@@ -607,6 +656,7 @@ class GatewayService:
                 record.status_code = 499
             self._apply_outcome(record, outcome)
             await self.store_in_cache(principal, record, outcome, lock)
+            await self.release_slot(principal, record)
             await self.finish(record, started, principal, admission)
 
     def _record_attempt(

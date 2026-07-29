@@ -96,6 +96,10 @@ class DecisionRecord:
     # instead of making its own. Distinct from cache_hit, which does not say
     # whether the entry already existed or was still being produced.
     coalesced: bool = False
+    # Transient: whether this request currently holds an in-flight slot. Not a
+    # column -- it exists so the release happens exactly once regardless of which
+    # terminal path the request takes.
+    held_slot: bool = field(default=False, compare=False, repr=False)
     status_code: int = 0
     request_hash: str = ""
     error: str | None = None
@@ -105,6 +109,8 @@ class DecisionRecord:
 
     def as_row(self) -> dict:
         row = asdict(self)
+        # Request-scoped bookkeeping, not audit data.
+        row.pop("held_slot", None)
         # Defensive: an exception message can contain anything, including a
         # fragment of the prompt. Truncate hard and never let it grow the row.
         if row["error"]:
