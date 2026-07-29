@@ -1,0 +1,52 @@
+[
+  {
+    "subject": "acme-prod",
+    "tenant_id": "acme",
+    "monthly_usd_quota": 250.0,
+    "allowed_models": [
+      "llama3.2:1b",
+      "phi3:mini",
+      "qwen3.5:0.8b"
+    ],
+    "max_output_tokens": 1024
+  },
+  {
+    "subject": "acme-batch",
+    "tenant_id": "acme",
+    "monthly_usd_quota": 25.0,
+    "allowed_models": [
+      "qwen3.5:0.8b",
+      "llama3.2:1b"
+    ],
+    "max_output_tokens": 256
+  },
+  {
+    "subject": "smallco",
+    "tenant_id": "smallco",
+    "monthly_usd_quota": 5.0,
+    "allowed_models": [
+      "qwen3.5:0.8b",
+      "llama3.2:1b",
+      "phi3:mini"
+    ]
+  },
+  {
+    "subject": "victim",
+    "tenant_id": "victim",
+    "monthly_usd_quota": 500.0,
+    "allowed_models": [
+      "llama3.2:1b"
+    ],
+    "max_output_tokens": 256
+  },
+  {
+    "subject": "noisy",
+    "tenant_id": "noisy",
+    "monthly_usd_quota": 500.0,
+    "allowed_models": [
+      "llama3.2:1b"
+    ],
+    "max_output_tokens": 256,
+    "max_in_flight": 2
+  }
+]
