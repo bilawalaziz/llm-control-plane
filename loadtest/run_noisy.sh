@@ -151,5 +151,25 @@ start_gateway "a3"
 trap 'kill "$GW" 2>/dev/null || true; wait "$GW" 2>/dev/null || true' EXIT
 run_arm "a3-noisy-quota-capped" "$VICTIM_USERS" "$NOISY_USERS"
 
+kill "$GW" 2>/dev/null || true; wait "$GW" 2>/dev/null || true
+
+# A4: the same unmitigated load as A2, but the noisy tenant is capped at a
+# handful of in-flight requests. Its quota is left ample on purpose -- this arm
+# must isolate the *concurrency* control, not re-run A3's budget control.
+export LCP_PRINCIPALS_FILE="${OUT}/principals-inflight.json"
+"$PY" - <<PYCAP2
+import json, pathlib
+src = json.load(open("config/principals.json"))
+for p in src:
+    if p["subject"] == "noisy":
+        p["max_in_flight"] = int("${NOISY_MAX_IN_FLIGHT:-2}")
+pathlib.Path("${OUT}/principals-inflight.json").write_text(json.dumps(src, indent=2))
+print("noisy capped at ${NOISY_MAX_IN_FLIGHT:-2} in-flight")
+PYCAP2
+
+start_gateway "a4"
+trap 'kill "$GW" 2>/dev/null || true; wait "$GW" 2>/dev/null || true' EXIT
+run_arm "a4-noisy-inflight-capped" "$VICTIM_USERS" "$NOISY_USERS"
+
 echo
 "$PY" "${REPO_ROOT}/loadtest/summarize_noisy.py" "$OUT"

@@ -194,6 +194,8 @@ def create_app(
                 admission = await service.admit(
                     payload, principal, candidates[0], record
                 )
+                # After admission, before dispatch. See acquire_slot.
+                await service.acquire_slot(principal, record)
         except GatewayError as exc:
             record.decision = _decision_for(exc)
             record.status_code = exc.status_code
@@ -207,6 +209,7 @@ def create_app(
                 await service.cache.release(
                     principal.tenant_id, record.request_hash, lookup.lock
                 )
+            await service.release_slot(principal, record)
             await service.finish(record, started)
             raise
 
@@ -216,6 +219,7 @@ def create_app(
         if cached is not None:
             # Replayed in whichever shape the caller asked for. A hit is not a
             # different kind of response, it is the same response sooner.
+            await service.release_slot(principal, record)
             await service.finish(record, started, principal, None)
             if wants_stream:
                 return StreamingResponse(
@@ -262,8 +266,10 @@ def create_app(
             record.decision = "upstream_error"
             record.status_code = exc.status_code
             record.error = exc.message
+            await service.release_slot(principal, record)
             await service.finish(record, started, principal, admission)
             raise
+        await service.release_slot(principal, record)
         await service.finish(record, started, principal, admission)
         return JSONResponse(
             content=body,

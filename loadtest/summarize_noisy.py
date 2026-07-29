@@ -118,6 +118,29 @@ async def main(root: Path) -> int:
             )
     print("\n`*` = fewer than 20 samples behind the percentile; indicative only.")
 
+    # The decision log is written by a bounded, non-blocking queue that drops
+    # rather than stalling the request path. Under a rejection storm -- which is
+    # exactly what a working concurrency cap produces -- it can drop most of the
+    # arm. Reporting percentiles from that silently would be worse than not
+    # reporting them, so the drop counter is checked against every arm.
+    for name, _v, _n in arms:
+        metrics = root / f"{name}.metrics.txt"
+        if not metrics.exists():
+            continue
+        text = metrics.read_text()
+        dropped = re.search(r"^lcp_decision_log_write_failures_total\s+(\S+)", text, re.M)
+        seen = re.search(r'^lcp_stage_duration_seconds_count\{stage="auth"\}\s+(\S+)', text, re.M)
+        if not (dropped and seen):
+            continue
+        lost, total = float(dropped.group(1)), float(seen.group(1))
+        if lost > 0:
+            print(
+                f"\n⚠  {name}: the decision log dropped {lost:,.0f} rows of "
+                f"{total:,.0f} requests ({lost / total * 100:.0f}%). Percentiles for "
+                "this arm are from a partial sample -- prefer locust's "
+                "client-side view, which sees every request it sent."
+            )
+
     # A quota-capped arm contains two regimes: before the noisy tenant exhausts
     # its budget it is competing for the backend, and after it is only competing
     # for the gateway. A single p95 over the whole arm averages them into a
