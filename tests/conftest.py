@@ -119,10 +119,11 @@ def settings() -> Settings:
 
 def spec_for(backend: StubBackend, name: str, **kwargs) -> BackendSpec:
     defaults = {
-        "tier": "cheap", "quality": 1, "timeout_s": 10.0, "connect_timeout_s": 2.0,
+        "model": "stub-model", "tier": "cheap", "quality": 1,
+        "timeout_s": 10.0, "connect_timeout_s": 2.0,
     }
     defaults.update(kwargs)
-    return BackendSpec(name=name, base_url=backend.base_url, model="stub-model", **defaults)
+    return BackendSpec(name=name, base_url=backend.base_url, **defaults)
 
 
 @pytest.fixture
