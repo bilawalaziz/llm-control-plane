@@ -1,0 +1,22 @@
+[
+  {
+    "subject": "acme-prod",
+    "tenant_id": "acme",
+    "monthly_usd_quota": 250.0,
+    "allowed_models": ["llama3.2:1b", "phi3:mini", "mistral:latest"],
+    "max_output_tokens": 1024
+  },
+  {
+    "subject": "acme-batch",
+    "tenant_id": "acme",
+    "monthly_usd_quota": 25.0,
+    "allowed_models": ["llama3.2:1b"],
+    "max_output_tokens": 256
+  },
+  {
+    "subject": "smallco",
+    "tenant_id": "smallco",
+    "monthly_usd_quota": 5.0,
+    "allowed_models": ["llama3.2:1b", "phi3:mini"]
+  }
+]

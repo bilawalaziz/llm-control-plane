@@ -1,0 +1,11 @@
+host: FX507ZV4
+date: 2026-07-29T08:05:12+02:00
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB
+ollama version: {"version":"0.32.1"}
+ollama llama-server args: 144846 /usr/local/lib/ollama/llama-server --model /usr/share/ollama/.ollama/models/blobs/sha256-74701a8c35f6c8d9a4b91f3f3497643001d63e0c7a84e085bed452548fa88d45 --port 42991 --host 127.0.0.1 --no-webui --offline -c 4096 -np 1 --log-verbosity 4 --no-log-prefix --no-log-timestamps --no-jinja --chat-template chatml --flash-attn auto -b 512 -ub 512 --context-shift --keep 4
+gateway workers: 1 (single uvicorn process, no reverse proxy)
+enabled backends: cheap
+auth required: unset
+cache enabled: unset
+model: llama3.2:1b
+max_tokens: 64

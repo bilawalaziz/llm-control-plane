@@ -1,0 +1,95 @@
+host: FX507ZV4
+started: 2026-07-29T16:33:24+02:00
+ollama version: {"version":"0.23.2"}
+gateway: single uvicorn worker, no reverse proxy, port 8080
+enabled backends: mid
+auth required: default
+cache enabled: default
+model: llama3.2:1b
+max_tokens: 64
+run times: 1u=120s 10u=120s 50u=240s
+
+--- before direct c1 @ 2026-07-29T16:33:24+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 2164 MiB, 2250 MHz, 56, 0 %
+gpu processes:
+  883403, 2144 MiB, /usr/bin/ollama
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=2974197760 vram=2974197760
+llama-server args: none
+--- after direct c1 @ 2026-07-29T16:35:25+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 2170 MiB, 2535 MHz, 59, 72 %
+gpu processes:
+  883403, 2150 MiB, /usr/bin/ollama
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=2974197760 vram=2974197760
+llama-server args: none
+--- before gateway c1 @ 2026-07-29T16:35:25+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 2170 MiB, 2535 MHz, 59, 72 %
+gpu processes:
+  883403, 2150 MiB, /usr/bin/ollama
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=2974197760 vram=2974197760
+llama-server args: none
+--- after gateway c1 @ 2026-07-29T16:37:26+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 2170 MiB, 2535 MHz, 59, 76 %
+gpu processes:
+  883403, 2150 MiB, /usr/bin/ollama
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=2974197760 vram=2974197760
+llama-server args: none
+--- before direct c10 @ 2026-07-29T16:37:26+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 2170 MiB, 2535 MHz, 58, 76 %
+gpu processes:
+  883403, 2150 MiB, /usr/bin/ollama
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=2974197760 vram=2974197760
+llama-server args: none
+--- after direct c10 @ 2026-07-29T16:39:29+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 2170 MiB, 2535 MHz, 61, 68 %
+gpu processes:
+  883403, 2150 MiB, /usr/bin/ollama
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=2974197760 vram=2974197760
+llama-server args: none
+--- before gateway c10 @ 2026-07-29T16:39:29+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 2170 MiB, 2535 MHz, 61, 68 %
+gpu processes:
+  883403, 2150 MiB, /usr/bin/ollama
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=2974197760 vram=2974197760
+llama-server args: none
+--- after gateway c10 @ 2026-07-29T16:41:31+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 2170 MiB, 2535 MHz, 63, 75 %
+gpu processes:
+  883403, 2150 MiB, /usr/bin/ollama
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=2974197760 vram=2974197760
+llama-server args: none
+--- before direct c50 @ 2026-07-29T16:41:31+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 2170 MiB, 2535 MHz, 62, 75 %
+gpu processes:
+  883403, 2150 MiB, /usr/bin/ollama
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=2974197760 vram=2974197760
+llama-server args: none
+--- after direct c50 @ 2026-07-29T16:45:41+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 2170 MiB, 2520 MHz, 77, 88 %
+gpu processes:
+  883403, 2150 MiB, /usr/bin/ollama
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=2974197760 vram=2974197760
+llama-server args: none
+--- before gateway c50 @ 2026-07-29T16:45:42+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 2170 MiB, 2520 MHz, 77, 88 %
+gpu processes:
+  883403, 2150 MiB, /usr/bin/ollama
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=2974197760 vram=2974197760
+llama-server args: none
+--- after gateway c50 @ 2026-07-29T16:49:52+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 2170 MiB, 2520 MHz, 81, 87 %
+gpu processes:
+  883403, 2150 MiB, /usr/bin/ollama
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=2974197760 vram=2974197760
+llama-server args: none
