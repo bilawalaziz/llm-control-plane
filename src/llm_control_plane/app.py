@@ -26,8 +26,8 @@ from .errors import (
     QuotaExceeded,
     RequestTooLarge,
 )
-from .principals import PrincipalStore
-from .service import GatewayService
+from .principals import ANONYMOUS, PrincipalStore
+from .service import CacheLookup, GatewayService
 
 log = logging.getLogger(__name__)
 
@@ -174,11 +174,16 @@ def create_app(
         # guarded auth but not policy, so a 403 was returned with no
         # decision-log row behind it -- the exact request you would later be
         # asked to explain, and the only one with no record.
+        # Bound before the guard: auth, policy and model-availability all raise
+        # before the cache stage runs, and the handler below reads it.
+        lookup = CacheLookup(None, None)
+        principal = ANONYMOUS
         try:
             principal = service.authenticate(request.headers.get("authorization"), record)
             service.validate(payload)
             candidates = service.select_candidates(payload, principal, record)
-            cached = await service.lookup_cache(principal, record)
+            lookup = await service.lookup_cache(principal, record)
+            cached = lookup.hit
             admission = None
             if cached is None:
                 # Admission reserves against the *first* candidate's rate. If
@@ -193,6 +198,15 @@ def create_app(
             record.decision = _decision_for(exc)
             record.status_code = exc.status_code
             record.error = exc.message
+            # A refusal after the cache stage still owes the single-flight lock
+            # back. Quota is the common case: without this, one over-budget
+            # request holds the key for the whole lock TTL and every waiter
+            # behind it sits out its full budget for an answer nobody is
+            # producing.
+            if lookup.lock is not None:
+                await service.cache.release(
+                    principal.tenant_id, record.request_hash, lookup.lock
+                )
             await service.finish(record, started)
             raise
 
@@ -227,7 +241,7 @@ def create_app(
                 service.run_stream(
                     candidates, payload, record,
                     forward_usage=forward_usage, started=started, headers=upstream_headers,
-                    principal=principal, admission=admission,
+                    principal=principal, admission=admission, lock=lookup.lock,
                 ),
                 media_type="text/event-stream",
                 headers={
@@ -242,7 +256,7 @@ def create_app(
         try:
             body = await service.run_complete(
                 candidates, payload, record,
-                headers=upstream_headers, principal=principal,
+                headers=upstream_headers, principal=principal, lock=lookup.lock,
             )
         except GatewayError as exc:
             record.decision = "upstream_error"

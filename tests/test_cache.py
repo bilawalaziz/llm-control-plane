@@ -11,10 +11,13 @@ places a cache can quietly do the wrong thing:
 
 from __future__ import annotations
 
+import asyncio
+import time
+
 import pytest
 from redis.asyncio import Redis
 
-from llm_control_plane.cache import CachedResponse, ResponseCache
+from llm_control_plane.cache import CachedResponse, LockOutcome, ResponseCache
 from llm_control_plane.config import Settings
 from llm_control_plane.principals import Principal, PrincipalStore
 
@@ -220,3 +223,193 @@ async def test_a_broken_cache_is_a_miss_and_never_an_outage():
         model="m", backend="b", text="x", tokens_in=1, tokens_out=1,
         finish_reason="stop", stored_at=0.0,
     ))
+
+
+# -- single flight -----------------------------------------------------------
+
+
+async def test_concurrent_identical_misses_make_one_upstream_call(stub: StubBackend):
+    """The stampede fix, stated as the thing it prevents.
+
+    Before single-flight this was measured at 16 upstream calls for 8 distinct
+    prompts under 4 concurrent users: every caller missed the same key before
+    the first response was stored, and all of them went upstream for the same
+    answer.
+
+    ``first_chunk_delay`` holds the window open deliberately so the race is not
+    a matter of timing luck.
+    """
+    stub.first_chunk_delay = 0.4
+    spec = spec_for(stub, "only", model="stub-model")
+    async for client, _ in make_gateway(_settings(), [spec]):
+        body = _body("stampede")
+        responses = await asyncio.gather(
+            *[client.post("/v1/chat/completions", json=body) for _ in range(6)]
+        )
+
+        assert [r.status_code for r in responses] == [200] * 6
+        assert stub.call_count == 1, (
+            f"{stub.call_count} upstream calls for 6 identical concurrent "
+            "requests -- single-flight is not coalescing"
+        )
+        # And every caller got the same answer, not just a 200.
+        bodies = {r.json()["choices"][0]["message"]["content"] for r in responses}
+        assert len(bodies) == 1
+
+
+async def test_a_waiter_that_times_out_calls_upstream_rather_than_failing(
+    stub: StubBackend
+):
+    """A waiter must never be worse than no cache at all.
+
+    With the wait budget below the backend's latency the holder cannot publish
+    in time, so the waiters give up and make the call themselves. The request
+    must still succeed -- slow is acceptable, hanging or erroring is not.
+    """
+    stub.first_chunk_delay = 0.5
+    spec = spec_for(stub, "only", model="stub-model")
+    settings = _settings()
+
+    async for client, app in make_gateway(settings, [spec]):
+        app.state.service.cache.wait_seconds = 0.05   # far below the stub's delay
+        body = _body("impatient")
+        responses = await asyncio.gather(
+            *[client.post("/v1/chat/completions", json=body) for _ in range(3)]
+        )
+        assert [r.status_code for r in responses] == [200] * 3
+        assert stub.call_count > 1   # they gave up and called upstream, as designed
+
+
+async def test_a_failed_generation_releases_the_lock_immediately(stub: StubBackend):
+    """A holder that fails must not park waiters for the whole lock TTL.
+
+    The lock TTL is 30s. If a failed request left the key behind, the next
+    caller would wait its entire budget for an answer that is never coming, and
+    the failure would be amplified rather than contained.
+    """
+    stub.status_code = 503
+    spec = spec_for(stub, "only", model="stub-model")
+    async for client, app in make_gateway(_settings(), [spec]):
+        body = _body("doomed")
+        first = await client.post("/v1/chat/completions", json=body)
+        assert first.status_code >= 500
+
+        # A fresh client: the gateway's Redis belongs to the server thread's
+        # event loop, and touching it from the test's loop is a different-loop
+        # error rather than a real assertion.
+        cache = app.state.service.cache
+        probe = Redis.from_url(REDIS_URL, decode_responses=True)
+        try:
+            held = await probe.get(cache.lock_key("auth-disabled", _hash_of(body)))
+        finally:
+            await probe.aclose()
+        assert held is None, "lock survived a failed generation"
+
+
+async def test_single_flight_is_skipped_entirely_when_the_cache_is_off(
+    stub: StubBackend
+):
+    """Regression: a disabled cache must not introduce a latency floor.
+
+    ``acquire`` returns None both when single-flight is off and when someone
+    else holds the lock. Treating those alike made every request on a
+    cache-disabled gateway wait the full budget for a value that was never
+    coming -- a caching feature becoming a two-second tax on people who turned
+    it off.
+    """
+    spec = spec_for(stub, "only", model="stub-model")
+    async for client, app in make_gateway(_settings(cache_enabled=False), [spec]):
+        assert app.state.service.cache.single_flight_active is False
+        started = time.perf_counter()
+        response = await client.post("/v1/chat/completions", json=_body("no-cache"))
+        elapsed = time.perf_counter() - started
+        assert response.status_code == 200
+        assert elapsed < 1.0, f"{elapsed:.2f}s for an uncached request -- waiting on a lock?"
+
+
+def _hash_of(body: dict) -> str:
+    from llm_control_plane.hashing import request_hash
+
+    return request_hash(body)
+
+
+async def test_without_single_flight_every_concurrent_miss_goes_upstream(
+    stub: StubBackend
+):
+    """The measured defect, committed as a reproduction.
+
+    This is what makes the test above mean something. Without it, "one upstream
+    call" could be an artifact of the requests never actually overlapping, and
+    the fix would be unfalsifiable. With single-flight off and the same timing,
+    every caller goes upstream — which is the 16-misses-for-8-prompts behaviour
+    the cache campaign measured.
+    """
+    stub.first_chunk_delay = 0.4
+    spec = spec_for(stub, "only", model="stub-model")
+    settings = _settings(cache_single_flight=False)
+
+    async for client, app in make_gateway(settings, [spec]):
+        assert app.state.service.cache.single_flight_active is False
+        body = _body("no-single-flight")
+        responses = await asyncio.gather(
+            *[client.post("/v1/chat/completions", json=body) for _ in range(6)]
+        )
+        assert [r.status_code for r in responses] == [200] * 6
+        assert stub.call_count == 6
+
+
+async def test_a_leader_that_fails_releases_its_followers_at_once(stub: StubBackend):
+    """Early release must be observable, not just correct in Redis.
+
+    The waiter watches the lock as well as the value. Without that, a leader
+    that fails releases into the void: every follower still sits out its full
+    budget for an answer that is never coming, and the failure is amplified
+    rather than contained.
+
+    The budget here (5s) is far above the stub's latency, so if the followers
+    were value-only pollers this test would take 5s. It should take well under.
+    """
+    stub.status_code = 503
+    stub.first_chunk_delay = 0.2
+    spec = spec_for(stub, "only", model="stub-model")
+    settings = _settings(cache_wait_seconds=5.0)
+
+    async for client, _ in make_gateway(settings, [spec]):
+        body = _body("leader-fails")
+        started = time.perf_counter()
+        responses = await asyncio.gather(
+            *[client.post("/v1/chat/completions", json=body) for _ in range(4)]
+        )
+        elapsed = time.perf_counter() - started
+
+        assert all(r.status_code >= 500 for r in responses)
+        assert elapsed < 3.0, (
+            f"{elapsed:.2f}s for 4 requests against a failing leader with a 5s "
+            "wait budget -- followers are not seeing the lock release"
+        )
+
+
+async def test_release_only_deletes_a_lock_we_still_hold():
+    """The CAS in RELEASE_LUA, which is otherwise untested.
+
+    A holder whose lease expired must not delete the lock of whoever picked it
+    up next. A bare DEL would do exactly that, turning one slow request into a
+    stampede for everyone behind it.
+    """
+    redis = Redis.from_url(REDIS_URL, decode_responses=True)
+    cache = ResponseCache(redis, lock_ttl_seconds=0.3)
+    try:
+        outcome_a, token_a = await cache.acquire("t", "cas")
+        assert outcome_a is LockOutcome.LEADER
+
+        await asyncio.sleep(0.4)                      # A's lease expires
+        outcome_b, token_b = await cache.acquire("t", "cas")
+        assert outcome_b is LockOutcome.LEADER        # B picks it up
+        assert token_b != token_a
+
+        await cache.release("t", "cas", token_a)      # A, late, tries to tidy up
+        still_held = await redis.get(cache.lock_key("t", "cas"))
+        assert still_held == token_b, "a stale holder deleted the live lock"
+    finally:
+        await redis.delete(cache.lock_key("t", "cas"))
+        await redis.aclose()
