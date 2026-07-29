@@ -35,7 +35,11 @@ class StreamingChatUser(User):
     def on_start(self) -> None:
         self.session = requests.Session()
         self._rng = random.Random(id(self))
-        self._prompts = prompt_pool()
+        # The prefix keeps two tenants on disjoint cache keys in a multi-tenant
+        # run. Empty by default, so every existing locustfile is unaffected.
+        prefix = getattr(self, "prompt_prefix", "")
+        pool = prompt_pool()
+        self._prompts = [f"[{prefix}] {p}" for p in pool] if prefix else pool
 
     def on_stop(self) -> None:
         self.session.close()

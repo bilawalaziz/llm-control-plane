@@ -1,0 +1,2 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+POST,noisy total,"RuntimeError('HTTP 429: {""error"":{""message"":""monthly quota of $0.00 exhausted for tenant \'noisy\' (used $0.0015)"",""type"":""rate_limit_error""}}')",72779,2026-07-29T15:57:21Z,2026-07-29T15:58:33Z
