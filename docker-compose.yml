@@ -1,0 +1,37 @@
+# Postgres and Redis for this project only.
+#
+# Deliberately on non-default host ports. This machine already runs other
+# projects' containers, and binding 5432/6379 would either collide with them or
+# silently make it possible to point this gateway at another project's data.
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: lcp-postgres
+    environment:
+      POSTGRES_USER: lcp
+      POSTGRES_PASSWORD: lcp
+      POSTGRES_DB: lcp
+    ports:
+      - "5433:5432"
+    volumes:
+      - lcp-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lcp -d lcp"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    container_name: lcp-redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  lcp-pgdata:

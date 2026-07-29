@@ -1,0 +1,107 @@
+host: FX507ZV4
+started: 2026-07-29T15:35:27+02:00
+ollama version: {"version":"0.32.1"}
+gateway: single uvicorn worker, no reverse proxy, port 8080
+enabled backends: cheap
+auth required: default
+cache enabled: default
+model: llama3.2:1b
+max_tokens: 64
+run times: 1u=120s 10u=120s 50u=240s
+
+--- before direct c1 @ 2026-07-29T15:35:27+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 3756 MiB, 2550 MHz, 55, 0 %
+gpu processes:
+  8187, 2174 MiB, /home/billy/dictation/.venv/bin/python
+  778823, 1556 MiB, /usr/local/lib/ollama/llama-server
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=1514584145 vram=1514584145
+llama-server args: 778823 /usr/local/lib/ollama/llama-server --model /usr/share/ollama/.ollama/models/blobs/sha256-74701a8c35f6c8d9a4b91f3f3497643001d63e0c7a84e085bed452548fa88d45 --port 44067 --host 127.0.0.1 --no-webui --offline -c 4096 -np 1 --log-verbosity 4 --no-log-prefix --no-log-timestamps --no-jinja --chat-template chatml --flash-attn auto -b 512 -ub 512 --context-shift --keep 4
+--- after direct c1 @ 2026-07-29T15:37:28+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 3756 MiB, 2535 MHz, 59, 0 %
+gpu processes:
+  8187, 2174 MiB, /home/billy/dictation/.venv/bin/python
+  778823, 1556 MiB, /usr/local/lib/ollama/llama-server
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=1514584145 vram=1514584145
+llama-server args: 778823 /usr/local/lib/ollama/llama-server --model /usr/share/ollama/.ollama/models/blobs/sha256-74701a8c35f6c8d9a4b91f3f3497643001d63e0c7a84e085bed452548fa88d45 --port 44067 --host 127.0.0.1 --no-webui --offline -c 4096 -np 1 --log-verbosity 4 --no-log-prefix --no-log-timestamps --no-jinja --chat-template chatml --flash-attn auto -b 512 -ub 512 --context-shift --keep 4
+--- before gateway c1 @ 2026-07-29T15:37:28+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 3756 MiB, 2535 MHz, 58, 0 %
+gpu processes:
+  8187, 2174 MiB, /home/billy/dictation/.venv/bin/python
+  778823, 1556 MiB, /usr/local/lib/ollama/llama-server
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=1514584145 vram=1514584145
+llama-server args: 778823 /usr/local/lib/ollama/llama-server --model /usr/share/ollama/.ollama/models/blobs/sha256-74701a8c35f6c8d9a4b91f3f3497643001d63e0c7a84e085bed452548fa88d45 --port 44067 --host 127.0.0.1 --no-webui --offline -c 4096 -np 1 --log-verbosity 4 --no-log-prefix --no-log-timestamps --no-jinja --chat-template chatml --flash-attn auto -b 512 -ub 512 --context-shift --keep 4
+--- after gateway c1 @ 2026-07-29T15:39:29+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 3756 MiB, 2535 MHz, 59, 0 %
+gpu processes:
+  8187, 2174 MiB, /home/billy/dictation/.venv/bin/python
+  778823, 1556 MiB, /usr/local/lib/ollama/llama-server
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=1514584145 vram=1514584145
+llama-server args: 778823 /usr/local/lib/ollama/llama-server --model /usr/share/ollama/.ollama/models/blobs/sha256-74701a8c35f6c8d9a4b91f3f3497643001d63e0c7a84e085bed452548fa88d45 --port 44067 --host 127.0.0.1 --no-webui --offline -c 4096 -np 1 --log-verbosity 4 --no-log-prefix --no-log-timestamps --no-jinja --chat-template chatml --flash-attn auto -b 512 -ub 512 --context-shift --keep 4
+--- before direct c10 @ 2026-07-29T15:39:29+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 3756 MiB, 2535 MHz, 57, 0 %
+gpu processes:
+  8187, 2174 MiB, /home/billy/dictation/.venv/bin/python
+  778823, 1556 MiB, /usr/local/lib/ollama/llama-server
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=1514584145 vram=1514584145
+llama-server args: 778823 /usr/local/lib/ollama/llama-server --model /usr/share/ollama/.ollama/models/blobs/sha256-74701a8c35f6c8d9a4b91f3f3497643001d63e0c7a84e085bed452548fa88d45 --port 44067 --host 127.0.0.1 --no-webui --offline -c 4096 -np 1 --log-verbosity 4 --no-log-prefix --no-log-timestamps --no-jinja --chat-template chatml --flash-attn auto -b 512 -ub 512 --context-shift --keep 4
+--- after direct c10 @ 2026-07-29T15:41:33+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 3756 MiB, 2535 MHz, 61, 74 %
+gpu processes:
+  8187, 2174 MiB, /home/billy/dictation/.venv/bin/python
+  778823, 1556 MiB, /usr/local/lib/ollama/llama-server
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=1514584145 vram=1514584145
+llama-server args: 778823 /usr/local/lib/ollama/llama-server --model /usr/share/ollama/.ollama/models/blobs/sha256-74701a8c35f6c8d9a4b91f3f3497643001d63e0c7a84e085bed452548fa88d45 --port 44067 --host 127.0.0.1 --no-webui --offline -c 4096 -np 1 --log-verbosity 4 --no-log-prefix --no-log-timestamps --no-jinja --chat-template chatml --flash-attn auto -b 512 -ub 512 --context-shift --keep 4
+--- before gateway c10 @ 2026-07-29T15:41:33+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 3756 MiB, 2535 MHz, 61, 74 %
+gpu processes:
+  8187, 2174 MiB, /home/billy/dictation/.venv/bin/python
+  778823, 1556 MiB, /usr/local/lib/ollama/llama-server
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=1514584145 vram=1514584145
+llama-server args: 778823 /usr/local/lib/ollama/llama-server --model /usr/share/ollama/.ollama/models/blobs/sha256-74701a8c35f6c8d9a4b91f3f3497643001d63e0c7a84e085bed452548fa88d45 --port 44067 --host 127.0.0.1 --no-webui --offline -c 4096 -np 1 --log-verbosity 4 --no-log-prefix --no-log-timestamps --no-jinja --chat-template chatml --flash-attn auto -b 512 -ub 512 --context-shift --keep 4
+--- after gateway c10 @ 2026-07-29T15:43:36+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 3756 MiB, 2535 MHz, 62, 75 %
+gpu processes:
+  8187, 2174 MiB, /home/billy/dictation/.venv/bin/python
+  778823, 1556 MiB, /usr/local/lib/ollama/llama-server
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=1514584145 vram=1514584145
+llama-server args: 778823 /usr/local/lib/ollama/llama-server --model /usr/share/ollama/.ollama/models/blobs/sha256-74701a8c35f6c8d9a4b91f3f3497643001d63e0c7a84e085bed452548fa88d45 --port 44067 --host 127.0.0.1 --no-webui --offline -c 4096 -np 1 --log-verbosity 4 --no-log-prefix --no-log-timestamps --no-jinja --chat-template chatml --flash-attn auto -b 512 -ub 512 --context-shift --keep 4
+--- before direct c50 @ 2026-07-29T15:43:37+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 3756 MiB, 2535 MHz, 61, 75 %
+gpu processes:
+  8187, 2174 MiB, /home/billy/dictation/.venv/bin/python
+  778823, 1556 MiB, /usr/local/lib/ollama/llama-server
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=1514584145 vram=1514584145
+llama-server args: 778823 /usr/local/lib/ollama/llama-server --model /usr/share/ollama/.ollama/models/blobs/sha256-74701a8c35f6c8d9a4b91f3f3497643001d63e0c7a84e085bed452548fa88d45 --port 44067 --host 127.0.0.1 --no-webui --offline -c 4096 -np 1 --log-verbosity 4 --no-log-prefix --no-log-timestamps --no-jinja --chat-template chatml --flash-attn auto -b 512 -ub 512 --context-shift --keep 4
+--- after direct c50 @ 2026-07-29T15:47:53+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 3756 MiB, 2535 MHz, 62, 71 %
+gpu processes:
+  8187, 2174 MiB, /home/billy/dictation/.venv/bin/python
+  778823, 1556 MiB, /usr/local/lib/ollama/llama-server
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=1514584145 vram=1514584145
+llama-server args: 778823 /usr/local/lib/ollama/llama-server --model /usr/share/ollama/.ollama/models/blobs/sha256-74701a8c35f6c8d9a4b91f3f3497643001d63e0c7a84e085bed452548fa88d45 --port 44067 --host 127.0.0.1 --no-webui --offline -c 4096 -np 1 --log-verbosity 4 --no-log-prefix --no-log-timestamps --no-jinja --chat-template chatml --flash-attn auto -b 512 -ub 512 --context-shift --keep 4
+--- before gateway c50 @ 2026-07-29T15:47:53+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 3756 MiB, 2250 MHz, 61, 71 %
+gpu processes:
+  8187, 2174 MiB, /home/billy/dictation/.venv/bin/python
+  778823, 1556 MiB, /usr/local/lib/ollama/llama-server
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=1514584145 vram=1514584145
+llama-server args: 778823 /usr/local/lib/ollama/llama-server --model /usr/share/ollama/.ollama/models/blobs/sha256-74701a8c35f6c8d9a4b91f3f3497643001d63e0c7a84e085bed452548fa88d45 --port 44067 --host 127.0.0.1 --no-webui --offline -c 4096 -np 1 --log-verbosity 4 --no-log-prefix --no-log-timestamps --no-jinja --chat-template chatml --flash-attn auto -b 512 -ub 512 --context-shift --keep 4
+--- after gateway c50 @ 2026-07-29T15:52:09+02:00 ---
+gpu: NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, 3756 MiB, 2535 MHz, 64, 74 %
+gpu processes:
+  8187, 2174 MiB, /home/billy/dictation/.venv/bin/python
+  778823, 1556 MiB, /usr/local/lib/ollama/llama-server
+ollama resident models (name, vram bytes):
+  llama3.2:1b total=1514584145 vram=1514584145
+llama-server args: 778823 /usr/local/lib/ollama/llama-server --model /usr/share/ollama/.ollama/models/blobs/sha256-74701a8c35f6c8d9a4b91f3f3497643001d63e0c7a84e085bed452548fa88d45 --port 44067 --host 127.0.0.1 --no-webui --offline -c 4096 -np 1 --log-verbosity 4 --no-log-prefix --no-log-timestamps --no-jinja --chat-template chatml --flash-attn auto -b 512 -ub 512 --context-shift --keep 4

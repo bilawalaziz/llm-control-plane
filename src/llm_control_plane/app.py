@@ -1,0 +1,276 @@
+"""FastAPI application.
+
+The gateway is OpenAI-compatible on the wire: same path, same request body, same
+SSE framing, same error envelope. That is the point of a gateway -- if callers
+have to change their SDK, adoption is a migration project rather than a base URL
+change.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+
+from .config import BackendSpec, Settings, get_settings
+from .db import Database, new_trace_id
+from .errors import (
+    AuthError,
+    BadRequest,
+    GatewayError,
+    PolicyDenied,
+    QuotaExceeded,
+    RequestTooLarge,
+)
+from .principals import ANONYMOUS, PrincipalStore
+from .service import CacheLookup, GatewayService
+
+log = logging.getLogger(__name__)
+
+TRACE_HEADER = "x-trace-id"
+# Whether this answer came from the cache. Stated on the response rather than
+# left to be inferred from latency, because a caller measuring the gateway needs
+# to be able to separate the two populations.
+CACHE_HEADER = "x-lcp-cache"
+
+
+class TraceMiddleware:
+    """Accept an inbound trace id or mint one; always return it.
+
+    Written as raw ASGI rather than with ``@app.middleware("http")`` on purpose.
+    Starlette's ``BaseHTTPMiddleware`` runs the downstream app inside a task it
+    owns and cancels that task once the response is finished. For a
+    ``StreamingResponse`` whose generator still has cleanup to do -- here,
+    finalising the decision-log row -- that cancellation lands in the middle of
+    the cleanup. Raw ASGI middleware adds no task boundary and no cancellation.
+    """
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        inbound = dict(scope.get("headers") or [])
+        raw = inbound.get(TRACE_HEADER.encode())
+        trace_id = raw.decode() if raw else new_trace_id()
+        scope.setdefault("state", {})["trace_id"] = trace_id
+        header = (TRACE_HEADER.encode(), trace_id.encode())
+
+        async def send_with_trace(message):
+            if message["type"] == "http.response.start":
+                headers = [
+                    (k, v) for k, v in message.get("headers", [])
+                    if k.lower() != TRACE_HEADER.encode()
+                ]
+                headers.append(header)
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_with_trace)
+
+
+def _quota_headers(admission) -> dict[str, str]:
+    """Tell every caller where it stands, not only the one being refused."""
+    if admission is None:
+        return {}
+    return admission.quota.headers()
+
+
+def _decision_for(exc: GatewayError) -> str:
+    """Map a refusal onto the decision-log vocabulary."""
+    if isinstance(exc, AuthError):
+        return "deny_auth"
+    if isinstance(exc, PolicyDenied):
+        return "deny_policy"
+    if isinstance(exc, QuotaExceeded):
+        return "deny_quota"
+    if isinstance(exc, RequestTooLarge | BadRequest):
+        return "deny_invalid"
+    return "error"
+
+
+def create_app(
+    settings: Settings | None = None,
+    backends: list[BackendSpec] | None = None,
+    principals: PrincipalStore | None = None,
+) -> FastAPI:
+    """``backends`` and ``principals`` override configured state; tests use both."""
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        database = Database(settings.database_url)
+        await database.connect()
+        service = GatewayService(
+            settings, database, backends=backends, principals=principals
+        )
+        await service.start()
+        app.state.settings = settings
+        app.state.db = database
+        app.state.service = service
+        log.info(
+            "gateway ready: backends=%s",
+            ",".join(f"{b.name}({b.model})" for b in service.backends),
+        )
+        try:
+            yield
+        finally:
+            await service.stop()
+            await database.close()
+
+    app = FastAPI(title="llm-control-plane", version="0.1.0", lifespan=lifespan)
+
+    app.add_middleware(TraceMiddleware)
+
+    @app.exception_handler(GatewayError)
+    async def gateway_error_handler(request: Request, exc: GatewayError):
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=exc.to_openai_error(),
+            headers=exc.headers,
+        )
+
+    @app.get("/healthz")
+    async def healthz() -> dict:
+        return {"status": "ok"}
+
+    @app.get("/metrics")
+    async def metrics() -> Response:
+        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+    @app.post("/v1/chat/completions")
+    async def chat_completions(request: Request):
+        import time
+
+        started = time.perf_counter()
+        service: GatewayService = request.app.state.service
+        trace_id: str = request.state.trace_id
+
+        raw = await request.body()
+        try:
+            if len(raw) > settings.max_request_bytes:
+                raise RequestTooLarge(
+                    f"request body exceeds {settings.max_request_bytes} bytes"
+                )
+            payload = json.loads(raw)
+            if not isinstance(payload, dict):
+                raise BadRequest("request body must be a JSON object")
+        except json.JSONDecodeError as exc:
+            raise BadRequest(f"invalid JSON: {exc.msg}") from exc
+
+        record = service.begin(trace_id, payload)
+
+        # Auth before validation: an unauthenticated caller should not be able
+        # to learn anything about the gateway's request schema by probing it,
+        # and should not reach any code that touches an upstream.
+        # Every pre-dispatch stage is inside one guard. An earlier version
+        # guarded auth but not policy, so a 403 was returned with no
+        # decision-log row behind it -- the exact request you would later be
+        # asked to explain, and the only one with no record.
+        # Bound before the guard: auth, policy and model-availability all raise
+        # before the cache stage runs, and the handler below reads it.
+        lookup = CacheLookup(None, None)
+        principal = ANONYMOUS
+        try:
+            principal = service.authenticate(request.headers.get("authorization"), record)
+            service.validate(payload)
+            candidates = service.select_candidates(payload, principal, record)
+            lookup = await service.lookup_cache(principal, record)
+            cached = lookup.hit
+            admission = None
+            if cached is None:
+                # Admission reserves against the *first* candidate's rate. If
+                # failover moves the request to a different tier the settlement
+                # path reconciles the difference against the real usage, so the
+                # reserved amount is a ceiling rather than a prediction either
+                # way. A cache hit skips this entirely — see lookup_cache.
+                admission = await service.admit(
+                    payload, principal, candidates[0], record
+                )
+        except GatewayError as exc:
+            record.decision = _decision_for(exc)
+            record.status_code = exc.status_code
+            record.error = exc.message
+            # A refusal after the cache stage still owes the single-flight lock
+            # back. Quota is the common case: without this, one over-budget
+            # request holds the key for the whole lock TTL and every waiter
+            # behind it sits out its full budget for an answer nobody is
+            # producing.
+            if lookup.lock is not None:
+                await service.cache.release(
+                    principal.tenant_id, record.request_hash, lookup.lock
+                )
+            await service.finish(record, started)
+            raise
+
+        wants_stream = bool(payload.get("stream"))
+        forward_usage = bool((payload.get("stream_options") or {}).get("include_usage"))
+
+        if cached is not None:
+            # Replayed in whichever shape the caller asked for. A hit is not a
+            # different kind of response, it is the same response sooner.
+            await service.finish(record, started, principal, None)
+            if wants_stream:
+                return StreamingResponse(
+                    iter(list(cached.as_sse(include_usage=forward_usage))),
+                    media_type="text/event-stream",
+                    headers={
+                        TRACE_HEADER: trace_id,
+                        "cache-control": "no-cache",
+                        "x-accel-buffering": "no",
+                        CACHE_HEADER: "hit",
+                    },
+                )
+            return JSONResponse(
+                cached.as_completion_body(request_id=f"chatcmpl-{trace_id}"),
+                headers={TRACE_HEADER: trace_id, CACHE_HEADER: "hit"},
+            )
+        # Propagated upstream so a backend that also traces can be correlated
+        # with the gateway's own decision-log row.
+        upstream_headers = {TRACE_HEADER: trace_id}
+
+        if wants_stream:
+            return StreamingResponse(
+                service.run_stream(
+                    candidates, payload, record,
+                    forward_usage=forward_usage, started=started, headers=upstream_headers,
+                    principal=principal, admission=admission, lock=lookup.lock,
+                ),
+                media_type="text/event-stream",
+                headers={
+                    TRACE_HEADER: trace_id,
+                    "cache-control": "no-cache",
+                    "x-accel-buffering": "no",  # nginx would otherwise buffer away the TTFT
+                    CACHE_HEADER: "miss",
+                    **_quota_headers(admission),
+                },
+            )
+
+        try:
+            body = await service.run_complete(
+                candidates, payload, record,
+                headers=upstream_headers, principal=principal, lock=lookup.lock,
+            )
+        except GatewayError as exc:
+            record.decision = "upstream_error"
+            record.status_code = exc.status_code
+            record.error = exc.message
+            await service.finish(record, started, principal, admission)
+            raise
+        await service.finish(record, started, principal, admission)
+        return JSONResponse(
+            content=body,
+            headers={
+                TRACE_HEADER: trace_id, CACHE_HEADER: "miss",
+                **_quota_headers(admission),
+            },
+        )
+
+    return app
