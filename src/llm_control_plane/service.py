@@ -21,13 +21,24 @@ import httpx
 from redis.asyncio import Redis
 
 from .auth import Authenticator
+from .breaker import CircuitBreaker, counts_as_failure
 from .config import BackendSpec, Settings
 from .cost import rate_for, usd_cost
 from .db import Database, DecisionRecord
-from .errors import BadRequest, GatewayError, PolicyDenied, QuotaExceeded, UpstreamFailure
+from .errors import (
+    BadRequest,
+    GatewayError,
+    NoBackendAvailable,
+    PolicyDenied,
+    QuotaExceeded,
+    UpstreamFailure,
+)
 from .estimation import effective_max_tokens, estimate_prompt_tokens
 from .hashing import request_hash
 from .metrics import (
+    ALL_BACKENDS_OPEN,
+    FAILOVER_EXHAUSTED,
+    FAILOVERS,
     POLICY_DENIALS,
     QUOTA_REJECTIONS,
     REQUEST_LATENCY,
@@ -42,6 +53,7 @@ from .metrics import (
 )
 from .principals import Principal, PrincipalStore
 from .quota import QuotaDecision, QuotaLedger
+from .router import BackendHealth, Router, RoutingPolicy
 from .upstream import StreamOutcome, build_client, complete_chat, stream_chat
 
 log = logging.getLogger(__name__)
@@ -68,6 +80,23 @@ class GatewayService:
         self.settings = settings
         self.db = database
         self.backends: list[BackendSpec] = backends or settings.active_backends()
+        # One breaker and one latency window per backend, owned here and shared
+        # with the router. The router reads them to order and filter; the
+        # dispatch path writes them from real outcomes. Keeping a single
+        # instance each means the thing making the decision and the thing seeing
+        # the result cannot drift apart.
+        self.breakers: dict[str, CircuitBreaker] = {
+            spec.name: CircuitBreaker(spec.name) for spec in self.backends
+        }
+        self.health: dict[str, BackendHealth] = {
+            spec.name: BackendHealth(spec.name) for spec in self.backends
+        }
+        self.default_routing_policy = RoutingPolicy.parse(
+            settings.routing_policy, RoutingPolicy.CHEAPEST
+        )
+        self.router = Router(
+            self.backends, self.breakers, self.health, self.default_routing_policy
+        )
         self._clients: dict[str, httpx.AsyncClient] = {}
         self.redis: Redis | None = None
         self.quota: QuotaLedger | None = None
@@ -152,22 +181,55 @@ class GatewayService:
         record.tenant_id = principal.tenant_id
         return principal
 
-    def select_backend(
+    def select_candidates(
         self, payload: dict, principal: Principal, record: DecisionRecord
-    ) -> BackendSpec:
-        """Step 2/3 have one backend. Step 5 replaces this with the router."""
+    ) -> list[BackendSpec]:
+        """Ordered failover list for this request.
+
+        Returns a list rather than one backend so that failover walks it instead
+        of re-running selection and picking the same dead backend again.
+        """
         stage_started = time.perf_counter()
         try:
             model = str(payload.get("model") or "")
-            if not principal.may_use(model):
-                # Fail closed. An empty allow-list denies; it does not wildcard.
+            # A named model must be permitted. An unnamed one falls through to
+            # the tenant's policy ordering over whatever it *is* allowed, which
+            # is empty for a principal with no allow-list — fail closed either
+            # way, no wildcard.
+            if model and not principal.may_use(model):
                 POLICY_DENIALS.labels(rule="allowed_models").inc()
                 raise PolicyDenied(
                     f"principal is not permitted to use model '{model}'",
                     rule="allowed_models",
                 )
-            record.matched_rule = "single-backend"
-            return self.backends[0]
+
+            policy = RoutingPolicy.parse(
+                principal.routing_policy, self.default_routing_policy
+            )
+            candidates, rule = self.router.candidates(
+                model, principal.allowed_models, policy
+            )
+            record.matched_rule = rule
+
+            if not candidates:
+                # Distinguish "you may use nothing" from "everything you may use
+                # is currently broken". The first is a policy answer and stays a
+                # 403; the second is a 503 and must not be reported as a denial,
+                # or an outage looks like a permissions bug to the caller.
+                allowed_any = any(
+                    b.model in principal.allowed_models for b in self.backends
+                )
+                if not allowed_any:
+                    POLICY_DENIALS.labels(rule="allowed_models").inc()
+                    raise PolicyDenied(
+                        "principal is not permitted to use any configured model",
+                        rule="allowed_models",
+                    )
+                ALL_BACKENDS_OPEN.inc()
+                raise NoBackendAvailable(
+                    "every backend available to this principal is unavailable"
+                )
+            return candidates
         finally:
             STAGE_LATENCY.labels(stage="policy").observe(time.perf_counter() - stage_started)
 
@@ -314,34 +376,79 @@ class GatewayService:
     # -- the request itself ---------------------------------------------------
 
     async def run_stream(
-        self, spec: BackendSpec, payload: dict, record: DecisionRecord,
+        self, candidates: list[BackendSpec], payload: dict, record: DecisionRecord,
         *, forward_usage: bool, started: float, headers: dict[str, str],
         principal: Principal, admission: Admission | None,
     ) -> AsyncIterator[bytes]:
-        """Proxy a streaming completion, forwarding every chunk as it lands."""
-        outcome = StreamOutcome()
-        record.backend = spec.name
-        ROUTED.labels(backend=spec.name).inc()
-        upstream_started = time.perf_counter()
+        """Proxy a streaming completion, forwarding every chunk as it lands.
+
+        **Failover here is only possible before the first byte reaches the
+        client.** Once a chunk has been forwarded the response is committed: the
+        client has partial content and a status code, and silently restarting on
+        another backend would splice two different generations into one answer.
+        After that point a failure can only be reported as an SSE error event.
+
+        That asymmetry with ``run_complete`` is real and is not worked around.
+        It is the honest cost of streaming, and it is why time-to-first-token is
+        also the window in which this gateway can still protect a caller.
+        """
         try:
-            async for chunk in stream_chat(
-                self.client_for(spec), spec, payload,
-                forward_usage=forward_usage, outcome=outcome, headers=headers,
-            ):
-                yield chunk
-            record.decision = "allow"
-            record.status_code = 200
-        except UpstreamFailure as exc:
-            UPSTREAM_ERRORS.labels(backend=spec.name, kind=exc.kind).inc()
-            record.decision = "upstream_error"
-            record.status_code = exc.status_code
-            record.error = exc.message
-            # The response has already started; the only honest way to signal a
-            # mid-stream failure over SSE is an error event, not a status code.
-            yield _sse_error(exc.message)
+            outcome = StreamOutcome()
+            spec = candidates[0]
+            committed = False
+
+            while True:
+                outcome = StreamOutcome()
+                record.backend = spec.name
+                ROUTED.labels(backend=spec.name).inc()
+                upstream_started = time.perf_counter()
+                failure_kind: str | None = None
+                failure: UpstreamFailure | None = None
+                try:
+                    async for chunk in stream_chat(
+                        self.client_for(spec), spec, payload,
+                        forward_usage=forward_usage, outcome=outcome, headers=headers,
+                    ):
+                        committed = True
+                        yield chunk
+                    record.decision = "allow"
+                    record.status_code = 200
+                except UpstreamFailure as exc:
+                    failure_kind = exc.kind
+                    failure = exc
+                    UPSTREAM_ERRORS.labels(backend=spec.name, kind=exc.kind).inc()
+                finally:
+                    STAGE_LATENCY.labels(stage="upstream").observe(
+                        time.perf_counter() - upstream_started
+                    )
+                    UPSTREAM_LATENCY.labels(backend=spec.name).observe(outcome.total_s)
+                    self._record_attempt(spec, outcome, failure_kind)
+
+                if failure is None:
+                    break
+
+                # Uncommitted, another candidate left, and not a shed-worthy 429:
+                # retry transparently. The client has seen nothing yet.
+                remaining = candidates[candidates.index(spec) + 1:] if spec in candidates else []
+                if not committed and remaining and failure_kind != "http_429":
+                    nxt = remaining[0]
+                    FAILOVERS.labels(from_backend=spec.name, to_backend=nxt.name).inc()
+                    record.attempts += 1
+                    spec = nxt
+                    continue
+
+                if not committed:
+                    FAILOVER_EXHAUSTED.inc()
+                record.decision = "upstream_error"
+                record.status_code = failure.status_code
+                record.error = failure.message
+                # The response may have already started; the only honest way to
+                # signal a mid-stream failure over SSE is an error event, not a
+                # status code.
+                yield _sse_error(failure.message)
+                break
+
         finally:
-            STAGE_LATENCY.labels(stage="upstream").observe(time.perf_counter() - upstream_started)
-            UPSTREAM_LATENCY.labels(backend=spec.name).observe(outcome.total_s)
             if record.decision == "pending":
                 # The generator was closed before the stream ended: the client
                 # hung up mid-response. That is a distinct outcome from success
@@ -354,29 +461,74 @@ class GatewayService:
             self._apply_outcome(record, outcome)
             await self.finish(record, started, principal, admission)
 
+    def _record_attempt(
+        self, spec: BackendSpec, outcome: StreamOutcome, failure_kind: str | None
+    ) -> None:
+        """Feed one attempt's result back into the breaker and latency window.
+
+        Latency is only observed on success. A failure's duration is the time to
+        fail, and letting that into the p95 window would make a backend that
+        fails fast look like the fastest one available.
+        """
+        breaker = self.breakers[spec.name]
+        if failure_kind is None:
+            breaker.record_success()
+            self.router.observe(spec.name, outcome.total_s)
+        elif counts_as_failure(failure_kind):
+            breaker.record_failure()
+
     async def run_complete(
-        self, spec: BackendSpec, payload: dict, record: DecisionRecord,
+        self, candidates: list[BackendSpec], payload: dict, record: DecisionRecord,
         *, headers: dict[str, str],
     ) -> dict:
-        outcome = StreamOutcome()
-        record.backend = spec.name
-        ROUTED.labels(backend=spec.name).inc()
-        upstream_started = time.perf_counter()
-        try:
-            body = await complete_chat(
-                self.client_for(spec), spec, payload, outcome=outcome, headers=headers
-            )
-        except UpstreamFailure as exc:
-            UPSTREAM_ERRORS.labels(backend=spec.name, kind=exc.kind).inc()
-            self._apply_outcome(record, outcome)
-            raise
-        finally:
-            STAGE_LATENCY.labels(stage="upstream").observe(time.perf_counter() - upstream_started)
-            UPSTREAM_LATENCY.labels(backend=spec.name).observe(outcome.total_s)
-        record.decision = "allow"
-        record.status_code = 200
-        self._apply_outcome(record, outcome)
-        return body
+        """Try each candidate in order until one answers.
+
+        Non-streaming, so nothing has been sent to the client yet and failover is
+        transparent. The streaming path cannot do this — see ``run_stream``.
+        """
+        last: UpstreamFailure | None = None
+        for index, spec in enumerate(candidates):
+            outcome = StreamOutcome()
+            record.backend = spec.name
+            record.attempts = index + 1
+            ROUTED.labels(backend=spec.name).inc()
+            upstream_started = time.perf_counter()
+            failure_kind: str | None = None
+            try:
+                body = await complete_chat(
+                    self.client_for(spec), spec, payload, outcome=outcome, headers=headers
+                )
+            except UpstreamFailure as exc:
+                failure_kind = exc.kind
+                last = exc
+                UPSTREAM_ERRORS.labels(backend=spec.name, kind=exc.kind).inc()
+            finally:
+                STAGE_LATENCY.labels(stage="upstream").observe(
+                    time.perf_counter() - upstream_started
+                )
+                UPSTREAM_LATENCY.labels(backend=spec.name).observe(outcome.total_s)
+                self._record_attempt(spec, outcome, failure_kind)
+
+            if failure_kind is None:
+                record.decision = "allow"
+                record.status_code = 200
+                self._apply_outcome(record, outcome)
+                return body
+
+            # A 429 is the backend saying it is out of capacity. Moving that load
+            # onto the next backend is how one overloaded backend takes down the
+            # whole fleet, so shed instead of amplifying.
+            if failure_kind == "http_429":
+                break
+            if index + 1 < len(candidates):
+                FAILOVERS.labels(
+                    from_backend=spec.name, to_backend=candidates[index + 1].name
+                ).inc()
+
+        FAILOVER_EXHAUSTED.inc()
+        self._apply_outcome(record, StreamOutcome())
+        assert last is not None
+        raise last
 
     @staticmethod
     def _apply_outcome(record: DecisionRecord, outcome: StreamOutcome) -> None:

@@ -67,6 +67,18 @@ class UpstreamFailure(GatewayError):
         self.backend = backend
         self.kind = kind
         self.retry_after = retry_after
+        # An upstream 429 is surfaced as a 429, not as the default 502.
+        #
+        # The two say opposite things to a caller. 502 means "the server broke",
+        # and a well-behaved client retries it promptly — which is precisely the
+        # wrong response to a backend that is out of capacity, and turns one
+        # saturated backend into a retry storm. 429 means "slow down", and comes
+        # with the interval to wait. Reporting capacity exhaustion as a fault is
+        # how a gateway amplifies the incident it exists to contain.
+        if kind == "http_429":
+            self.status_code = 429
+            if retry_after is not None:
+                self.headers.setdefault("Retry-After", str(int(retry_after)))
 
 
 class NoBackendAvailable(GatewayError):
