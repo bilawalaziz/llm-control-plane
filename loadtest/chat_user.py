@@ -18,7 +18,7 @@ import random
 import time
 
 import requests
-from common import MAX_TOKENS, PROMPTS, chat_payload, iter_sse_content
+from common import MAX_TOKENS, PROMPTS, chat_payload, iter_sse_content, prompt_pool
 from locust import User, task
 
 
@@ -35,6 +35,7 @@ class StreamingChatUser(User):
     def on_start(self) -> None:
         self.session = requests.Session()
         self._rng = random.Random(id(self))
+        self._prompts = prompt_pool()
 
     def on_stop(self) -> None:
         self.session.close()
@@ -57,7 +58,7 @@ class StreamingChatUser(User):
 
     @task
     def chat_completion(self) -> None:
-        prompt = self._rng.choice(PROMPTS)
+        prompt = self._rng.choice(self._prompts)
         payload = chat_payload(self.model, prompt, stream=True)
         wall_start = time.time()
         started = time.perf_counter()

@@ -40,6 +40,29 @@ PROMPTS: list[str] = [
 ]
 
 
+# How many DISTINCT prompts the workload draws from. The corpus above has 8, so
+# a campaign of a few hundred requests is almost entirely repeats -- which makes
+# any cache hit rate measured against it a property of this list, not of the
+# cache. Set LOADTEST_UNIQUE_PROMPTS to vary the repeat rate deliberately and
+# report the hit rate as a function of it.
+UNIQUE_PROMPTS = int(os.environ.get("LOADTEST_UNIQUE_PROMPTS", "0"))
+
+
+def prompt_pool() -> list[str]:
+    """The corpus, widened to UNIQUE_PROMPTS distinct entries if asked.
+
+    Widened by suffixing an index rather than by writing more questions: the
+    point is to control how often a request repeats, and a suffix changes the
+    cache key without changing the shape or cost of the work.
+    """
+    if UNIQUE_PROMPTS <= 0:
+        return list(PROMPTS)
+    return [
+        f"{PROMPTS[i % len(PROMPTS)]} (variant {i})"
+        for i in range(UNIQUE_PROMPTS)
+    ]
+
+
 def chat_payload(model: str, prompt: str, *, stream: bool) -> dict:
     return {
         "model": model,

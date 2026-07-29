@@ -68,6 +68,63 @@ be quoted as a precise figure.
 Raw locust output, CSVs and captured machine state:
 [`loadtest/results/ab/`](loadtest/results/ab/).
 
+### What the cache does — hit rate against workload repeat rate
+
+**A cache hit rate on its own is not a result.** Feed any cache eight distinct
+prompts and a few thousand requests and it will report ~99%, which says nothing
+about the cache and everything about the corpus. So the workload's distinct-prompt
+count is swept and the hit rate reported against it. 4 users, 90 s per arm,
+cache flushed and gateway restarted between arms.
+
+| distinct prompts | requests | hits | misses | hit rate | upstream calls | req/s | p50 | p95 |
+|---|---|---|---|---|---|---|---|---|
+| 8 | 24,233 | 24,217 | 16 | 99.9% | **16** | 270 | 11 ms | 16 ms |
+| 64 | 16,767 | 16,689 | 78 | 99.5% | **78** | 186 | 10 ms | 15 ms |
+| 512 | 415 | 126 | 289 | 30.4% | **289** | 4.6 | 950 ms | 1400 ms |
+
+Modelled spend avoided: $0.191, $0.144, $0.0011 respectively. Modelled, never
+billed — see [Honesty](#honesty-of-these-numbers).
+
+**The hit-rate column is the least interesting one in the table.** It tracks the
+repeat rate by construction. The column that says something about the system is
+*upstream calls*: 16 requests reached a backend out of 24,233.
+
+**The result is what that does to the shape of the system.** A hit is served from
+Redis in ~11 ms; a miss waits on a serialising GPU for ~950 ms. So the same
+gateway, same hardware, same concurrency, delivers **270 req/s or 4.6 req/s**
+depending only on how often the traffic repeats — a 59× spread. The cache does
+not make the backend faster. It removes requests from the queue, and on a
+queue-bound backend that is the only lever that changes throughput at all.
+
+#### The misses outnumber the distinct prompts, and that is a defect
+
+Eight distinct prompts produced **16** misses, sixty-four produced **78**. With a
+perfect cache those columns would read 8 and 64: one miss per key, then hits
+forever.
+
+The extra misses are a **cache stampede**. Four concurrent users can all miss the
+same key before the first response returns and is stored, so every one of them
+goes upstream for the same answer. There is no single-flight or coalescing —
+nothing makes the second caller wait for the first caller's result instead of
+duplicating it.
+
+It is mild here because the corpus is small and the window closes quickly. It
+would not be mild on a cold cache under real load, which is exactly when a
+stampede is most expensive: a burst of identical requests arrives, none of them
+find an entry, and all of them are forwarded to a backend that is already the
+bottleneck. Fixing it means a per-key lock or a promise the first caller
+publishes for the others to await. **It is not built, and the numbers above are
+what it costs not to have it.**
+
+> **Reading the raw CSVs:** locust's request count and `Requests/s` are exactly
+> **double** the real figures in this table. The locustfile fires two events per
+> request — one for total latency, one for TTFT — and locust counts both. The
+> gateway's own Prometheus counters are authoritative and are what the table
+> uses. Anyone quoting 539 req/s from `u8_stats.csv` would be off by 2×.
+
+Reproduce with `./loadtest/run_cache.sh`. Raw scrapes and CSVs:
+[`loadtest/results/cache/`](loadtest/results/cache/).
+
 ### Earlier baseline: backend direct, no gateway in the path
 
 > Kept for the record. These were taken before routing, failover, breaking and
@@ -188,9 +245,9 @@ second Ollama on 11435 belonging to another project; do not point this at it.
 
 Not done, and deliberately not claimed:
 
-- **Cache hit rate and cost avoided are uninstrumented in a real run.** The
-  counters exist and are unit-tested; no campaign has been run with the cache on,
-  so this README quotes no hit rate.
+- **The cache has no request coalescing.** Concurrent misses on the same key all
+  go upstream; measured at 16 misses for 8 distinct prompts. See the cache
+  campaign above.
 - **Shed-to-cheaper under load is not built.** It needs a measured quality delta
   first, and without one it should not ship.
 - **No declarative policy engine, no ops dashboard, no semantic cache, no
