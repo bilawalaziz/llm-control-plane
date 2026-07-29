@@ -162,9 +162,24 @@ for p in src:
         # Sized from the worst-case reservation the gateway actually makes:
         # (est_tokens_in + max_tokens) at the llama3.2:1b rate. Deliberately
         # small so exhaustion lands inside the arm.
-        p["monthly_usd_quota"] = float("${NOISY_QUOTA_USD:-0.004}")
+        #
+        # \$0.004 was the original figure and it silently stopped working. A
+        # later run settled at \$0.00363 across 398 requests -- 91% of the
+        # ceiling -- so the arm ended before the tenant was ever refused, and
+        # the "budget isolation" table it exists to produce was empty while
+        # every other arm looked normal. The arm cannot detect its own
+        # misconfiguration, so the figure is set well below one arm's spend
+        # rather than just under it: ~\$9e-6 per request means \$0.0008
+        # exhausts around request 90 of ~400, leaving most of the arm in the
+        # recovered regime. Re-check it whenever per-request cost moves.
+        p["monthly_usd_quota"] = float("${NOISY_QUOTA_USD:-0.0008}")
 pathlib.Path("${OUT}/principals-capped.json").write_text(json.dumps(src, indent=2))
-print("noisy quota capped at \${NOISY_QUOTA_USD:-0.004}")
+# Read back from the object rather than re-echoing the default. The literal was
+# escaped, so it printed "\${NOISY_QUOTA_USD:-0.004}" no matter what the arm
+# actually used -- and once the default changed, the log confidently reported a
+# figure the run had not applied.
+print("noisy quota capped at \$%s" % next(
+    p["monthly_usd_quota"] for p in src if p["subject"] == "noisy"))
 PYCAP
 
 start_gateway "a3"

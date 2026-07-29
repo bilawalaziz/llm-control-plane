@@ -42,7 +42,7 @@
   {
     "subject": "noisy",
     "tenant_id": "noisy",
-    "monthly_usd_quota": 0.0015,
+    "monthly_usd_quota": 0.0008,
     "allowed_models": [
       "llama3.2:1b"
     ],
