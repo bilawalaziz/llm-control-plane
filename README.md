@@ -253,15 +253,41 @@ incomplete sample** and should be read as indicative. The counter is why that is
 knowable at all; `db.py` calls a silently lossy audit log worse than one that
 admits it lost rows, and this is the case it was written for.
 
-#### What would fix it
+#### The fix, and the same measurement again
 
-A **per-tenant in-flight concurrency cap**, which is not built. A spend ceiling
-and a concurrency ceiling are different instruments: the first bounds cost, only
-the second bounds queueing delay. The shape would follow `quota.py` exactly — a
-Redis INCR/DECR behind a registered Lua script, acquired before dispatch and
-released on completion — with the cap as a per-principal entitlement alongside
-`monthly_usd_quota`. Until that exists, this gateway offers **budget isolation
-but not latency isolation**, and this section is the measurement of the gap.
+A **per-tenant in-flight concurrency cap** — a Redis INCR/DECR behind a
+registered Lua script, following `quota.py`, acquired after admission and before
+dispatch, released on every terminal path. The cap is a per-principal
+entitlement beside `monthly_usd_quota`. Fourth arm, same load as the second,
+noisy tenant capped at 2 in flight:
+
+| arm | victim p95 | victim requests completed |
+|---|---|---|
+| victim alone | 945 ms | 120 |
+| victim + noisy | 6326 ms | 42 |
+| **victim + noisy, cap on** | **~1000 ms** | **118 of 120** |
+
+**Latency isolation now holds.** The victim's p95 lands within ~55 ms of its
+solo baseline and it completes 118 of the 120 requests it offered, against 42
+without the cap. The neighbour is not starved either — it was admitted ~199
+requests across the arm, which is what a ceiling of 2 in-flight against ~860 ms
+generations allows.
+
+**Read the arm's numbers from locust, not from the decision log.** A working cap
+turns a burst into a *rejection storm* — 103,464 attempts from the noisy tenant
+in 120 s — and that is precisely the load the decision-log writer sheds: it
+dropped **46,010 of 104,176 rows (44%)** for this arm, capturing 10 of the
+victim's 118 requests. Percentiles over that sample are meaningless, so
+`summarize_noisy.py` now checks the drop counter and refuses to let the table be
+read without the warning. The gateway's own stage counters corroborate locust:
+104,176 requests reached auth, 322 reached a backend.
+
+**Refusing is still not free.** Admission's mean cost rose from 2.00 ms to
+3.69 ms under the storm, and a refused request still costs a connection, a JWT
+verification and a Redis round trip. A cap bounds the *backend* queue, which is
+what the neighbour feels; it does not make the gateway immune to being shouted
+at. Bounding that too is a request-rate limit, which is a third instrument and
+is not built.
 
 Reproduce with `./loadtest/run_noisy.sh`. Per-tenant percentiles come from the
 decision log rather than Prometheus — only `USD_SPEND` carries a tenant label —
