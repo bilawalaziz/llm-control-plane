@@ -113,7 +113,13 @@ class RateDecision:
         and a header whose units depend on which one got there first is worse to
         integrate against than a longer name. The dollar limit keeps the short
         names it has published; the request limit spells itself out.
+
+        An unlimited tenant gets nothing rather than a limit of zero, which
+        reads to a client as "you may send no requests" — the opposite of what
+        it means here.
         """
+        if self.rate <= 0:
+            return {}
         headers = {
             "X-RateLimit-Requests-Limit": f"{self.rate:g}",
             "X-RateLimit-Requests-Burst": str(self.burst),
