@@ -29,6 +29,7 @@ from .db import Database, DecisionRecord
 from .errors import (
     BadRequest,
     GatewayError,
+    ModelNotAvailable,
     NoBackendAvailable,
     PolicyDenied,
     QuotaExceeded,
@@ -40,6 +41,7 @@ from .metrics import (
     ALL_BACKENDS_OPEN,
     FAILOVER_EXHAUSTED,
     FAILOVERS,
+    MODEL_NOT_AVAILABLE,
     POLICY_DENIALS,
     QUOTA_REJECTIONS,
     REQUEST_LATENCY,
@@ -209,6 +211,16 @@ class GatewayService:
                 raise PolicyDenied(
                     f"principal is not permitted to use model '{model}'",
                     rule="allowed_models",
+                )
+            # Entitled to it, but nothing serves it. Without this the request
+            # falls through to the policy ordering and is answered by whatever
+            # else the caller may use -- a different model, silently, with
+            # nothing in the response to say so.
+            if model and not self.router.serves(model):
+                MODEL_NOT_AVAILABLE.labels(model=model).inc()
+                raise ModelNotAvailable(
+                    f"model '{model}' is not served by any configured backend; "
+                    f"available: {', '.join(sorted({b.model for b in self.backends}))}"
                 )
 
             policy = RoutingPolicy.parse(

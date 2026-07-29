@@ -110,6 +110,14 @@ class Router:
 
     # -- selection ------------------------------------------------------------
 
+    def serves(self, model: str) -> bool:
+        """Does any configured backend serve this model?
+
+        Separate from entitlement on purpose: "no backend serves it" and "you may
+        not use it" are different answers and deserve different status codes.
+        """
+        return model in self._by_model
+
     def candidates(
         self,
         requested_model: str,

@@ -86,3 +86,20 @@ class NoBackendAvailable(GatewayError):
 
     status_code = 503
     error_type = "api_error"
+
+
+class ModelNotAvailable(GatewayError):
+    """A named model that no configured backend serves.
+
+    Deliberately an error rather than a fallback to whatever else the caller is
+    entitled to. Naming a model is a correctness statement -- a prompt tuned for
+    one model, an eval pinned to it, a cost forecast built on its rate -- and
+    quietly answering from a different one produces a plausible response to a
+    question nobody asked. The failure would surface much later, as unexplained
+    quality drift, with nothing in the response to point at.
+
+    404 rather than 400 to match the OpenAI shape for an unknown model.
+    """
+
+    status_code = 404
+    error_type = "invalid_request_error"
