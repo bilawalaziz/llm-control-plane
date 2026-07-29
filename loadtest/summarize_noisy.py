@@ -229,6 +229,21 @@ async def main(root: Path) -> int:
                 if r["tenant_id"] == "noisy" and r["decision"] == "deny_quota"
             )
             if not denials:
+                # The arm ran, every other table looked normal, and the one
+                # thing it exists to measure did not happen. Silence here is
+                # how a campaign reports "budget isolation works" from an arm
+                # in which no budget was ever enforced -- so say so loudly
+                # rather than skipping the section.
+                spend = sum(
+                    r["usd_cost"] for r in rows if r["tenant_id"] == "noisy"
+                )
+                print(
+                    f"\n⚠  {name}: the noisy tenant was never refused for budget "
+                    f"(settled spend ${spend:.5f}). NOISY_QUOTA_USD is sized above "
+                    "what the tenant can spend in one arm, so this arm shows no "
+                    "budget isolation because none was exercised. Lower it and "
+                    "re-run before quoting anything from this arm."
+                )
                 continue
             cut = denials[0]
             before = [r for r in rows if r["ts"] < cut]

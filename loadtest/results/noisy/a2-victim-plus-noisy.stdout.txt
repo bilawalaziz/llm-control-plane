@@ -1,27 +1,27 @@
-[2026-07-29 19:40:40,460] FX507ZV4/INFO/locust.main: Starting Locust 2.46.2
-[2026-07-29 19:40:40,460] FX507ZV4/INFO/locust.main: Run time limit set to 120 seconds
+[2026-07-29 20:49:34,197] FX507ZV4/INFO/locust.main: Starting Locust 2.46.2
+[2026-07-29 20:49:34,197] FX507ZV4/INFO/locust.main: Run time limit set to 120 seconds
 [warmup] noisy-neighbour against http://127.0.0.1:8080, model=llama3.2:1b
-[warmup] llama3.2:1b: cold=0.19s warm=0.17s..0.19s
-[2026-07-29 19:40:41,010] FX507ZV4/INFO/locust.runners: Ramping to 20 users at a rate of 20.00 per second
-[2026-07-29 19:40:41,010] FX507ZV4/INFO/locust.runners: All users spawned: {"NoisyUser": 18, "VictimUser": 2} (20 total users)
-[2026-07-29 19:42:40,277] FX507ZV4/INFO/locust.main: --run-time limit reached, shutting down
-[2026-07-29 19:42:40,308] FX507ZV4/INFO/locust.main: Shutting down (exit code 0)
+[warmup] llama3.2:1b: cold=0.09s warm=0.09s..0.09s
+[2026-07-29 20:49:34,475] FX507ZV4/INFO/locust.runners: Ramping to 20 users at a rate of 20.00 per second
+[2026-07-29 20:49:34,476] FX507ZV4/INFO/locust.runners: All users spawned: {"NoisyUser": 18, "VictimUser": 2} (20 total users)
+[2026-07-29 20:51:34,103] FX507ZV4/INFO/locust.main: --run-time limit reached, shutting down
+[2026-07-29 20:51:34,118] FX507ZV4/INFO/locust.main: Shutting down (exit code 0)
 Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
 --------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
-POST     noisy total                                                                      361     0(0.00%) |   5805     707    6632   5900 |    3.01        0.00
-POST     noisy ttft                                                                       361     0(0.00%) |   5522     409    6277   5600 |    3.01        0.00
-POST     victim total                                                                      40     0(0.00%) |   5856    3802    6443   5900 |    0.33        0.00
-POST     victim ttft                                                                       40     0(0.00%) |   5546    3567    6140   5600 |    0.33        0.00
+POST     noisy total                                                                      403     0(0.00%) |   5223     488    5842   5300 |    3.36        0.00
+POST     noisy ttft                                                                       403     0(0.00%) |   4968     250    5633   5100 |    3.36        0.00
+POST     victim total                                                                      46     0(0.00%) |   5188    2183    5896   5300 |    0.38        0.00
+POST     victim ttft                                                                       46     0(0.00%) |   4913    1916    5601   5000 |    0.38        0.00
 --------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
-         Aggregated                                                                       802     0(0.00%) |   5667     409    6632   5800 |    6.69        0.00
+         Aggregated                                                                       898     0(0.00%) |   5091     250    5896   5200 |    7.49        0.00
 
 Response time percentiles (approximated)
 Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
 --------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
-POST     noisy total                                                                          5900   6000   6100   6100   6300   6300   6400   6400   6600   6600   6600    361
-POST     noisy ttft                                                                           5600   5800   5800   5900   5900   6000   6100   6100   6300   6300   6300    361
-POST     victim total                                                                         5900   6000   6100   6100   6300   6300   6400   6400   6400   6400   6400     40
-POST     victim ttft                                                                          5600   5700   5700   5800   5900   6100   6100   6100   6100   6100   6100     40
+POST     noisy total                                                                          5300   5400   5500   5500   5600   5700   5700   5800   5800   5800   5800    403
+POST     noisy ttft                                                                           5100   5100   5200   5200   5300   5400   5500   5500   5600   5600   5600    403
+POST     victim total                                                                         5300   5400   5500   5500   5700   5800   5900   5900   5900   5900   5900     46
+POST     victim ttft                                                                          5000   5200   5200   5200   5400   5500   5600   5600   5600   5600   5600     46
 --------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
-         Aggregated                                                                           5800   5900   6000   6000   6200   6300   6300   6400   6600   6600   6600    802
+         Aggregated                                                                           5200   5300   5300   5400   5500   5600   5700   5800   5900   5900   5900    898
 
