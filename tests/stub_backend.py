@@ -36,6 +36,8 @@ class StubBackend:
         self.tokens = ["Hello", " from", " the", " stub", " backend", "."]
         self.prompt_tokens = 11
         self.retry_after: str | None = None
+        # Lets a test produce a truncated generation, which must never be cached.
+        self.finish_reason = "stop"
         self.fail_with: Exception | None = None
         # observability for assertions
         self.calls: list[dict] = []
@@ -115,7 +117,7 @@ class StubBackend:
             "choices": [{
                 "index": 0,
                 "message": {"role": "assistant", "content": text},
-                "finish_reason": "stop",
+                "finish_reason": self.finish_reason,
             }],
             "usage": {
                 "prompt_tokens": self.prompt_tokens,
@@ -142,7 +144,7 @@ class StubBackend:
             "data: " + json.dumps({
                 "id": "chatcmpl-stub", "object": "chat.completion.chunk",
                 "model": "stub-model",
-                "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                "choices": [{"index": 0, "delta": {}, "finish_reason": self.finish_reason}],
             }) + "\n\n"
         ).encode()
         if include_usage:

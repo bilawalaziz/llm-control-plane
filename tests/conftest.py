@@ -100,6 +100,7 @@ def _reset_stubs(stub: StubBackend, stub_b: StubBackend) -> None:
         backend.inter_chunk_delay = 0.0
         backend.retry_after = None
         backend.fail_with = None
+        backend.finish_reason = "stop"
 
 
 @pytest.fixture
@@ -178,3 +179,26 @@ async def db_reader() -> AsyncIterator:
         yield read
     finally:
         await engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _clear_response_cache():
+    """Drop cached answers between tests.
+
+    Redis outlives the test process, so without this the suite passes on a clean
+    Redis and fails on the second run: a request the test expects to reach the
+    backend is served from an entry a previous run stored. A suite that is only
+    green the first time is not green.
+    """
+    import subprocess
+
+    def flush() -> None:
+        subprocess.run(
+            ["docker", "exec", "lcp-redis", "sh", "-c",
+             "redis-cli --scan --pattern 'lcp:cache:*' | xargs -r redis-cli del"],
+            capture_output=True, check=False,
+        )
+
+    flush()
+    yield
+    flush()

@@ -70,6 +70,19 @@ class Settings(BaseSettings):
     # measured rather than assumed. See estimation.py.
     estimator_encoding: str = "cl100k_base"
 
+    # --- cache ---------------------------------------------------------------
+    # Off by default. A cache changes what a caller receives — the same request
+    # returns an older answer — and that is a decision an operator should make
+    # deliberately rather than inherit. It also means the baseline measurement
+    # is of the gateway, not of the gateway's hit rate.
+    cache_enabled: bool = False
+    cache_ttl_seconds: int = 3600
+    # 'tenant' | 'global'. Per-tenant by default: whether tenant A's answer may
+    # be served to tenant B is a data-governance question, and a gateway must
+    # not answer it silently on their behalf. 'global' raises the hit rate and
+    # lowers modelled cost, which is exactly why it must be opt-in.
+    cache_scope: str = "tenant"
+
     # --- limits --------------------------------------------------------------
     max_request_bytes: int = 256 * 1024
 

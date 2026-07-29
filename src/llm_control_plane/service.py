@@ -22,6 +22,7 @@ from redis.asyncio import Redis
 
 from .auth import Authenticator
 from .breaker import CircuitBreaker, counts_as_failure
+from .cache import CachedResponse, ResponseCache
 from .config import BackendSpec, Settings
 from .cost import rate_for, usd_cost
 from .db import Database, DecisionRecord
@@ -100,6 +101,7 @@ class GatewayService:
         self._clients: dict[str, httpx.AsyncClient] = {}
         self.redis: Redis | None = None
         self.quota: QuotaLedger | None = None
+        self.cache: ResponseCache | None = None
         self._settlements: asyncio.Queue = asyncio.Queue(maxsize=50_000)
         self._settlement_worker: asyncio.Task | None = None
         self.principals = principals or load_principals(settings)
@@ -137,6 +139,12 @@ class GatewayService:
         self.redis = Redis.from_url(self.settings.redis_url, decode_responses=True)
         await self.redis.ping()
         self.quota = QuotaLedger(self.redis)
+        self.cache = ResponseCache(
+            self.redis,
+            ttl_seconds=self.settings.cache_ttl_seconds,
+            scope=self.settings.cache_scope,
+            enabled=self.settings.cache_enabled,
+        )
         self._settlement_worker = asyncio.create_task(
             self._drain_settlements(), name="quota-settlement"
         )
@@ -232,6 +240,73 @@ class GatewayService:
             return candidates
         finally:
             STAGE_LATENCY.labels(stage="policy").observe(time.perf_counter() - stage_started)
+
+    # -- cache ----------------------------------------------------------------
+
+    async def lookup_cache(
+        self, principal: Principal, record: DecisionRecord
+    ) -> CachedResponse | None:
+        """Look for a previous answer to this exact request.
+
+        Deliberately placed **after** auth and policy but **before** admission.
+
+        After policy, because serving a cached answer for a model the caller is
+        not entitled to would turn the cache into a way around the allow-list —
+        a cache that leaks entitlement is worse than no cache.
+
+        Before admission, because a hit performs no inference and so has no
+        spend to reserve. Charging quota for it would report a cost that was
+        never incurred, and the whole point of the counter next to it is to say
+        what the cache *avoided*.
+
+        The consequence is deliberate and worth stating: cached requests are not
+        rate-limited by the spend ceiling. They are bounded by the request rate,
+        not the budget, because they cost no inference.
+        """
+        if self.cache is None:
+            return None
+        stage_started = time.perf_counter()
+        try:
+            hit = await self.cache.get(principal.tenant_id, record.request_hash)
+        finally:
+            STAGE_LATENCY.labels(stage="cache").observe(time.perf_counter() - stage_started)
+        if hit is not None:
+            record.cache_hit = True
+            record.backend = hit.backend
+            record.decision = "cache_hit"
+            record.status_code = 200
+            record.tokens_in = hit.tokens_in
+            record.tokens_out = hit.tokens_out
+            # usd_cost stays 0: nothing was spent. The modelled amount this hit
+            # avoided is a separate counter, because conflating "what this cost"
+            # with "what it would have cost" is how a cache appears to generate
+            # money rather than save it.
+            record.usd_cost = 0.0
+        return hit
+
+    async def store_in_cache(
+        self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome
+    ) -> None:
+        """Store a completed answer. Only clean, complete ones."""
+        if self.cache is None or record.backend is None:
+            return
+        # A truncated or failed generation must never be cached. Serving a
+        # length-capped answer to every future caller of the same question would
+        # persist one bad outcome indefinitely, and it is invisible downstream:
+        # the replayed response looks exactly like a good one.
+        if record.decision != "allow" or outcome.finish_reason not in (None, "stop"):
+            return
+        if not outcome.text:
+            return
+        await self.cache.put(
+            principal.tenant_id, record.request_hash,
+            CachedResponse(
+                model=record.model, backend=record.backend, text=outcome.text,
+                tokens_in=outcome.tokens_in, tokens_out=outcome.tokens_out,
+                finish_reason=outcome.finish_reason or "stop",
+                stored_at=time.time(),
+            ),
+        )
 
     # -- admission control ----------------------------------------------------
 
@@ -459,6 +534,7 @@ class GatewayService:
                 record.decision = "client_disconnect"
                 record.status_code = 499
             self._apply_outcome(record, outcome)
+            await self.store_in_cache(principal, record, outcome)
             await self.finish(record, started, principal, admission)
 
     def _record_attempt(
@@ -479,7 +555,7 @@ class GatewayService:
 
     async def run_complete(
         self, candidates: list[BackendSpec], payload: dict, record: DecisionRecord,
-        *, headers: dict[str, str],
+        *, headers: dict[str, str], principal: Principal,
     ) -> dict:
         """Try each candidate in order until one answers.
 
@@ -513,6 +589,7 @@ class GatewayService:
                 record.decision = "allow"
                 record.status_code = 200
                 self._apply_outcome(record, outcome)
+                await self.store_in_cache(principal, record, outcome)
                 return body
 
             # A 429 is the backend saying it is out of capacity. Moving that load
