@@ -194,6 +194,80 @@ partial content and a 200, with no failover. That is the same asymmetry
 Reproduce with `./loadtest/run_cache.sh`. Raw scrapes and CSVs:
 [`loadtest/results/cache/`](loadtest/results/cache/).
 
+### Noisy neighbour: does one tenant's burst harm another?
+
+Two tenants on distinct `tenant_id`s, one backend, cache off, auth on. The victim
+is **open-loop** (fixed request rate regardless of latency); the neighbour is
+closed-loop. That asymmetry is deliberate: a closed-loop victim issues fewer
+requests exactly when it is being harmed, and the measured damage would come out
+smaller than the real damage.
+
+| arm | victim p95 | Δ vs baseline | victim requests | noisy admitted |
+|---|---|---|---|---|
+| victim alone | **956 ms** | — | 121 | 0 |
+| victim + noisy | **6314 ms** | **+5358 ms** | 41 | 355 |
+
+**Latency isolation does not hold, and it cannot.** A neighbour's burst costs the
+victim **6.6× its p95**. The only isolation mechanism this gateway has is the
+monthly spend ceiling, and a spend ceiling does not bound instantaneous
+concurrency — nothing stops an in-budget tenant filling a single-slot backend's
+queue. This is a property of the architecture, not a tuning problem.
+
+**And that number is a lower bound.** The victim's completed requests fell from
+121 to 41. Even open-loop, it could not sustain its 2 s pacing at 6 s latency, so
+it lost **66% of its throughput** on top of the latency — and the p95 is measured
+over the requests it did manage.
+
+#### Budget isolation, unlike latency isolation, does work
+
+Third arm: same load, but the noisy tenant's quota is sized to exhaust part-way
+through. Split at its first quota denial, because averaging the two regimes
+produces a number that looks like partial isolation and is an artefact of where
+the boundary fell:
+
+| period | victim requests | victim p50 | victim p95 | noisy admitted |
+|---|---|---|---|---|
+| before exhaustion | 16 | 6184 ms | 6433 ms | 152 |
+| **after exhaustion** | 54 | **527 ms** | **1767 ms** | 8 |
+
+**The victim recovers.** p50 returns to 527 ms against a 629 ms solo baseline,
+and it completes 54 requests in the recovered period against 16 in the degraded
+one. Pre-flight admission control does exactly what it claims: one tenant cannot
+spend past its ceiling, and the neighbour gets its backend back.
+
+**But a spend cap is not a rate cap.** After exhaustion the noisy tenant kept
+sending — and kept being refused — at roughly 600 req/s. Across that arm
+**73,621 requests reached the admission stage and 247 reached a backend**. The
+victim's p95 recovered to 1767 ms, not to its 956 ms baseline, because refusing a
+request is cheap but not free: it still costs a connection, a JWT verification
+and a quota round trip on a single-worker gateway. Admission's own mean cost rose
+from 2.00 ms to 3.37 ms under that storm.
+
+#### The audit log dropped rows, and said so
+
+That rejection storm exceeded what the decision-log writer could persist:
+**`lcp_decision_log_write_failures_total` = 17,982** for that arm. The queue is
+bounded and drops rather than blocking the request path, which is the intended
+trade — but it means **the third arm's per-tenant figures are drawn from an
+incomplete sample** and should be read as indicative. The counter is why that is
+knowable at all; `db.py` calls a silently lossy audit log worse than one that
+admits it lost rows, and this is the case it was written for.
+
+#### What would fix it
+
+A **per-tenant in-flight concurrency cap**, which is not built. A spend ceiling
+and a concurrency ceiling are different instruments: the first bounds cost, only
+the second bounds queueing delay. The shape would follow `quota.py` exactly — a
+Redis INCR/DECR behind a registered Lua script, acquired before dispatch and
+released on completion — with the cap as a per-principal entitlement alongside
+`monthly_usd_quota`. Until that exists, this gateway offers **budget isolation
+but not latency isolation**, and this section is the measurement of the gap.
+
+Reproduce with `./loadtest/run_noisy.sh`. Per-tenant percentiles come from the
+decision log rather than Prometheus — only `USD_SPEND` carries a tenant label —
+and are exact rather than bucket-interpolated. Raw output:
+[`loadtest/results/noisy/`](loadtest/results/noisy/).
+
 ### Earlier baseline: backend direct, no gateway in the path
 
 > Kept for the record. These were taken before routing, failover, breaking and
@@ -311,6 +385,7 @@ second Ollama on 11435 belonging to another project; do not point this at it.
 - [x] Step 5 — three backends and routing
 - [x] Step 6 — per-backend circuit breaker
 - [x] Step 7 — exact-match cache
+- [x] Step 12 — noisy-neighbour isolation experiment
 
 Not done, and deliberately not claimed:
 
@@ -323,6 +398,6 @@ Not done, and deliberately not claimed:
 - **Proxy overhead is resolved per stage, not end to end.** The load test cannot
   see 4 ms through a backend with seconds of variance; two campaigns tried. The
   stage histograms answer it directly — see above.
-- **No per-tenant concurrency cap.** The only isolation mechanism is the monthly
-  spend ceiling, which does not bound instantaneous concurrency, so one tenant's
-  burst can still queue ahead of another's traffic. Unmeasured; step 12.
+- **No per-tenant concurrency cap.** Measured: a neighbour's burst costs the
+  victim 6.6× its p95. Budget isolation works, latency isolation does not. See
+  the noisy-neighbour section for the number and the fix.
