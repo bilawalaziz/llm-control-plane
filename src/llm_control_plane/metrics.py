@@ -90,6 +90,12 @@ FAILOVER_EXHAUSTED = Counter(
     "lcp_failover_exhausted_total",
     "Requests where every candidate backend failed.",
 )
+MODEL_NOT_AVAILABLE = Counter(
+    "lcp_model_not_available_total",
+    "Requests naming a model no configured backend serves. A non-zero value "
+    "usually means the enabled backend set and what callers expect have drifted.",
+    labelnames=("model",),
+)
 ALL_BACKENDS_OPEN = Counter(
     "lcp_all_backends_open_total",
     "Requests refused because every permitted backend had an open breaker. "

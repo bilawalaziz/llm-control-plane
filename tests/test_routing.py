@@ -304,3 +304,49 @@ async def test_streaming_does_not_retry_once_the_response_is_committed(
         # never happen is a silent restart producing two spliced generations.
         if stub_b.call_count == 0:
             assert b"error" in body.lower()
+
+
+# -- a named model that nothing serves ---------------------------------------
+
+
+async def test_a_model_no_backend_serves_is_404_not_a_silent_substitution(
+    stub: StubBackend
+):
+    """The failure this guards is quiet, which is what makes it expensive.
+
+    Before this check the request fell through to the policy ordering and was
+    answered by whatever else the caller was entitled to -- a different model,
+    with nothing in the response saying so. A prompt tuned for one model, an
+    eval pinned to it, or a cost forecast built on its rate would all keep
+    working and quietly mean something else.
+
+    Reachable in ordinary operation: reduce the enabled backend set and every
+    caller still naming a dropped model lands here.
+    """
+    spec = spec_for(stub, "only", model="served-model")
+    principals = PrincipalStore({
+        "t": Principal(
+            subject="t", tenant_id="t", monthly_usd_quota=1000.0,
+            # Entitled to both, so this cannot be mistaken for a policy denial.
+            allowed_models=("served-model", "dropped-model"),
+        )
+    })
+    from llm_control_plane.auth import issue_token
+    settings = Settings(
+        database_url=TEST_DATABASE_URL, enabled_backends="cheap",
+        auth_required=True,
+    )
+
+    async for client, _ in make_gateway(settings, [spec], principals=principals):
+        token = issue_token(settings, "t", tenant_id="t")
+        response = await client.post(
+            "/v1/chat/completions",
+            json={"model": "dropped-model",
+                  "messages": [{"role": "user", "content": "hi"}]},
+            headers={"authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 404
+        assert "dropped-model" in response.json()["error"]["message"]
+        # and it names what is actually available, so the caller can act
+        assert "served-model" in response.json()["error"]["message"]
+        assert stub.call_count == 0

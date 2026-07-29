@@ -88,7 +88,25 @@ class Settings(BaseSettings):
 
     # --- backends ------------------------------------------------------------
     ollama_base_url: str = "http://localhost:11434"
-    enabled_backends: str = Field(default="cheap,mid,expensive")
+    # TWO backends by default, not three. Measured on this host with each model
+    # loaded alone (/api/ps, OLLAMA_NUM_PARALLEL=1):
+    #
+    #   qwen3.5:0.8b   2070 MiB
+    #   llama3.2:1b    2052 MiB
+    #   phi3:mini      3814 MiB   (5606 at NUM_PARALLEL=2)
+    #
+    # The card is 8188 MiB. All three need ~7.9 GB with nothing else running,
+    # and the on-disk sizes that suggested 4.54 GB understate the loaded
+    # footprint by two to three times. Routing across a set that does not fit
+    # does not fail -- Ollama evicts and reloads at ~54s each -- so the load
+    # test would measure paging and report it as gateway latency.
+    #
+    # cheap+mid is the default because the committed load test names
+    # llama3.2:1b, so the published numbers stay reproducible. For a wider tier
+    # gap set LCP_ENABLED_BACKENDS=cheap,expensive (2070 + 3814 = 5884 MiB,
+    # also fits) and change LOADTEST_MODEL to match -- the two must agree or the
+    # gateway answers 404 for the model the load test asks for.
+    enabled_backends: str = Field(default="cheap,mid")
     # Ordering applied when the caller does not name a model: cheapest | fastest
     # | quality. 'fastest' reads each backend's observed rolling p95, not a
     # static guess, so it needs traffic before it means anything.
