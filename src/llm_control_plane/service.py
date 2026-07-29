@@ -1,0 +1,721 @@
+"""Request orchestration.
+
+One place that knows the order of the stages and that every terminal path --
+success, denial, upstream failure -- writes exactly one decision-log row.
+Scattering that responsibility across route handlers is how audit logs end up
+with holes in exactly the cases you needed them for.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import datetime as dt
+import logging
+import time
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx
+from redis.asyncio import Redis
+
+from .auth import Authenticator
+from .breaker import CircuitBreaker, counts_as_failure
+from .cache import CachedResponse, LockOutcome, ResponseCache
+from .config import BackendSpec, Settings
+from .cost import rate_for, usd_cost
+from .db import Database, DecisionRecord
+from .errors import (
+    BadRequest,
+    GatewayError,
+    ModelNotAvailable,
+    NoBackendAvailable,
+    PolicyDenied,
+    QuotaExceeded,
+    UpstreamFailure,
+)
+from .estimation import effective_max_tokens, estimate_prompt_tokens
+from .hashing import request_hash
+from .metrics import (
+    ALL_BACKENDS_OPEN,
+    FAILOVER_EXHAUSTED,
+    FAILOVERS,
+    MODEL_NOT_AVAILABLE,
+    POLICY_DENIALS,
+    QUOTA_REJECTIONS,
+    REQUEST_LATENCY,
+    ROUTED,
+    STAGE_LATENCY,
+    TOKEN_ESTIMATE_ERROR,
+    TTFT,
+    UNPRICED_REQUESTS,
+    UPSTREAM_ERRORS,
+    UPSTREAM_LATENCY,
+    USD_SPEND,
+)
+from .principals import Principal, PrincipalStore
+from .quota import QuotaDecision, QuotaLedger
+from .router import BackendHealth, Router, RoutingPolicy
+from .upstream import StreamOutcome, build_client, complete_chat, stream_chat
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class CacheLookup:
+    """The outcome of the cache stage.
+
+    Carries the lock as well as the answer because whoever misses *and* wins the
+    lock owes a release, and the release has to happen wherever the request
+    ends -- which is not where the lookup happened.
+    """
+
+    hit: CachedResponse | None
+    lock: str | None
+
+
+@dataclass(frozen=True)
+class Admission:
+    """What pre-flight admission reserved, so settlement can undo it."""
+
+    reserved_usd: float
+    est_tokens_in: int
+    max_tokens: int
+    quota: QuotaDecision
+
+
+class GatewayService:
+    """Owns the upstream clients and the request lifecycle."""
+
+    def __init__(
+        self, settings: Settings, database: Database,
+        backends: list[BackendSpec] | None = None,
+        principals: PrincipalStore | None = None,
+    ) -> None:
+        self.settings = settings
+        self.db = database
+        self.backends: list[BackendSpec] = backends or settings.active_backends()
+        # One breaker and one latency window per backend, owned here and shared
+        # with the router. The router reads them to order and filter; the
+        # dispatch path writes them from real outcomes. Keeping a single
+        # instance each means the thing making the decision and the thing seeing
+        # the result cannot drift apart.
+        self.breakers: dict[str, CircuitBreaker] = {
+            spec.name: CircuitBreaker(spec.name) for spec in self.backends
+        }
+        self.health: dict[str, BackendHealth] = {
+            spec.name: BackendHealth(spec.name) for spec in self.backends
+        }
+        self.default_routing_policy = RoutingPolicy.parse(
+            settings.routing_policy, RoutingPolicy.CHEAPEST
+        )
+        self.router = Router(
+            self.backends, self.breakers, self.health, self.default_routing_policy
+        )
+        self._clients: dict[str, httpx.AsyncClient] = {}
+        self.redis: Redis | None = None
+        self.quota: QuotaLedger | None = None
+        self.cache: ResponseCache | None = None
+        self._settlements: asyncio.Queue = asyncio.Queue(maxsize=50_000)
+        self._settlement_worker: asyncio.Task | None = None
+        self.principals = principals or load_principals(settings)
+        self.authenticator = Authenticator(settings, self.principals)
+        # Used only when auth is disabled for a measurement run. It is allowed
+        # every configured model so that turning auth off does not accidentally
+        # also turn routing off, and it carries a name that will be obvious in
+        # the decision log if it ever appears in a real deployment.
+        self.dev_principal = Principal(
+            subject="auth-disabled", tenant_id="auth-disabled",
+            monthly_usd_quota=float("inf"),
+            allowed_models=tuple(b.model for b in self.backends),
+        )
+        if not settings.auth_required:
+            log.warning(
+                "AUTH IS DISABLED (LCP_AUTH_REQUIRED=false). Every request will be "
+                "attributed to the 'auth-disabled' principal. This is for baseline "
+                "measurement only."
+            )
+
+    async def start(self) -> None:
+        for spec in self.backends:
+            self._clients[spec.name] = build_client(spec)
+            if rate_for(spec.model).hosted_equivalent == "<none>":
+                # Not fatal, but it must not be quiet: an unpriced model has a
+                # modelled cost of zero, so every request to it reserves zero
+                # and passes any quota check. That is a configuration gap, not
+                # a free tier.
+                log.warning(
+                    "backend %s serves model %r which has no rate-card entry. Its "
+                    "modelled cost is zero, so it will not consume tenant quota. "
+                    "Add it to cost.RATE_CARD.",
+                    spec.name, spec.model,
+                )
+        self.redis = Redis.from_url(self.settings.redis_url, decode_responses=True)
+        await self.redis.ping()
+        self.quota = QuotaLedger(self.redis)
+        self.cache = ResponseCache(
+            self.redis,
+            ttl_seconds=self.settings.cache_ttl_seconds,
+            scope=self.settings.cache_scope,
+            enabled=self.settings.cache_enabled,
+            single_flight=self.settings.cache_single_flight,
+            lock_ttl_seconds=self.settings.cache_lock_ttl_seconds,
+            wait_seconds=self.settings.cache_wait_seconds,
+        )
+        self._settlement_worker = asyncio.create_task(
+            self._drain_settlements(), name="quota-settlement"
+        )
+
+    async def stop(self) -> None:
+        if self._settlement_worker is not None:
+            await self._settlements.put(None)
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._settlement_worker
+        for client in self._clients.values():
+            await client.aclose()
+        if self.redis is not None:
+            await self.redis.aclose()
+
+    def client_for(self, spec: BackendSpec) -> httpx.AsyncClient:
+        return self._clients[spec.name]
+
+    # -- validation -----------------------------------------------------------
+
+    def validate(self, payload: dict) -> None:
+        if not isinstance(payload, dict):
+            raise BadRequest("request body must be a JSON object")
+        messages = payload.get("messages")
+        if not isinstance(messages, list) or not messages:
+            raise BadRequest("'messages' must be a non-empty array")
+        for message in messages:
+            if not isinstance(message, dict) or "role" not in message:
+                raise BadRequest("each message needs a 'role'")
+
+    # -- auth -----------------------------------------------------------------
+
+    def authenticate(self, authorization: str | None, record: DecisionRecord) -> Principal:
+        stage_started = time.perf_counter()
+        try:
+            if not self.settings.auth_required:
+                principal = self.dev_principal
+            else:
+                principal = self.authenticator.authenticate(authorization)
+        finally:
+            STAGE_LATENCY.labels(stage="auth").observe(time.perf_counter() - stage_started)
+        record.principal = principal.subject
+        record.tenant_id = principal.tenant_id
+        return principal
+
+    def select_candidates(
+        self, payload: dict, principal: Principal, record: DecisionRecord
+    ) -> list[BackendSpec]:
+        """Ordered failover list for this request.
+
+        Returns a list rather than one backend so that failover walks it instead
+        of re-running selection and picking the same dead backend again.
+        """
+        stage_started = time.perf_counter()
+        try:
+            model = str(payload.get("model") or "")
+            # A named model must be permitted. An unnamed one falls through to
+            # the tenant's policy ordering over whatever it *is* allowed, which
+            # is empty for a principal with no allow-list — fail closed either
+            # way, no wildcard.
+            if model and not principal.may_use(model):
+                POLICY_DENIALS.labels(rule="allowed_models").inc()
+                raise PolicyDenied(
+                    f"principal is not permitted to use model '{model}'",
+                    rule="allowed_models",
+                )
+            # Entitled to it, but nothing serves it. Without this the request
+            # falls through to the policy ordering and is answered by whatever
+            # else the caller may use -- a different model, silently, with
+            # nothing in the response to say so.
+            if model and not self.router.serves(model):
+                MODEL_NOT_AVAILABLE.labels(model=model).inc()
+                raise ModelNotAvailable(
+                    f"model '{model}' is not served by any configured backend; "
+                    f"available: {', '.join(sorted({b.model for b in self.backends}))}"
+                )
+
+            policy = RoutingPolicy.parse(
+                principal.routing_policy, self.default_routing_policy
+            )
+            candidates, rule = self.router.candidates(
+                model, principal.allowed_models, policy
+            )
+            record.matched_rule = rule
+
+            if not candidates:
+                # Distinguish "you may use nothing" from "everything you may use
+                # is currently broken". The first is a policy answer and stays a
+                # 403; the second is a 503 and must not be reported as a denial,
+                # or an outage looks like a permissions bug to the caller.
+                allowed_any = any(
+                    b.model in principal.allowed_models for b in self.backends
+                )
+                if not allowed_any:
+                    POLICY_DENIALS.labels(rule="allowed_models").inc()
+                    raise PolicyDenied(
+                        "principal is not permitted to use any configured model",
+                        rule="allowed_models",
+                    )
+                ALL_BACKENDS_OPEN.inc()
+                raise NoBackendAvailable(
+                    "every backend available to this principal is unavailable"
+                )
+            return candidates
+        finally:
+            STAGE_LATENCY.labels(stage="policy").observe(time.perf_counter() - stage_started)
+
+    # -- cache ----------------------------------------------------------------
+
+    async def lookup_cache(
+        self, principal: Principal, record: DecisionRecord
+    ) -> CacheLookup:
+        """Look for a previous answer to this exact request.
+
+        Deliberately placed **after** auth and policy but **before** admission.
+
+        After policy, because serving a cached answer for a model the caller is
+        not entitled to would turn the cache into a way around the allow-list —
+        a cache that leaks entitlement is worse than no cache.
+
+        Before admission, because a hit performs no inference and so has no
+        spend to reserve. Charging quota for it would report a cost that was
+        never incurred, and the whole point of the counter next to it is to say
+        what the cache *avoided*.
+
+        The consequence is deliberate and worth stating: cached requests are not
+        rate-limited by the spend ceiling. They are bounded by the request rate,
+        not the budget, because they cost no inference.
+        """
+        if self.cache is None:
+            return CacheLookup(None, None)
+        lock: str | None = None
+        stage_started = time.perf_counter()
+        try:
+            hit = await self.cache.get(principal.tenant_id, record.request_hash)
+        finally:
+            # Only the lookup goes in stage="cache". The single-flight wait is a
+            # separate label on purpose: it can run to seconds, and folding it in
+            # would silently inflate the histogram behind the published
+            # "cache lookup costs 2.452 ms" figure until that number was false.
+            STAGE_LATENCY.labels(stage="cache").observe(time.perf_counter() - stage_started)
+
+        if hit is None and self.cache.single_flight_active:
+            wait_started = time.perf_counter()
+            try:
+                # Miss. Try to become the single caller that goes upstream; if
+                # someone else already is, wait briefly for their answer rather
+                # than duplicating the work. Either way this returns quickly:
+                # the waiter's budget is short and expiring it means calling
+                # upstream, not failing.
+                outcome, lock = await self.cache.acquire(
+                    principal.tenant_id, record.request_hash
+                )
+                if outcome is LockOutcome.FOLLOWER:
+                    hit = await self.cache.await_value(
+                        principal.tenant_id, record.request_hash
+                    )
+                    if hit is not None:
+                        record.coalesced = True
+            finally:
+                STAGE_LATENCY.labels(stage="cache_wait").observe(
+                    time.perf_counter() - wait_started
+                )
+
+        if hit is not None:
+            record.cache_hit = True
+            record.backend = hit.backend
+            record.decision = "cache_hit"
+            record.status_code = 200
+            record.tokens_in = hit.tokens_in
+            record.tokens_out = hit.tokens_out
+            # usd_cost stays 0: nothing was spent. The modelled amount this hit
+            # avoided is a separate counter, because conflating "what this cost"
+            # with "what it would have cost" is how a cache appears to generate
+            # money rather than save it.
+            record.usd_cost = 0.0
+        return CacheLookup(hit, lock)
+
+    async def store_in_cache(
+        self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome,
+        lock: str | None = None,
+    ) -> None:
+        """Store a completed answer, then release the single-flight lock.
+
+        The release happens on every path, including the ones that store
+        nothing. Holding the lock after a failed generation would make every
+        waiter behind it sit out the full wait budget for an answer that is
+        never coming.
+        """
+        try:
+            await self._store(principal, record, outcome)
+        finally:
+            if self.cache is not None and lock is not None:
+                await self.cache.release(principal.tenant_id, record.request_hash, lock)
+
+    async def _store(
+        self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome
+    ) -> None:
+        if self.cache is None or record.backend is None:
+            return
+        # A truncated or failed generation must never be cached. Serving a
+        # length-capped answer to every future caller of the same question would
+        # persist one bad outcome indefinitely, and it is invisible downstream:
+        # the replayed response looks exactly like a good one.
+        if record.decision != "allow" or outcome.finish_reason not in (None, "stop"):
+            return
+        if not outcome.text:
+            return
+        await self.cache.put(
+            principal.tenant_id, record.request_hash,
+            CachedResponse(
+                model=record.model, backend=record.backend, text=outcome.text,
+                tokens_in=outcome.tokens_in, tokens_out=outcome.tokens_out,
+                finish_reason=outcome.finish_reason or "stop",
+                stored_at=time.time(),
+            ),
+        )
+
+    # -- admission control ----------------------------------------------------
+
+    async def admit(
+        self, payload: dict, principal: Principal, spec: BackendSpec, record: DecisionRecord
+    ) -> Admission:
+        """Cap output, estimate the worst-case cost, and reserve it before calling out.
+
+        Mutates ``payload['max_tokens']`` to the effective cap so the upstream
+        cannot exceed what was reserved.
+        """
+        stage_started = time.perf_counter()
+        try:
+            cap = effective_max_tokens(
+                payload.get("max_tokens"),
+                self.settings.max_output_tokens_cap,
+                principal.max_output_tokens,
+            )
+            payload["max_tokens"] = cap
+
+            est_tokens_in = estimate_prompt_tokens(
+                payload.get("messages") or [], self.settings.estimator_encoding
+            )
+            # Worst case, deliberately: the estimated prompt plus a full-length
+            # generation. Reserving the expected cost instead would let a run of
+            # long completions walk past the ceiling before anyone noticed.
+            if rate_for(spec.model).hosted_equivalent == "<none>":
+                UNPRICED_REQUESTS.labels(model=spec.model).inc()
+            worst_case = usd_cost(spec.model, est_tokens_in, cap)
+            record.est_tokens_in = est_tokens_in
+            record.est_usd_cost = worst_case
+
+            decision = await self.quota.reserve(
+                principal.tenant_id, principal.monthly_usd_quota, worst_case
+            )
+            if not decision.allowed:
+                QUOTA_REJECTIONS.labels(reason="monthly_usd").inc()
+                headers = dict(decision.headers())
+                # Retry-After is the honest answer for a monthly budget: there
+                # is no shorter interval after which this will succeed.
+                headers["Retry-After"] = str(
+                    max(1, int((decision.resets_at - dt.datetime.now(dt.UTC)).total_seconds()))
+                )
+                raise QuotaExceeded(
+                    f"monthly quota of ${decision.limit_usd:.2f} exhausted for tenant "
+                    f"'{principal.tenant_id}' (used ${decision.used_usd:.4f})",
+                    headers=headers,
+                )
+            return Admission(
+                reserved_usd=worst_case, est_tokens_in=est_tokens_in,
+                max_tokens=cap, quota=decision,
+            )
+        finally:
+            STAGE_LATENCY.labels(stage="admission").observe(time.perf_counter() - stage_started)
+
+    def schedule_settlement(
+        self, principal: Principal, admission: Admission | None, record: DecisionRecord
+    ) -> None:
+        """Reconcile the reservation against what the request actually cost.
+
+        Queued rather than awaited, for the same reason the decision-log write
+        is: this runs in the streaming generator's teardown, where an await is a
+        cancellation point. A settlement lost to CancelledError would silently
+        overcharge a tenant for a request that succeeded.
+
+        Runs on every terminal path including failure -- an upstream error that
+        produced no tokens must return the whole reservation, or a flapping
+        backend quietly eats a tenant's budget.
+        """
+        if admission is None:
+            return
+        actual = usd_cost(record.model, record.tokens_in, record.tokens_out)
+        delta = actual - admission.reserved_usd
+
+        # The estimate error is the first thing a reviewer will probe, so it is
+        # recorded per request rather than argued about.
+        if record.tokens_in > 0:
+            TOKEN_ESTIMATE_ERROR.observe(
+                (admission.est_tokens_in - record.tokens_in) / record.tokens_in
+            )
+
+        if abs(delta) < 1e-12:
+            return
+        try:
+            self._settlements.put_nowait((principal.tenant_id, delta))
+        except asyncio.QueueFull:
+            log.error(
+                "settlement queue full; tenant %s keeps a $%.6f reservation",
+                principal.tenant_id, admission.reserved_usd,
+            )
+
+    async def _drain_settlements(self) -> None:
+        while True:
+            item = await self._settlements.get()
+            if item is None:
+                self._settlements.task_done()
+                return
+            tenant_id, delta = item
+            try:
+                await self.quota.settle(tenant_id, delta)
+            except Exception:
+                # Losing a refund overcharges a tenant, which is bad. Failing a
+                # request the client already received would be worse.
+                log.exception("quota settlement failed for tenant %s", tenant_id)
+            self._settlements.task_done()
+
+    async def flush_settlements(self) -> None:
+        await self._settlements.join()
+
+    # -- lifecycle ------------------------------------------------------------
+
+    def begin(self, trace_id: str, payload: dict) -> DecisionRecord:
+        return DecisionRecord(
+            trace_id=trace_id,
+            model=str(payload.get("model") or ""),
+            request_hash=request_hash(payload),
+        )
+
+    async def finish(
+        self, record: DecisionRecord, started: float,
+        principal: Principal | None = None, admission: Admission | None = None,
+    ) -> None:
+        """Close out the request: totals, metrics, settlement, one decision row.
+
+        Deliberately performs no awaits of its own. It is called from the
+        streaming generator's finally block, where an await is a cancellation
+        point.
+        """
+        record.latency_ms = (time.perf_counter() - started) * 1000.0
+        record.usd_cost = usd_cost(record.model, record.tokens_in, record.tokens_out)
+        REQUEST_LATENCY.labels(
+            backend=record.backend or "none", outcome=record.decision
+        ).observe(record.latency_ms / 1000.0)
+        if record.ttft_ms is not None:
+            TTFT.labels(backend=record.backend or "none").observe(record.ttft_ms / 1000.0)
+        if record.usd_cost:
+            USD_SPEND.labels(tenant=record.tenant_id, model=record.model).inc(record.usd_cost)
+        if principal is not None:
+            self.schedule_settlement(principal, admission, record)
+        self.db.enqueue(record)
+
+    # -- the request itself ---------------------------------------------------
+
+    async def run_stream(
+        self, candidates: list[BackendSpec], payload: dict, record: DecisionRecord,
+        *, forward_usage: bool, started: float, headers: dict[str, str],
+        principal: Principal, admission: Admission | None, lock: str | None = None,
+    ) -> AsyncIterator[bytes]:
+        """Proxy a streaming completion, forwarding every chunk as it lands.
+
+        **Failover here is only possible before the first byte reaches the
+        client.** Once a chunk has been forwarded the response is committed: the
+        client has partial content and a status code, and silently restarting on
+        another backend would splice two different generations into one answer.
+        After that point a failure can only be reported as an SSE error event.
+
+        That asymmetry with ``run_complete`` is real and is not worked around.
+        It is the honest cost of streaming, and it is why time-to-first-token is
+        also the window in which this gateway can still protect a caller.
+        """
+        try:
+            outcome = StreamOutcome()
+            spec = candidates[0]
+            committed = False
+
+            while True:
+                outcome = StreamOutcome()
+                record.backend = spec.name
+                ROUTED.labels(backend=spec.name).inc()
+                upstream_started = time.perf_counter()
+                failure_kind: str | None = None
+                failure: UpstreamFailure | None = None
+                try:
+                    async for chunk in stream_chat(
+                        self.client_for(spec), spec, payload,
+                        forward_usage=forward_usage, outcome=outcome, headers=headers,
+                    ):
+                        committed = True
+                        yield chunk
+                    record.decision = "allow"
+                    record.status_code = 200
+                except UpstreamFailure as exc:
+                    failure_kind = exc.kind
+                    failure = exc
+                    UPSTREAM_ERRORS.labels(backend=spec.name, kind=exc.kind).inc()
+                finally:
+                    STAGE_LATENCY.labels(stage="upstream").observe(
+                        time.perf_counter() - upstream_started
+                    )
+                    UPSTREAM_LATENCY.labels(backend=spec.name).observe(outcome.total_s)
+                    self._record_attempt(spec, outcome, failure_kind)
+
+                if failure is None:
+                    break
+
+                # Uncommitted, another candidate left, and not a shed-worthy 429:
+                # retry transparently. The client has seen nothing yet.
+                remaining = candidates[candidates.index(spec) + 1:] if spec in candidates else []
+                if not committed and remaining and failure_kind != "http_429":
+                    nxt = remaining[0]
+                    FAILOVERS.labels(from_backend=spec.name, to_backend=nxt.name).inc()
+                    record.attempts += 1
+                    spec = nxt
+                    continue
+
+                if not committed:
+                    FAILOVER_EXHAUSTED.inc()
+                record.decision = "upstream_error"
+                record.status_code = failure.status_code
+                record.error = failure.message
+                # The response may have already started; the only honest way to
+                # signal a mid-stream failure over SSE is an error event, not a
+                # status code.
+                yield _sse_error(failure.message)
+                break
+
+        finally:
+            if record.decision == "pending":
+                # The generator was closed before the stream ended: the client
+                # hung up mid-response. That is a distinct outcome from success
+                # and from an upstream fault, and it is the one where the token
+                # counts are genuinely unknown -- the usage chunk never arrived.
+                # Recording it as 'allow' with zero tokens would quietly under-
+                # report spend.
+                record.decision = "client_disconnect"
+                record.status_code = 499
+            self._apply_outcome(record, outcome)
+            await self.store_in_cache(principal, record, outcome, lock)
+            await self.finish(record, started, principal, admission)
+
+    def _record_attempt(
+        self, spec: BackendSpec, outcome: StreamOutcome, failure_kind: str | None
+    ) -> None:
+        """Feed one attempt's result back into the breaker and latency window.
+
+        Latency is only observed on success. A failure's duration is the time to
+        fail, and letting that into the p95 window would make a backend that
+        fails fast look like the fastest one available.
+        """
+        breaker = self.breakers[spec.name]
+        if failure_kind is None:
+            breaker.record_success()
+            self.router.observe(spec.name, outcome.total_s)
+        elif counts_as_failure(failure_kind):
+            breaker.record_failure()
+
+    async def run_complete(
+        self, candidates: list[BackendSpec], payload: dict, record: DecisionRecord,
+        *, headers: dict[str, str], principal: Principal, lock: str | None = None,
+    ) -> dict:
+        """Try each candidate in order until one answers.
+
+        Non-streaming, so nothing has been sent to the client yet and failover is
+        transparent. The streaming path cannot do this — see ``run_stream``.
+        """
+        last: UpstreamFailure | None = None
+        for index, spec in enumerate(candidates):
+            outcome = StreamOutcome()
+            record.backend = spec.name
+            record.attempts = index + 1
+            ROUTED.labels(backend=spec.name).inc()
+            upstream_started = time.perf_counter()
+            failure_kind: str | None = None
+            try:
+                body = await complete_chat(
+                    self.client_for(spec), spec, payload, outcome=outcome, headers=headers
+                )
+            except UpstreamFailure as exc:
+                failure_kind = exc.kind
+                last = exc
+                UPSTREAM_ERRORS.labels(backend=spec.name, kind=exc.kind).inc()
+            finally:
+                STAGE_LATENCY.labels(stage="upstream").observe(
+                    time.perf_counter() - upstream_started
+                )
+                UPSTREAM_LATENCY.labels(backend=spec.name).observe(outcome.total_s)
+                self._record_attempt(spec, outcome, failure_kind)
+
+            if failure_kind is None:
+                record.decision = "allow"
+                record.status_code = 200
+                self._apply_outcome(record, outcome)
+                await self.store_in_cache(principal, record, outcome, lock)
+                return body
+
+            # A 429 is the backend saying it is out of capacity. Moving that load
+            # onto the next backend is how one overloaded backend takes down the
+            # whole fleet, so shed instead of amplifying.
+            if failure_kind == "http_429":
+                break
+            if index + 1 < len(candidates):
+                FAILOVERS.labels(
+                    from_backend=spec.name, to_backend=candidates[index + 1].name
+                ).inc()
+
+        FAILOVER_EXHAUSTED.inc()
+        self._apply_outcome(record, StreamOutcome())
+        # Nothing to store, but the lock is still held. Release it explicitly:
+        # leaving it to the TTL would make every waiter behind this request sit
+        # out its full budget waiting for an answer that failed.
+        if self.cache is not None and lock is not None:
+            await self.cache.release(principal.tenant_id, record.request_hash, lock)
+        assert last is not None
+        raise last
+
+    @staticmethod
+    def _apply_outcome(record: DecisionRecord, outcome: StreamOutcome) -> None:
+        record.tokens_in = outcome.tokens_in
+        record.tokens_out = outcome.tokens_out
+        if outcome.ttft_s is not None:
+            record.ttft_ms = outcome.ttft_s * 1000.0
+
+
+def _sse_error(message: str) -> bytes:
+    import json
+
+    payload = {"error": {"message": message, "type": "api_error"}}
+    return f"data: {json.dumps(payload, separators=(',', ':'))}\n\ndata: [DONE]\n\n".encode()
+
+
+__all__ = ["GatewayService", "GatewayError"]
+
+
+def load_principals(settings: Settings) -> PrincipalStore:
+    """Load entitlements from disk, tolerating absence when auth is off."""
+    path = Path(settings.principals_file)
+    if path.exists():
+        store = PrincipalStore.from_file(path)
+        log.info("loaded %d principals from %s", len(store.principals), path)
+        return store
+    if settings.auth_required:
+        # Fail closed and loudly. Starting with auth on and no principals would
+        # reject every request, which is safe but baffling to debug at 3am.
+        raise RuntimeError(
+            f"auth is required but no principals file was found at {path}. "
+            "Point LCP_PRINCIPALS_FILE at one, or set LCP_AUTH_REQUIRED=false "
+            "for an unauthenticated measurement run."
+        )
+    log.warning("no principals file at %s; auth is disabled so continuing", path)
+    return PrincipalStore({})

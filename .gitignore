@@ -11,3 +11,5 @@ htmlcov/
 
 # Locust HTML reports are large and regenerable; the CSVs and raw stdout are committed.
 loadtest/results/**/*.html
+loadtest/results/**/gateway.log
+config/principals.json

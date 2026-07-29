@@ -1,0 +1,181 @@
+"""Authentication and the entitlement split.
+
+The load-bearing assertion in this file is ``stub.call_count == 0`` on a denied
+request. A gateway that refuses a caller *after* forwarding to the backend has
+not refused anything -- it has paid for the request and then hidden the answer.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+import jwt
+import pytest
+
+from llm_control_plane.auth import issue_token
+from llm_control_plane.config import Settings
+from llm_control_plane.principals import PrincipalStore
+
+from .conftest import TEST_DATABASE_URL, make_gateway
+
+PRINCIPALS = [
+    {
+        "subject": "allowed",
+        "tenant_id": "tenant-a",
+        "monthly_usd_quota": 10.0,
+        "allowed_models": ["stub-model"],
+    },
+    {
+        "subject": "wrong-model",
+        "tenant_id": "tenant-b",
+        "monthly_usd_quota": 10.0,
+        "allowed_models": ["some-other-model"],
+    },
+    {
+        "subject": "no-models",
+        "tenant_id": "tenant-c",
+        "monthly_usd_quota": 10.0,
+        "allowed_models": [],
+    },
+]
+
+
+@pytest.fixture
+def auth_settings() -> Settings:
+    return Settings(
+        database_url=TEST_DATABASE_URL,
+        enabled_backends="cheap",
+        auth_required=True,
+        jwt_secret="test-secret",
+    )
+
+
+@pytest.fixture
+def store() -> PrincipalStore:
+    return PrincipalStore.from_dicts(PRINCIPALS)
+
+
+@pytest.fixture
+async def auth_gateway(auth_settings, stub_spec, store):
+    async for item in make_gateway(auth_settings, [stub_spec], principals=store):
+        yield item
+
+
+def bearer(settings: Settings, subject: str, tenant_id: str) -> dict:
+    return {"Authorization": f"Bearer {issue_token(settings, subject, tenant_id=tenant_id)}"}
+
+
+BODY = {"model": "stub-model", "messages": [{"role": "user", "content": "hi"}]}
+
+
+@pytest.mark.asyncio
+async def test_valid_token_is_accepted_and_attributed(auth_gateway, auth_settings, db_reader):
+    client, _ = auth_gateway
+    response = await client.post(
+        "/v1/chat/completions", json=BODY,
+        headers=bearer(auth_settings, "allowed", "tenant-a"),
+    )
+    assert response.status_code == 200
+    rows = await db_reader(response.headers["x-trace-id"])
+    assert rows[0]["principal"] == "allowed"
+    assert rows[0]["tenant_id"] == "tenant-a"
+
+
+@pytest.mark.asyncio
+async def test_missing_token_is_401_and_never_reaches_the_backend(auth_gateway, stub, db_reader):
+    client, _ = auth_gateway
+    response = await client.post("/v1/chat/completions", json=BODY)
+    assert response.status_code == 401
+    assert stub.call_count == 0, "unauthenticated request reached the upstream"
+    rows = await db_reader(response.headers["x-trace-id"])
+    assert rows[0]["decision"] == "deny_auth"
+
+
+@pytest.mark.asyncio
+async def test_token_signed_with_the_wrong_key_is_rejected(auth_gateway, auth_settings, stub):
+    client, _ = auth_gateway
+    forged = Settings(
+        database_url=TEST_DATABASE_URL, jwt_secret="not-the-real-secret",
+        jwt_audience=auth_settings.jwt_audience, jwt_issuer=auth_settings.jwt_issuer,
+    )
+    response = await client.post(
+        "/v1/chat/completions", json=BODY,
+        headers=bearer(forged, "allowed", "tenant-a"),
+    )
+    assert response.status_code == 401
+    assert stub.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_expired_token_is_rejected(auth_gateway, auth_settings, stub):
+    client, _ = auth_gateway
+    now = dt.datetime.now(dt.UTC)
+    expired = jwt.encode(
+        {
+            "sub": "allowed", "tenant_id": "tenant-a",
+            "aud": auth_settings.jwt_audience, "iss": auth_settings.jwt_issuer,
+            "iat": now - dt.timedelta(hours=2), "exp": now - dt.timedelta(hours=1),
+        },
+        auth_settings.jwt_secret, algorithm="HS256",
+    )
+    response = await client.post(
+        "/v1/chat/completions", json=BODY, headers={"Authorization": f"Bearer {expired}"}
+    )
+    assert response.status_code == 401
+    assert stub.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_unknown_subject_is_rejected_even_with_a_valid_signature(
+    auth_gateway, auth_settings, stub
+):
+    """A correctly signed token for a principal we have no record of gets nothing."""
+    client, _ = auth_gateway
+    response = await client.post(
+        "/v1/chat/completions", json=BODY,
+        headers=bearer(auth_settings, "ghost", "tenant-z"),
+    )
+    assert response.status_code == 401
+    assert stub.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_token_cannot_assert_a_different_tenant(auth_gateway, auth_settings, stub):
+    """The token claims tenant-a's model access while the store says tenant-b."""
+    client, _ = auth_gateway
+    response = await client.post(
+        "/v1/chat/completions", json=BODY,
+        headers=bearer(auth_settings, "wrong-model", "tenant-a"),  # store says tenant-b
+    )
+    assert response.status_code == 401
+    assert stub.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_disallowed_model_is_403_with_no_upstream_call(
+    auth_gateway, auth_settings, stub, db_reader
+):
+    client, _ = auth_gateway
+    response = await client.post(
+        "/v1/chat/completions", json=BODY,
+        headers=bearer(auth_settings, "wrong-model", "tenant-b"),
+    )
+    assert response.status_code == 403
+    assert stub.call_count == 0, "denied principal still cost us an upstream call"
+    rows = await db_reader(response.headers["x-trace-id"])
+    assert rows[0]["decision"] == "deny_policy"
+    assert rows[0]["tenant_id"] == "tenant-b"
+
+
+@pytest.mark.asyncio
+async def test_empty_allow_list_denies_rather_than_wildcards(
+    auth_gateway, auth_settings, stub
+):
+    """The fail-closed case: no configured models means no models, not all models."""
+    client, _ = auth_gateway
+    response = await client.post(
+        "/v1/chat/completions", json=BODY,
+        headers=bearer(auth_settings, "no-models", "tenant-c"),
+    )
+    assert response.status_code == 403
+    assert stub.call_count == 0

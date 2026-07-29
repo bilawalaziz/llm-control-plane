@@ -1,0 +1,156 @@
+"""Configuration. Everything comes from the environment; nothing secret is in the repo.
+
+Backends are declared as data rather than wired in code so that adding the
+second and third backend is a configuration change, and so that a later
+declarative policy engine has something to bind rules to.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic import BaseModel, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class BackendSpec(BaseModel):
+    """One upstream inference endpoint plus the properties the router selects on."""
+
+    name: str
+    base_url: str
+    model: str
+    # Coarse preference signal for the router: 'cheap' | 'mid' | 'expensive'.
+    tier: str = "mid"
+    # Relative capability weight, used when a policy asks for the best available.
+    quality: int = 1
+    timeout_s: float = 120.0
+    # Applied to the connect phase only. A backend that has not accepted the
+    # connection quickly is a different failure from one that is slow to
+    # generate, and only the first is worth giving up on early.
+    connect_timeout_s: float = 5.0
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="LCP_", env_file=".env", extra="ignore", protected_namespaces=()
+    )
+
+    # --- service -------------------------------------------------------------
+    host: str = "127.0.0.1"
+    port: int = 8080
+    log_level: str = "info"
+
+    # --- infrastructure ------------------------------------------------------
+    database_url: str = "postgresql+asyncpg://lcp:lcp@localhost:5433/lcp"
+
+    # --- auth ----------------------------------------------------------------
+    # HS256 shared secret. Never committed; overridden from the environment.
+    # A symmetric secret is fine for a single-issuer, single-verifier gateway;
+    # the moment a third party needs to mint tokens this should become RS256
+    # with a published JWKS, and the algorithm is configurable for that reason.
+    jwt_secret: str = "dev-only-not-a-real-secret"
+    jwt_algorithm: str = "HS256"
+    jwt_audience: str = "llm-control-plane"
+    jwt_issuer: str = "llm-control-plane-dev"
+    # Entitlements live server-side, not in the token. See principals.py.
+    principals_file: str = "config/principals.json"
+    # Exists so the step-2 baseline measurement could run without auth in the
+    # path. Startup logs a warning when it is off, because an auth-optional
+    # gateway that nobody noticed is an incident report waiting to happen.
+    auth_required: bool = True
+
+    # --- admission control ---------------------------------------------------
+    redis_url: str = "redis://localhost:6380/0"
+    # Hard ceiling on generated tokens, applied to every request regardless of
+    # what it asked for and regardless of whether it asked at all. An unbounded
+    # max_tokens is how one request eats a month of budget.
+    max_output_tokens_cap: int = 512
+    # cl100k_base is OpenAI's tokeniser and these are llama/phi/mistral models,
+    # so it will not agree with them. That is expected; the disagreement is
+    # measured rather than assumed. See estimation.py.
+    estimator_encoding: str = "cl100k_base"
+
+    # --- cache ---------------------------------------------------------------
+    # Off by default. A cache changes what a caller receives — the same request
+    # returns an older answer — and that is a decision an operator should make
+    # deliberately rather than inherit. It also means the baseline measurement
+    # is of the gateway, not of the gateway's hit rate.
+    cache_enabled: bool = False
+    cache_ttl_seconds: int = 3600
+    # 'tenant' | 'global'. Per-tenant by default: whether tenant A's answer may
+    # be served to tenant B is a data-governance question, and a gateway must
+    # not answer it silently on their behalf. 'global' raises the hit rate and
+    # lowers modelled cost, which is exactly why it must be opt-in.
+    cache_scope: str = "tenant"
+    # Single-flight: one caller goes upstream per key, the rest wait briefly for
+    # its answer. On with the cache. The switch exists so the load test can run
+    # both arms — a fix for a measured defect that cannot be measured against
+    # the defect is an assertion, not a result.
+    cache_single_flight: bool = True
+    # Bounds how long a crashed leader can block others. Must expire well before
+    # the upstream timeout (120s), not after it.
+    cache_lock_ttl_seconds: float = 30.0
+    # How long a follower waits before calling upstream itself. Deliberately
+    # short against measured mean upstream latency (~1223 ms, see the README's
+    # stage table): a waiter that blocks longer than the call it is avoiding has
+    # made the request slower.
+    cache_wait_seconds: float = 2.0
+
+    # --- limits --------------------------------------------------------------
+    max_request_bytes: int = 256 * 1024
+
+    # --- backends ------------------------------------------------------------
+    ollama_base_url: str = "http://localhost:11434"
+    # TWO backends by default, not three. Measured on this host with each model
+    # loaded alone (/api/ps, OLLAMA_NUM_PARALLEL=1):
+    #
+    #   qwen3.5:0.8b   2070 MiB
+    #   llama3.2:1b    2052 MiB
+    #   phi3:mini      3814 MiB   (5606 at NUM_PARALLEL=2)
+    #
+    # The card is 8188 MiB. All three need ~7.9 GB with nothing else running,
+    # and the on-disk sizes that suggested 4.54 GB understate the loaded
+    # footprint by two to three times. Routing across a set that does not fit
+    # does not fail -- Ollama evicts and reloads at ~54s each -- so the load
+    # test would measure paging and report it as gateway latency.
+    #
+    # cheap+mid is the default because the committed load test names
+    # llama3.2:1b, so the published numbers stay reproducible. For a wider tier
+    # gap set LCP_ENABLED_BACKENDS=cheap,expensive (2070 + 3814 = 5884 MiB,
+    # also fits) and change LOADTEST_MODEL to match -- the two must agree or the
+    # gateway answers 404 for the model the load test asks for.
+    enabled_backends: str = Field(default="cheap,mid")
+    # Ordering applied when the caller does not name a model: cheapest | fastest
+    # | quality. 'fastest' reads each backend's observed rolling p95, not a
+    # static guess, so it needs traffic before it means anything.
+    routing_policy: str = "cheapest"
+
+    # All three tiers are *declared* here; which of them are active is
+    # enabled_backends above, and it is two, not three. The measured VRAM for
+    # all three is ~7.9 GB against an 8188 MiB card, so a three-backend resident
+    # set thrashes. An earlier version of this comment claimed they "total
+    # 4.54 GB and stay loaded together" — that was the on-disk arithmetic, and
+    # it was wrong by two to three times.
+    @property
+    def backends(self) -> list[BackendSpec]:
+        base = self.ollama_base_url
+        return [
+            BackendSpec(name="cheap", base_url=base, model="qwen3.5:0.8b", tier="cheap",
+                        quality=1),
+            BackendSpec(name="mid", base_url=base, model="llama3.2:1b", tier="mid", quality=2),
+            BackendSpec(name="expensive", base_url=base, model="phi3:mini",
+                        tier="expensive", quality=3),
+        ]
+
+    def active_backends(self) -> list[BackendSpec]:
+        wanted = [n.strip() for n in self.enabled_backends.split(",") if n.strip()]
+        by_name = {b.name: b for b in self.backends}
+        missing = [n for n in wanted if n not in by_name]
+        if missing:
+            raise ValueError(f"unknown backend(s) in LCP_ENABLED_BACKENDS: {missing}")
+        return [by_name[n] for n in wanted]
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()
