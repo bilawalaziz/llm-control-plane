@@ -59,6 +59,7 @@ decision_log = Table(
     Column("decision", String(32), nullable=False),
     Column("matched_rule", String(128), nullable=True),
     Column("attempts", Integer, nullable=False, default=1),
+    Column("coalesced", Boolean, nullable=False, default=False),
     Column("status_code", Integer, nullable=False, default=0),
     Column("request_hash", String(64), nullable=False),
     Column("error", String(256), nullable=True),
@@ -91,6 +92,10 @@ class DecisionRecord:
     # happened, which is worth being able to query for without reconstructing it
     # from the metrics.
     attempts: int = 1
+    # True when this request waited for another caller's in-flight generation
+    # instead of making its own. Distinct from cache_hit, which does not say
+    # whether the entry already existed or was still being produced.
+    coalesced: bool = False
     status_code: int = 0
     request_hash: str = ""
     error: str | None = None

@@ -22,7 +22,7 @@ from redis.asyncio import Redis
 
 from .auth import Authenticator
 from .breaker import CircuitBreaker, counts_as_failure
-from .cache import CachedResponse, ResponseCache
+from .cache import CachedResponse, LockOutcome, ResponseCache
 from .config import BackendSpec, Settings
 from .cost import rate_for, usd_cost
 from .db import Database, DecisionRecord
@@ -60,6 +60,19 @@ from .router import BackendHealth, Router, RoutingPolicy
 from .upstream import StreamOutcome, build_client, complete_chat, stream_chat
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class CacheLookup:
+    """The outcome of the cache stage.
+
+    Carries the lock as well as the answer because whoever misses *and* wins the
+    lock owes a release, and the release has to happen wherever the request
+    ends -- which is not where the lookup happened.
+    """
+
+    hit: CachedResponse | None
+    lock: str | None
 
 
 @dataclass(frozen=True)
@@ -146,6 +159,9 @@ class GatewayService:
             ttl_seconds=self.settings.cache_ttl_seconds,
             scope=self.settings.cache_scope,
             enabled=self.settings.cache_enabled,
+            single_flight=self.settings.cache_single_flight,
+            lock_ttl_seconds=self.settings.cache_lock_ttl_seconds,
+            wait_seconds=self.settings.cache_wait_seconds,
         )
         self._settlement_worker = asyncio.create_task(
             self._drain_settlements(), name="quota-settlement"
@@ -257,7 +273,7 @@ class GatewayService:
 
     async def lookup_cache(
         self, principal: Principal, record: DecisionRecord
-    ) -> CachedResponse | None:
+    ) -> CacheLookup:
         """Look for a previous answer to this exact request.
 
         Deliberately placed **after** auth and policy but **before** admission.
@@ -276,12 +292,40 @@ class GatewayService:
         not the budget, because they cost no inference.
         """
         if self.cache is None:
-            return None
+            return CacheLookup(None, None)
+        lock: str | None = None
         stage_started = time.perf_counter()
         try:
             hit = await self.cache.get(principal.tenant_id, record.request_hash)
         finally:
+            # Only the lookup goes in stage="cache". The single-flight wait is a
+            # separate label on purpose: it can run to seconds, and folding it in
+            # would silently inflate the histogram behind the published
+            # "cache lookup costs 2.452 ms" figure until that number was false.
             STAGE_LATENCY.labels(stage="cache").observe(time.perf_counter() - stage_started)
+
+        if hit is None and self.cache.single_flight_active:
+            wait_started = time.perf_counter()
+            try:
+                # Miss. Try to become the single caller that goes upstream; if
+                # someone else already is, wait briefly for their answer rather
+                # than duplicating the work. Either way this returns quickly:
+                # the waiter's budget is short and expiring it means calling
+                # upstream, not failing.
+                outcome, lock = await self.cache.acquire(
+                    principal.tenant_id, record.request_hash
+                )
+                if outcome is LockOutcome.FOLLOWER:
+                    hit = await self.cache.await_value(
+                        principal.tenant_id, record.request_hash
+                    )
+                    if hit is not None:
+                        record.coalesced = True
+            finally:
+                STAGE_LATENCY.labels(stage="cache_wait").observe(
+                    time.perf_counter() - wait_started
+                )
+
         if hit is not None:
             record.cache_hit = True
             record.backend = hit.backend
@@ -294,12 +338,28 @@ class GatewayService:
             # with "what it would have cost" is how a cache appears to generate
             # money rather than save it.
             record.usd_cost = 0.0
-        return hit
+        return CacheLookup(hit, lock)
 
     async def store_in_cache(
+        self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome,
+        lock: str | None = None,
+    ) -> None:
+        """Store a completed answer, then release the single-flight lock.
+
+        The release happens on every path, including the ones that store
+        nothing. Holding the lock after a failed generation would make every
+        waiter behind it sit out the full wait budget for an answer that is
+        never coming.
+        """
+        try:
+            await self._store(principal, record, outcome)
+        finally:
+            if self.cache is not None and lock is not None:
+                await self.cache.release(principal.tenant_id, record.request_hash, lock)
+
+    async def _store(
         self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome
     ) -> None:
-        """Store a completed answer. Only clean, complete ones."""
         if self.cache is None or record.backend is None:
             return
         # A truncated or failed generation must never be cached. Serving a
@@ -465,7 +525,7 @@ class GatewayService:
     async def run_stream(
         self, candidates: list[BackendSpec], payload: dict, record: DecisionRecord,
         *, forward_usage: bool, started: float, headers: dict[str, str],
-        principal: Principal, admission: Admission | None,
+        principal: Principal, admission: Admission | None, lock: str | None = None,
     ) -> AsyncIterator[bytes]:
         """Proxy a streaming completion, forwarding every chunk as it lands.
 
@@ -546,7 +606,7 @@ class GatewayService:
                 record.decision = "client_disconnect"
                 record.status_code = 499
             self._apply_outcome(record, outcome)
-            await self.store_in_cache(principal, record, outcome)
+            await self.store_in_cache(principal, record, outcome, lock)
             await self.finish(record, started, principal, admission)
 
     def _record_attempt(
@@ -567,7 +627,7 @@ class GatewayService:
 
     async def run_complete(
         self, candidates: list[BackendSpec], payload: dict, record: DecisionRecord,
-        *, headers: dict[str, str], principal: Principal,
+        *, headers: dict[str, str], principal: Principal, lock: str | None = None,
     ) -> dict:
         """Try each candidate in order until one answers.
 
@@ -601,7 +661,7 @@ class GatewayService:
                 record.decision = "allow"
                 record.status_code = 200
                 self._apply_outcome(record, outcome)
-                await self.store_in_cache(principal, record, outcome)
+                await self.store_in_cache(principal, record, outcome, lock)
                 return body
 
             # A 429 is the backend saying it is out of capacity. Moving that load
@@ -616,6 +676,11 @@ class GatewayService:
 
         FAILOVER_EXHAUSTED.inc()
         self._apply_outcome(record, StreamOutcome())
+        # Nothing to store, but the lock is still held. Release it explicitly:
+        # leaving it to the TTL would make every waiter behind this request sit
+        # out its full budget waiting for an answer that failed.
+        if self.cache is not None and lock is not None:
+            await self.cache.release(principal.tenant_id, record.request_hash, lock)
         assert last is not None
         raise last
 

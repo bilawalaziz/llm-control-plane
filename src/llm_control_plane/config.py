@@ -82,6 +82,19 @@ class Settings(BaseSettings):
     # not answer it silently on their behalf. 'global' raises the hit rate and
     # lowers modelled cost, which is exactly why it must be opt-in.
     cache_scope: str = "tenant"
+    # Single-flight: one caller goes upstream per key, the rest wait briefly for
+    # its answer. On with the cache. The switch exists so the load test can run
+    # both arms — a fix for a measured defect that cannot be measured against
+    # the defect is an assertion, not a result.
+    cache_single_flight: bool = True
+    # Bounds how long a crashed leader can block others. Must expire well before
+    # the upstream timeout (120s), not after it.
+    cache_lock_ttl_seconds: float = 30.0
+    # How long a follower waits before calling upstream itself. Deliberately
+    # short against measured mean upstream latency (~1223 ms, see the README's
+    # stage table): a waiter that blocks longer than the call it is avoiding has
+    # made the request slower.
+    cache_wait_seconds: float = 2.0
 
     # --- limits --------------------------------------------------------------
     max_request_bytes: int = 256 * 1024
@@ -112,17 +125,12 @@ class Settings(BaseSettings):
     # static guess, so it needs traffic before it means anything.
     routing_policy: str = "cheapest"
 
-    # The three tiers are chosen to be *co-resident*, not to be the most capable
-    # models available. Measured on the development host: an 8188 MiB card with
-    # ~2174 MiB held permanently by an unrelated process, so models get ~6.0 GB.
-    # These three total 4.54 GB on disk and stay loaded together.
-    #
-    # mistral:latest (4.37 GB) was the original 'expensive' tier and is still in
-    # the rate card, but it does not fit alongside the other two. Routing across
-    # a set that does not fit does not fail — Ollama evicts and reloads, each
-    # reload costing ~54s — so a load test would silently measure paging and
-    # report it as gateway latency. That is the exact failure this project is
-    # supposed to detect, so it must not be built into its own defaults.
+    # All three tiers are *declared* here; which of them are active is
+    # enabled_backends above, and it is two, not three. The measured VRAM for
+    # all three is ~7.9 GB against an 8188 MiB card, so a three-backend resident
+    # set thrashes. An earlier version of this comment claimed they "total
+    # 4.54 GB and stay loaded together" — that was the on-disk arithmetic, and
+    # it was wrong by two to three times.
     @property
     def backends(self) -> list[BackendSpec]:
         base = self.ollama_base_url

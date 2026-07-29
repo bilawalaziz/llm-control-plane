@@ -103,6 +103,12 @@ class StubBackend:
 
         include_usage = bool((body.get("stream_options") or {}).get("include_usage"))
         if not body.get("stream"):
+            # The delay applies here too. It used to be inside _stream only, so
+            # a non-streaming test that set it got no delay at all and any race
+            # it was trying to open stayed shut -- a test passing because the
+            # window it needed never existed.
+            if self.first_chunk_delay:
+                await asyncio.sleep(self.first_chunk_delay)
             return JSONResponse(self._blocking_body())
         return StreamingResponse(
             self._stream(include_usage), media_type="text/event-stream"
