@@ -1,0 +1,36 @@
+[2026-07-29 21:00:03,208] FX507ZV4/INFO/locust.main: Starting Locust 2.46.2
+[2026-07-29 21:00:03,208] FX507ZV4/INFO/locust.main: Run time limit set to 120 seconds
+[warmup] noisy-neighbour against http://127.0.0.1:8080, model=llama3.2:1b
+[warmup] llama3.2:1b: cold=0.10s warm=0.09s..0.09s
+[2026-07-29 21:00:03,499] FX507ZV4/INFO/locust.runners: Ramping to 20 users at a rate of 20.00 per second
+[2026-07-29 21:00:03,499] FX507ZV4/INFO/locust.runners: All users spawned: {"NoisyUser": 18, "VictimUser": 2} (20 total users)
+[2026-07-29 21:00:23,212] FX507ZV4/WARNING/root: CPU usage above 90%! This may constrain your throughput and may even give inconsistent response time measurements! See https://docs.locust.io/en/stable/running-distributed.html for how to distribute the load over multiple CPU cores or machines
+[2026-07-29 21:02:03,108] FX507ZV4/INFO/locust.main: --run-time limit reached, shutting down
+[2026-07-29 21:02:03,134] FX507ZV4/WARNING/locust.runners: CPU usage was too high at some point during the test! See https://docs.locust.io/en/stable/running-distributed.html for how to distribute the load over multiple CPU cores or machines
+[2026-07-29 21:02:03,134] FX507ZV4/INFO/locust.main: Shutting down (exit code 1)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+POST     noisy total                                                                   191361 191059(99.84%) |      9       1    1316      8 | 1595.75     1593.23
+POST     noisy ttft                                                                       302     0(0.00%) |    429     112    1076    300 |    2.52        0.00
+POST     victim total                                                                     120     0(0.00%) |    754     346    1346    730 |    1.00        0.00
+POST     victim ttft                                                                      120     0(0.00%) |    480     142    1022    470 |    1.00        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                    191903 191059(99.56%) |     10       1    1346      8 | 1600.27     1593.23
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+POST     noisy total                                                                             8      9      9      9     11     12     14     15    510   1100   1300 191361
+POST     noisy ttft                                                                            300    610    680    720    830    890    940    960   1100   1100   1100    302
+POST     victim total                                                                          740    870    930    970   1000   1200   1300   1300   1300   1300   1300    120
+POST     victim ttft                                                                           480    580    650    680    740    890    970    990   1000   1000   1000    120
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                              8      9      9     10     11     12     14     17    840   1200   1300 191903
+
+Error report
+# occurrences      Error                                                                                               
+------------------|---------------------------------------------------------------------------------------------------------------------------------------------
+190755             POST noisy total: RuntimeError('HTTP 429: {"error":{"message":"tenant \'noisy\' is over its rate limit of 5 requests/second","type":"rate_limit_error"}}')
+304                POST noisy total: RuntimeError('HTTP 429: {"error":{"message":"tenant is already running 2 concurrent requests","type":"rate_limit_error"}}')
+------------------|---------------------------------------------------------------------------------------------------------------------------------------------
+

@@ -74,6 +74,15 @@ CONCURRENCY_IN_FLIGHT = Gauge(
     "Requests currently occupying a backend slot, per tenant.",
     labelnames=("tenant",),
 )
+RATE_LIMIT_REJECTIONS = Counter(
+    "lcp_rate_limit_rejections_total",
+    "Requests refused because the tenant exceeded its allowed request rate. The "
+    "third of three rejection counters and distinct from both: a quota rejection "
+    "means the tenant is out of budget, a concurrency rejection means it holds "
+    "too much of the backend at once, and this one means it is asking too often "
+    "regardless of how little each request would have cost or occupied.",
+    labelnames=("tenant",),
+)
 QUOTA_REJECTIONS = Counter(
     "lcp_quota_rejections_total", "Requests refused by pre-flight admission control.",
     labelnames=("reason",),
