@@ -10,10 +10,17 @@
 #   A1 victim-alone   the baseline every other arm is compared against
 #   A2 victim+noisy   the damage, unmitigated
 #   A3 victim+noisy   with the noisy tenant's quota sized to exhaust mid-arm
+#   A4 victim+noisy   with the noisy tenant capped at N in-flight
+#   A5 victim+noisy   with the noisy tenant capped at N req/s
+#   A6 victim+noisy   with both caps, the configuration you would actually run
 #
 # A1 and A2 answer "is there latency isolation" (predicted: no, and by how
 # much). A3 answers "is there budget isolation" (predicted: yes, and the
-# victim recovers once the noisy tenant is refused).
+# victim recovers once the noisy tenant is refused). A4, A5 and A6 answer which
+# of the three instruments bounds *what*: a quota bounds spend, an in-flight cap
+# bounds the backend queue, a rate cap bounds the gateway's own capacity. Each is
+# measured alone before they are measured together, because an arm with two
+# controls on can only show that something worked.
 #
 # Output: loadtest/results/noisy/
 set -euo pipefail
@@ -83,12 +90,25 @@ probe() {  # probe <token> <who>
   echo "preflight ok: $2"
 }
 
-flush_quota() {
-  # The quota counter is a *monthly* Redis key that outlives the process. Without
-  # this, arm 2 silently continues arm 1's spend and arm 3 exhausts early for
-  # the wrong reason.
+flush_limits() {
+  # Every limiter's state is a Redis key that outlives the gateway process, and
+  # each one carries an arm's worth of history into the next arm if it is left.
+  #
+  #   quota    a *monthly* counter -- arm 2 would silently continue arm 1's
+  #            spend and arm 3 would exhaust early for the wrong reason
+  #   rate     a token bucket with a 300s TTL against 120s arms, so A6 would
+  #            start with A5's bucket already drained and throttle from its
+  #            first request
+  #   inflight a counter whose slots are released by the process that took
+  #            them; killing a gateway between arms leaks whatever was in
+  #            flight, and the next arm starts that much closer to its ceiling
+  #
+  # All three would produce a plausible table. None would produce a true one.
   docker exec lcp-redis sh -c \
-    "redis-cli --scan --pattern 'lcp:quota:*' | xargs -r redis-cli del" >/dev/null 2>&1 || true
+    "redis-cli --scan --pattern 'lcp:quota:*' | xargs -r redis-cli del; \
+     redis-cli --scan --pattern 'lcp:rate:*' | xargs -r redis-cli del; \
+     redis-cli --scan --pattern 'lcp:inflight:*' | xargs -r redis-cli del" \
+    >/dev/null 2>&1 || true
 }
 
 run_arm() {  # run_arm <name> <victim_users> <noisy_users>
@@ -100,7 +120,7 @@ run_arm() {  # run_arm <name> <victim_users> <noisy_users>
   local classes="VictimUser NoisyUser"
   if [ "$nu" -eq 0 ]; then classes="VictimUser"; fi
   echo "=== arm ${name}: victim=${vu} noisy=${nu} ==="
-  flush_quota
+  flush_limits
   probe "$LOADTEST_TOKEN_VICTIM" "victim"
   probe "$LOADTEST_TOKEN_NOISY" "noisy"
 
@@ -170,6 +190,59 @@ PYCAP2
 start_gateway "a4"
 trap 'kill "$GW" 2>/dev/null || true; wait "$GW" 2>/dev/null || true' EXIT
 run_arm "a4-noisy-inflight-capped" "$VICTIM_USERS" "$NOISY_USERS"
+
+kill "$GW" 2>/dev/null || true; wait "$GW" 2>/dev/null || true
+
+# A5: the rate cap alone. A4 showed a working in-flight cap bounds the *backend*
+# queue and leaves the gateway being shouted at -- 103,464 attempts in 120s, of
+# which 322 reached a backend, every one of the rest paying policy, a cache
+# lookup and an admission round trip on its way to a refusal. This arm bounds the
+# door instead of the queue, so max_in_flight is deliberately left unset: the two
+# instruments must be measured apart before they are measured together, or a
+# combined arm proves only that *something* worked.
+#
+# The prediction, stated before the run so it can be wrong: the gateway storm
+# collapses and the victim's latency does NOT recover, because the default 5 req/s
+# still admits four times what a serialising backend can serve.
+export LCP_PRINCIPALS_FILE="${OUT}/principals-rate.json"
+"$PY" - <<PYCAP3
+import json, pathlib
+src = json.load(open("config/principals.json"))
+for p in src:
+    if p["subject"] == "noisy":
+        p["requests_per_second"] = float("${NOISY_RPS:-5}")
+        p["rate_burst"] = int("${NOISY_BURST:-10}")
+pathlib.Path("${OUT}/principals-rate.json").write_text(json.dumps(src, indent=2))
+print("noisy capped at ${NOISY_RPS:-5} req/s, burst ${NOISY_BURST:-10}")
+PYCAP3
+
+start_gateway "a5"
+trap 'kill "$GW" 2>/dev/null || true; wait "$GW" 2>/dev/null || true' EXIT
+run_arm "a5-noisy-rate-capped" "$VICTIM_USERS" "$NOISY_USERS"
+
+kill "$GW" 2>/dev/null || true; wait "$GW" 2>/dev/null || true
+
+# A6: both caps, which is the configuration a real deployment would run. If A4
+# and A5 each fix half of the problem, this is the arm that has to show they
+# compose rather than interfere -- a rate cap admitting 5 req/s into an in-flight
+# cap of 2 is two queues in series, and series queues are where limits usually
+# stop behaving additively.
+export LCP_PRINCIPALS_FILE="${OUT}/principals-both.json"
+"$PY" - <<PYCAP4
+import json, pathlib
+src = json.load(open("config/principals.json"))
+for p in src:
+    if p["subject"] == "noisy":
+        p["max_in_flight"] = int("${NOISY_MAX_IN_FLIGHT:-2}")
+        p["requests_per_second"] = float("${NOISY_RPS:-5}")
+        p["rate_burst"] = int("${NOISY_BURST:-10}")
+pathlib.Path("${OUT}/principals-both.json").write_text(json.dumps(src, indent=2))
+print("noisy capped at ${NOISY_MAX_IN_FLIGHT:-2} in-flight AND ${NOISY_RPS:-5} req/s")
+PYCAP4
+
+start_gateway "a6"
+trap 'kill "$GW" 2>/dev/null || true; wait "$GW" 2>/dev/null || true' EXIT
+run_arm "a6-noisy-both-caps" "$VICTIM_USERS" "$NOISY_USERS"
 
 echo
 "$PY" "${REPO_ROOT}/loadtest/summarize_noisy.py" "$OUT"
