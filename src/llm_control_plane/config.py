@@ -1,0 +1,75 @@
+"""Configuration. Everything comes from the environment; nothing secret is in the repo.
+
+Backends are declared as data rather than wired in code so that adding the
+second and third backend is a configuration change, and so that a later
+declarative policy engine has something to bind rules to.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic import BaseModel, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class BackendSpec(BaseModel):
+    """One upstream inference endpoint plus the properties the router selects on."""
+
+    name: str
+    base_url: str
+    model: str
+    # Coarse preference signal for the router: 'cheap' | 'mid' | 'expensive'.
+    tier: str = "mid"
+    # Relative capability weight, used when a policy asks for the best available.
+    quality: int = 1
+    timeout_s: float = 120.0
+    # Applied to the connect phase only. A backend that has not accepted the
+    # connection quickly is a different failure from one that is slow to
+    # generate, and only the first is worth giving up on early.
+    connect_timeout_s: float = 5.0
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="LCP_", env_file=".env", extra="ignore", protected_namespaces=()
+    )
+
+    # --- service -------------------------------------------------------------
+    host: str = "127.0.0.1"
+    port: int = 8080
+    log_level: str = "info"
+
+    # --- infrastructure ------------------------------------------------------
+    database_url: str = "postgresql+asyncpg://lcp:lcp@localhost:5433/lcp"
+
+    # --- limits --------------------------------------------------------------
+    max_request_bytes: int = 256 * 1024
+
+    # --- backends ------------------------------------------------------------
+    ollama_base_url: str = "http://localhost:11434"
+    enabled_backends: str = Field(default="cheap")
+
+    @property
+    def backends(self) -> list[BackendSpec]:
+        base = self.ollama_base_url
+        return [
+            BackendSpec(name="cheap", base_url=base, model="llama3.2:1b", tier="cheap",
+                        quality=1),
+            BackendSpec(name="mid", base_url=base, model="phi3:mini", tier="mid", quality=2),
+            BackendSpec(name="expensive", base_url=base, model="mistral:latest",
+                        tier="expensive", quality=3),
+        ]
+
+    def active_backends(self) -> list[BackendSpec]:
+        wanted = [n.strip() for n in self.enabled_backends.split(",") if n.strip()]
+        by_name = {b.name: b for b in self.backends}
+        missing = [n for n in wanted if n not in by_name]
+        if missing:
+            raise ValueError(f"unknown backend(s) in LCP_ENABLED_BACKENDS: {missing}")
+        return [by_name[n] for n in wanted]
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

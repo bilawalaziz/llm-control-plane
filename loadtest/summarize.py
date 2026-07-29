@@ -35,7 +35,8 @@ def _num(row: dict[str, str], key: str) -> float:
 def latency_table(results_dir: Path, kind: str) -> list[str]:
     """kind is the locust row suffix: 'total' or 'ttft'."""
     lines = [
-        "| concurrent users | requests | failures | p50 (ms) | p95 (ms) | p99 (ms) | throughput (req/s) |",
+        "| concurrent users | requests | failures | p50 (ms) | p95 (ms) | p99 (ms) "
+        "| throughput (req/s) |",
         "|---|---|---|---|---|---|---|",
     ]
     for users in LEVELS:

@@ -1,0 +1,168 @@
+"""FastAPI application.
+
+The gateway is OpenAI-compatible on the wire: same path, same request body, same
+SSE framing, same error envelope. That is the point of a gateway -- if callers
+have to change their SDK, adoption is a migration project rather than a base URL
+change.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+
+from .config import BackendSpec, Settings, get_settings
+from .db import Database, new_trace_id
+from .errors import BadRequest, GatewayError, RequestTooLarge
+from .service import GatewayService
+
+log = logging.getLogger(__name__)
+
+TRACE_HEADER = "x-trace-id"
+
+
+class TraceMiddleware:
+    """Accept an inbound trace id or mint one; always return it.
+
+    Written as raw ASGI rather than with ``@app.middleware("http")`` on purpose.
+    Starlette's ``BaseHTTPMiddleware`` runs the downstream app inside a task it
+    owns and cancels that task once the response is finished. For a
+    ``StreamingResponse`` whose generator still has cleanup to do -- here,
+    finalising the decision-log row -- that cancellation lands in the middle of
+    the cleanup. Raw ASGI middleware adds no task boundary and no cancellation.
+    """
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        inbound = dict(scope.get("headers") or [])
+        raw = inbound.get(TRACE_HEADER.encode())
+        trace_id = raw.decode() if raw else new_trace_id()
+        scope.setdefault("state", {})["trace_id"] = trace_id
+        header = (TRACE_HEADER.encode(), trace_id.encode())
+
+        async def send_with_trace(message):
+            if message["type"] == "http.response.start":
+                headers = [
+                    (k, v) for k, v in message.get("headers", [])
+                    if k.lower() != TRACE_HEADER.encode()
+                ]
+                headers.append(header)
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_with_trace)
+
+
+def create_app(
+    settings: Settings | None = None, backends: list[BackendSpec] | None = None
+) -> FastAPI:
+    """``backends`` overrides the configured topology; tests use it to point at stubs."""
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        database = Database(settings.database_url)
+        await database.connect()
+        service = GatewayService(settings, database, backends=backends)
+        await service.start()
+        app.state.settings = settings
+        app.state.db = database
+        app.state.service = service
+        log.info(
+            "gateway ready: backends=%s",
+            ",".join(f"{b.name}({b.model})" for b in service.backends),
+        )
+        try:
+            yield
+        finally:
+            await service.stop()
+            await database.close()
+
+    app = FastAPI(title="llm-control-plane", version="0.1.0", lifespan=lifespan)
+
+    app.add_middleware(TraceMiddleware)
+
+    @app.exception_handler(GatewayError)
+    async def gateway_error_handler(request: Request, exc: GatewayError):
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=exc.to_openai_error(),
+            headers=exc.headers,
+        )
+
+    @app.get("/healthz")
+    async def healthz() -> dict:
+        return {"status": "ok"}
+
+    @app.get("/metrics")
+    async def metrics() -> Response:
+        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+    @app.post("/v1/chat/completions")
+    async def chat_completions(request: Request):
+        import time
+
+        started = time.perf_counter()
+        service: GatewayService = request.app.state.service
+        trace_id: str = request.state.trace_id
+
+        raw = await request.body()
+        if len(raw) > settings.max_request_bytes:
+            raise RequestTooLarge(
+                f"request body exceeds {settings.max_request_bytes} bytes"
+            )
+        try:
+            payload = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise BadRequest(f"invalid JSON: {exc.msg}") from exc
+
+        service.validate(payload)
+        record = service.begin(trace_id, payload)
+
+        wants_stream = bool(payload.get("stream"))
+        forward_usage = bool((payload.get("stream_options") or {}).get("include_usage"))
+        # Propagated upstream so a backend that also traces can be correlated
+        # with the gateway's own decision-log row.
+        upstream_headers = {TRACE_HEADER: trace_id}
+
+        spec = service.select_backend(payload, record)
+
+        if wants_stream:
+            return StreamingResponse(
+                service.run_stream(
+                    spec, payload, record,
+                    forward_usage=forward_usage, started=started, headers=upstream_headers,
+                ),
+                media_type="text/event-stream",
+                headers={
+                    TRACE_HEADER: trace_id,
+                    "cache-control": "no-cache",
+                    "x-accel-buffering": "no",  # nginx would otherwise buffer away the TTFT
+                },
+            )
+
+        try:
+            body = await service.run_complete(
+                spec, payload, record, headers=upstream_headers
+            )
+        except GatewayError as exc:
+            record.decision = "upstream_error"
+            record.status_code = exc.status_code
+            record.error = exc.message
+            await service.finish(record, started)
+            raise
+        await service.finish(record, started)
+        return JSONResponse(content=body, headers={TRACE_HEADER: trace_id})
+
+    return app
