@@ -46,6 +46,18 @@ class Principal:
     # noisy-neighbour degradation exists. A spend ceiling bounds what a tenant
     # costs; only this bounds how much of a shared queue it can hold.
     max_in_flight: int | None = None
+    # How often this tenant may ask, in requests per second, and how much of a
+    # burst above that is tolerated. None inherits the service default. An
+    # entitlement rather than a request parameter, for the same reason
+    # routing_policy is: a caller that could raise its own rate limit by editing
+    # its request body does not have a rate limit.
+    #
+    # Distinct from max_in_flight and not a substitute for it. This bounds how
+    # much of the gateway a tenant can occupy; max_in_flight bounds how much of
+    # the backend. A tenant refused here never reaches policy, cache or
+    # admission at all.
+    requests_per_second: float | None = None
+    rate_burst: int | None = None
 
     def may_use(self, model: str) -> bool:
         # An empty allow-list means "nothing", not "everything". Policy
@@ -86,6 +98,8 @@ class PrincipalStore:
                 max_output_tokens=entry.get("max_output_tokens"),
                 routing_policy=entry.get("routing_policy"),
                 max_in_flight=entry.get("max_in_flight"),
+                requests_per_second=entry.get("requests_per_second"),
+                rate_burst=entry.get("rate_burst"),
             )
             principals[principal.subject] = principal
         return cls(principals)

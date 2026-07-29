@@ -109,6 +109,25 @@ class Settings(BaseSettings):
     # leaked by a crash drains in minutes rather than never.
     inflight_ttl_seconds: int = 300
 
+    # --- request rate --------------------------------------------------------
+    # Sustained requests per second per tenant, for every tenant without its own
+    # entitlement. 0 means unlimited, matching default_max_in_flight, and it is
+    # the default for the same reason: a limit nobody asked for that silently
+    # refuses production traffic is worse than the burst it would have prevented.
+    #
+    # This is the only one of the three limits that bounds the *gateway's* own
+    # work. A concurrency cap bounds the backend queue and a quota bounds spend;
+    # both still let a tenant spend the gateway's CPU being refused, which the
+    # noisy-neighbour A4 arm measured at 103,464 attempts in 120 seconds.
+    default_requests_per_second: float = 0.0
+    # Bucket capacity: how much of a burst is tolerated above the sustained
+    # rate. 0 derives one second's worth. A bucket sized exactly at the rate is
+    # a metronome rather than a rate limit -- see ratelimit.effective_burst.
+    default_rate_burst: int = 0
+    # A bucket only has to outlive its own refill time; past that an absent key
+    # and a full bucket mean the same thing.
+    ratelimit_ttl_seconds: int = 300
+
     # --- limits --------------------------------------------------------------
     max_request_bytes: int = 256 * 1024
 
