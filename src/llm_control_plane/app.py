@@ -32,6 +32,10 @@ from .service import GatewayService
 log = logging.getLogger(__name__)
 
 TRACE_HEADER = "x-trace-id"
+# Whether this answer came from the cache. Stated on the response rather than
+# left to be inferred from latency, because a caller measuring the gateway needs
+# to be able to separate the two populations.
+CACHE_HEADER = "x-lcp-cache"
 
 
 class TraceMiddleware:
@@ -174,11 +178,17 @@ def create_app(
             principal = service.authenticate(request.headers.get("authorization"), record)
             service.validate(payload)
             candidates = service.select_candidates(payload, principal, record)
-            # Admission reserves against the *first* candidate's rate. If
-            # failover moves the request to a different tier the settlement path
-            # reconciles the difference against the real usage, so the reserved
-            # amount is a ceiling rather than a prediction either way.
-            admission = await service.admit(payload, principal, candidates[0], record)
+            cached = await service.lookup_cache(principal, record)
+            admission = None
+            if cached is None:
+                # Admission reserves against the *first* candidate's rate. If
+                # failover moves the request to a different tier the settlement
+                # path reconciles the difference against the real usage, so the
+                # reserved amount is a ceiling rather than a prediction either
+                # way. A cache hit skips this entirely — see lookup_cache.
+                admission = await service.admit(
+                    payload, principal, candidates[0], record
+                )
         except GatewayError as exc:
             record.decision = _decision_for(exc)
             record.status_code = exc.status_code
@@ -188,6 +198,26 @@ def create_app(
 
         wants_stream = bool(payload.get("stream"))
         forward_usage = bool((payload.get("stream_options") or {}).get("include_usage"))
+
+        if cached is not None:
+            # Replayed in whichever shape the caller asked for. A hit is not a
+            # different kind of response, it is the same response sooner.
+            await service.finish(record, started, principal, None)
+            if wants_stream:
+                return StreamingResponse(
+                    iter(list(cached.as_sse(include_usage=forward_usage))),
+                    media_type="text/event-stream",
+                    headers={
+                        TRACE_HEADER: trace_id,
+                        "cache-control": "no-cache",
+                        "x-accel-buffering": "no",
+                        CACHE_HEADER: "hit",
+                    },
+                )
+            return JSONResponse(
+                cached.as_completion_body(request_id=f"chatcmpl-{trace_id}"),
+                headers={TRACE_HEADER: trace_id, CACHE_HEADER: "hit"},
+            )
         # Propagated upstream so a backend that also traces can be correlated
         # with the gateway's own decision-log row.
         upstream_headers = {TRACE_HEADER: trace_id}
@@ -204,13 +234,15 @@ def create_app(
                     TRACE_HEADER: trace_id,
                     "cache-control": "no-cache",
                     "x-accel-buffering": "no",  # nginx would otherwise buffer away the TTFT
+                    CACHE_HEADER: "miss",
                     **_quota_headers(admission),
                 },
             )
 
         try:
             body = await service.run_complete(
-                candidates, payload, record, headers=upstream_headers
+                candidates, payload, record,
+                headers=upstream_headers, principal=principal,
             )
         except GatewayError as exc:
             record.decision = "upstream_error"
@@ -221,7 +253,10 @@ def create_app(
         await service.finish(record, started, principal, admission)
         return JSONResponse(
             content=body,
-            headers={TRACE_HEADER: trace_id, **_quota_headers(admission)},
+            headers={
+                TRACE_HEADER: trace_id, CACHE_HEADER: "miss",
+                **_quota_headers(admission),
+            },
         )
 
     return app
