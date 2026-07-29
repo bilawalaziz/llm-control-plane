@@ -40,15 +40,23 @@ def scrape(path: Path) -> dict[str, float]:
 
 def main(root: Path) -> int:
     rows = []
-    for metrics_file in sorted(root.glob("u*.metrics.txt"),
-                               key=lambda p: int(re.sub(r"\D", "", p.name.split(".")[0]))):
-        unique = int(re.sub(r"\D", "", metrics_file.name.split(".")[0]))
+    for metrics_file in sorted(root.glob("u*.metrics.txt")):
+        stem = metrics_file.name.split(".")[0]          # u64-sftrue
+        m = re.match(r"u(\d+)(?:-sf(\w+))?$", stem)
+        if not m:
+            continue
+        unique = int(m.group(1))
+        single_flight = (m.group(2) or "true") == "true"
         c = scrape(metrics_file)
         hits = c.get("cache_hit", 0.0)
         misses = c.get("cache_miss", 0.0)
         total = hits + misses
         rows.append({
             "unique": unique,
+            "sf": single_flight,
+            "coalesced": int(c.get("cache_coalesced", 0.0)),
+            "expired": int(c.get("cache_wait_expired", 0.0)),
+            "abandoned": int(c.get("cache_leader_abandoned", 0.0)),
             "requests": int(total),
             "hits": int(hits),
             "misses": int(misses),
@@ -61,21 +69,29 @@ def main(root: Path) -> int:
         print("no metrics scrapes found in", root)
         return 1
 
+    rows.sort(key=lambda r: (r["unique"], r["sf"]))
+
     print("### Cache hit rate vs workload repeat rate\n")
     print(
-        "| distinct prompts | requests | hits | misses | hit rate "
-        "| upstream calls | modelled USD avoided |"
+        "| distinct prompts | single-flight | requests | hits | misses | coalesced "
+        "| **upstream calls** | waits expired | modelled USD avoided |"
     )
-    print("|---|---|---|---|---|---|---|")
+    print("|---|---|---|---|---|---|---|---|---|")
     for r in rows:
         print(
-            f"| {r['unique']} | {r['requests']} | {r['hits']} | {r['misses']} "
-            f"| {r['hit_rate']:.1f}% | {r['upstream']} | ${r['usd_avoided']:.6f} |"
+            f"| {r['unique']} | {'on' if r['sf'] else 'off'} | {r['requests']} "
+            f"| {r['hits']} | {r['misses']} | {r['coalesced']} "
+            f"| **{r['upstream']}** | {r['expired']} | ${r['usd_avoided']:.6f} |"
         )
     print()
     print("Hit rate is a property of the traffic, not of the cache. The column that")
     print("says something about the cache is 'upstream calls' -- requests that did")
     print("not reach a backend at all.")
+    print()
+    print("A follower's first GET still counts a miss before it waits, so the miss")
+    print("column does not fall when single-flight is on. That is deliberate: the")
+    print("definition of a miss has not moved, and the fix is reported against")
+    print("upstream calls, which is what it actually changes.")
     return 0
 
 

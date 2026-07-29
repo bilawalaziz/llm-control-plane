@@ -138,25 +138,52 @@ depending only on how often the traffic repeats — a 59× spread. The cache doe
 not make the backend faster. It removes requests from the queue, and on a
 queue-bound backend that is the only lever that changes throughput at all.
 
-#### The misses outnumber the distinct prompts, and that is a defect
+#### Single-flight: measured against the defect it fixes
 
-Eight distinct prompts produced **16** misses, sixty-four produced **78**. With a
-perfect cache those columns would read 8 and 64: one miss per key, then hits
-forever.
+The first campaign found a **cache stampede** — 8 distinct prompts produced 16
+upstream calls, 64 produced 78, where a perfect cache gives 8 and 64. Concurrent
+callers missed the same key before the first response was stored, so all of them
+went upstream for the same answer. One caller now takes a Redis lock and the rest
+wait briefly for its result. `LCP_CACHE_SINGLE_FLIGHT` runs both arms:
 
-The extra misses are a **cache stampede**. Four concurrent users can all miss the
-same key before the first response returns and is stored, so every one of them
-goes upstream for the same answer. There is no single-flight or coalescing —
-nothing makes the second caller wait for the first caller's result instead of
-duplicating it.
+| distinct prompts | single-flight | requests | hits | misses | coalesced | **upstream calls** |
+|---|---|---|---|---|---|---|
+| 8 | off | 76,666 | 76,648 | 18 | 0 | **18** |
+| 8 | **on** | 79,582 | 79,567 | 15 | 6 | **9** |
+| 64 | off | 63,780 | 63,699 | 81 | 0 | **81** |
+| 64 | **on** | 67,317 | 67,238 | 79 | 14 | **65** |
+| 512 | off | 576 | 218 | 358 | 0 | **358** |
+| 512 | **on** | 584 | 231 | 353 | 1 | **352** |
 
-It is mild here because the corpus is small and the window closes quickly. It
-would not be mild on a cold cache under real load, which is exactly when a
-stampede is most expensive: a burst of identical requests arrives, none of them
-find an entry, and all of them are forwarded to a backend that is already the
-bottleneck. Fixing it means a per-key lock or a promise the first caller
-publishes for the others to await. **It is not built, and the numbers above are
-what it costs not to have it.**
+**Every duplicate upstream call is gone.** The `+1` in each on-arm is the
+campaign's own preflight probe, which is a real request on a different key — so
+8 distinct prompts cost **8** upstream calls and 64 cost **64**, exactly the
+floor. The miss column confirms it independently rather than by assertion:
+`15 = 8 keys + 1 probe + 6 followers that missed before they waited`, and
+`79 = 64 + 1 + 14`.
+
+The 512-prompt arm barely moves (358 → 352) and should not. With 512 keys and
+584 requests almost nothing repeats inside the window, so there is no stampede
+to prevent. A fix that improved that arm would be measuring something other than
+what it claims.
+
+**The miss column does not fall, deliberately.** A follower's first `GET` is a
+genuine miss before it decides to wait. Redefining "miss" so the number improved
+would make the fix look better by moving the definition; the fix is reported
+against upstream calls, which is what it actually changes.
+
+**What it costs.** A coalesced follower gets nothing until the leader finishes,
+so on a streaming request its time-to-first-token becomes the leader's *total*
+latency rather than the leader's TTFT — `as_sse()` replays the whole answer as
+one chunk. The bound is `LCP_CACHE_WAIT_SECONDS` (2s), after which a follower
+gives up and calls upstream itself. The trade is against having queued behind
+the leader anyway on a single-slot backend.
+
+**Not built:** relaying the leader's chunks to followers live. It would require
+publishing every chunk from inside the loop `upstream.py` exists to keep
+unbuffered, and a follower mid-relay when the leader dies is already committed —
+partial content and a 200, with no failover. That is the same asymmetry
+`run_stream` documents, doubled.
 
 > **Reading the raw CSVs:** locust's request count and `Requests/s` are exactly
 > **double** the real figures in this table. The locustfile fires two events per
@@ -287,12 +314,15 @@ second Ollama on 11435 belonging to another project; do not point this at it.
 
 Not done, and deliberately not claimed:
 
-- **The cache has no request coalescing.** Concurrent misses on the same key all
-  go upstream; measured at 16 misses for 8 distinct prompts. See the cache
-  campaign above.
+- **A coalesced follower's TTFT is the leader's total latency**, not the leader's
+  TTFT. Live chunk relay to followers is not built; see the cache section.
 - **Shed-to-cheaper under load is not built.** It needs a measured quality delta
   first, and without one it should not ship.
 - **No declarative policy engine, no ops dashboard, no semantic cache, no
   noisy-neighbour experiment.** Steps 8–12.
-- **Proxy overhead is measured only against a serialising backend**, which cannot
-  resolve it above concurrency 1. See the note under the A/B results.
+- **Proxy overhead is resolved per stage, not end to end.** The load test cannot
+  see 4 ms through a backend with seconds of variance; two campaigns tried. The
+  stage histograms answer it directly — see above.
+- **No per-tenant concurrency cap.** The only isolation mechanism is the monthly
+  spend ceiling, which does not bound instantaneous concurrency, so one tenant's
+  burst can still queue ahead of another's traffic. Unmeasured; step 12.
