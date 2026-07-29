@@ -12,6 +12,7 @@ silently — the tenant simply gets slower until someone looks.
 from __future__ import annotations
 
 import asyncio
+import os
 
 import pytest
 from redis.asyncio import Redis
@@ -227,6 +228,47 @@ async def test_a_refused_request_does_not_consume_a_slot_on_its_way_out(
         assert response.status_code == 429            # quota, not concurrency
         assert await _peek("broke") == 0
     await _clear("broke")
+
+
+async def test_a_refusal_is_logged_as_a_decision_and_not_as_an_error(
+    stub: StubBackend, db_reader
+):
+    """A cap doing its job must not read as a gateway fault.
+
+    ``TenantAtCapacity`` fell through ``_decision_for`` to the ``error`` default,
+    so the decision log — the one place the difference is recorded — could not
+    tell a deliberate refusal from a broken gateway. It also made the refusals
+    uncountable: ``summarize_noisy.py`` segments arms by ``decision``, so a whole
+    arm's rejections were invisible in the per-tenant table.
+    """
+    await _clear()
+    stub.first_chunk_delay = 0.6
+    spec = spec_for(stub, "only", model="stub-model")
+    settings = _settings()
+    from llm_control_plane.auth import issue_token
+
+    async for client, _ in make_gateway(settings, [spec], principals=_principals(1)):
+        token = issue_token(settings, "t", tenant_id="capped")
+        headers = {"authorization": f"Bearer {token}"}
+        trace = "cap-decision-" + os.urandom(6).hex()
+        responses = await asyncio.gather(
+            *[
+                client.post(
+                    "/v1/chat/completions",
+                    json=_body(),
+                    headers={**headers, "x-trace-id": trace},
+                )
+                for _ in range(3)
+            ]
+        )
+        refused = [r for r in responses if r.status_code == 429]
+        assert refused, "expected at least one refusal to log"
+
+        rows = await db_reader(trace, expect=3)
+        decisions = sorted(r["decision"] for r in rows)
+        assert decisions.count("deny_concurrency") == len(refused)
+        assert "error" not in decisions
+    await _clear()
 
 
 async def test_no_limit_configured_means_no_cap(stub: StubBackend):

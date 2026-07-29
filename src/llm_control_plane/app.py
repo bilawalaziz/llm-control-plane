@@ -25,6 +25,7 @@ from .errors import (
     PolicyDenied,
     QuotaExceeded,
     RequestTooLarge,
+    TenantAtCapacity,
 )
 from .principals import ANONYMOUS, PrincipalStore
 from .service import CacheLookup, GatewayService
@@ -84,13 +85,23 @@ def _quota_headers(admission) -> dict[str, str]:
 
 
 def _decision_for(exc: GatewayError) -> str:
-    """Map a refusal onto the decision-log vocabulary."""
+    """Map a refusal onto the decision-log vocabulary.
+
+    Every deliberate refusal needs its own word. Falling through to ``error``
+    records a decision the gateway made on purpose as a fault it suffered, and
+    the two are answered differently three days later: one is a limit doing its
+    job, the other is an incident. ``TenantAtCapacity`` did exactly that until
+    this branch existed, which made a working concurrency cap indistinguishable
+    from a broken gateway in the only place the difference is recorded.
+    """
     if isinstance(exc, AuthError):
         return "deny_auth"
     if isinstance(exc, PolicyDenied):
         return "deny_policy"
     if isinstance(exc, QuotaExceeded):
         return "deny_quota"
+    if isinstance(exc, TenantAtCapacity):
+        return "deny_concurrency"
     if isinstance(exc, RequestTooLarge | BadRequest):
         return "deny_invalid"
     return "error"
