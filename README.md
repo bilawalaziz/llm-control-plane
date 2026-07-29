@@ -16,20 +16,63 @@ them.
 
 ## Results
 
-> ⚠️ **These numbers predate the router.** They were taken against a
-> single-backend path, before routing, failover, circuit breaking and the cache
-> were wired in. They remain accurate for what they measure — the proxy overhead
-> of the step-2 gateway — and they are **not** a measurement of the system as it
-> now stands. Re-running them against the three-backend path is the next piece of
-> work, and no figure here should be quoted as the gateway's current cost or
-> latency until that happens.
->
-> The backend set also changed after these runs: `mistral:latest` was dropped
-> because llama + phi + mistral is 7.9 GB against ~6.0 GB usable, and a set that
-> does not fit does not fail — it pages, at roughly 54s per reload, which a load
-> test would report as gateway latency.
+### What the gateway costs — matched A/B, full stack in the path
 
-### Baseline: backend direct, no gateway in the path
+Direct and through-gateway, **interleaved at each concurrency level** rather than
+run as two campaigns (see [Honesty](#honesty-of-these-numbers) for why that
+matters). `llama3.2:1b`, `max_tokens=64`, streaming, closed loop, zero think
+time, model warmed. **Zero failures in either arm.** The gateway path includes
+JWT verification, policy evaluation, tiktoken estimation, an atomic Redis
+check-and-reserve, routing across three configured backends, and one Postgres
+decision-log row per request.
+
+**Total latency, p50 / p95 / p99 (ms)**
+
+| users | direct | gateway | added at p50 |
+|---|---|---|---|
+| 1 | 670 / 750 / 770 | 680 / 760 / 790 | **+10 ms** |
+| 10 | 3300 / 3600 / 3800 | 3300 / 3700 / 3800 | 0 |
+| 50 | 17000 / 17000 / 18000 | 17000 / 17000 / 18000 | 0 |
+
+**Time to first token, p50 / p95 / p99 (ms)**
+
+| users | direct | gateway |
+|---|---|---|
+| 1 | 360 / 400 / 420 | 360 / 410 / 420 |
+| 10 | 3000 / 3300 / 3400 | 3000 / 3300 / 3400 |
+| 50 | 16000 / 17000 / 17000 | 16000 / 17000 / 17000 |
+
+**Throughput (req/s):** 1.49 → 1.47 at one user, 3.00 → 2.95 at ten,
+2.98 → 2.96 at fifty.
+
+#### Read this before quoting the zeros
+
+**The gateway costs about 10 ms per request, and that is only visible at
+concurrency 1.** At 10 and 50 users the two arms are indistinguishable — and the
+honest reading is *not* "the gateway is free at load". It is that **the
+measurement cannot see 10 ms once queueing dominates.** Ollama serialises
+generation; at 50 users a request spends ~17 seconds mostly waiting for a turn,
+so a millisecond-scale proxy cost is three orders of magnitude below the noise.
+Reporting "no overhead under load" from this data would be reporting the
+limitations of the instrument as a property of the system.
+
+The number that would change this is a backend that does not serialise. Against
+one, the 10 ms would stay 10 ms while the backend latency fell, and the ratio
+would matter. That measurement has not been taken here.
+
+**Throughput is ~1% lower through the gateway** at every level. That is the
+right direction and the right magnitude for a proxy doing real work per request,
+and it is small enough to be within run-to-run drift on this host — it should not
+be quoted as a precise figure.
+
+Raw locust output, CSVs and captured machine state:
+[`loadtest/results/ab/`](loadtest/results/ab/).
+
+### Earlier baseline: backend direct, no gateway in the path
+
+> Kept for the record. These were taken before routing, failover, breaking and
+> the cache existed, against a single-backend path. They are superseded by the
+> A/B above, which measures the current system.
 
 `llama3.2:1b` on host Ollama 0.32.1, `max_tokens=64`, `temperature=0`,
 streaming, closed loop with zero think time. Model warmed before measurement.
@@ -133,10 +176,24 @@ second Ollama on 11435 belonging to another project; do not point this at it.
 
 ## Status
 
+**Minimum credible: complete.** 55 tests, ruff clean.
+
 - [x] Step 1 — committed baseline load test, no gateway in the path
-- [ ] Step 2 — streaming gateway + Postgres decision log
-- [ ] Step 3 — JWT auth and principals
-- [ ] Step 4 — pre-flight admission control
-- [ ] Step 5 — three backends and routing
-- [ ] Step 6 — per-backend circuit breaker
-- [ ] Step 7 — exact-match cache
+- [x] Step 2 — streaming gateway + Postgres decision log
+- [x] Step 3 — JWT auth and principals
+- [x] Step 4 — pre-flight admission control
+- [x] Step 5 — three backends and routing
+- [x] Step 6 — per-backend circuit breaker
+- [x] Step 7 — exact-match cache
+
+Not done, and deliberately not claimed:
+
+- **Cache hit rate and cost avoided are uninstrumented in a real run.** The
+  counters exist and are unit-tested; no campaign has been run with the cache on,
+  so this README quotes no hit rate.
+- **Shed-to-cheaper under load is not built.** It needs a measured quality delta
+  first, and without one it should not ship.
+- **No declarative policy engine, no ops dashboard, no semantic cache, no
+  noisy-neighbour experiment.** Steps 8–12.
+- **Proxy overhead is measured only against a serialising backend**, which cannot
+  resolve it above concurrency 1. See the note under the A/B results.

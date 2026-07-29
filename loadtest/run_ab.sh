@@ -25,6 +25,22 @@ mkdir -p "${OUT_ROOT}/direct" "${OUT_ROOT}/gateway"
 
 export LOADTEST_GATEWAY_BASE="http://127.0.0.1:${PORT}"
 
+# Mint a token so the measured path is the real one, auth included.
+#
+# Without this the gateway arm returns 401 to every request and locust records
+# a complete campaign of failures -- 50,524 of them the first time this was run
+# after auth became required by default. That is worse than an obvious crash:
+# the run finishes, writes plausible-looking CSVs, and reports response times
+# for what is actually the error path. Measuring the gateway with its own auth
+# disabled would be the other way to make this pass, and it would understate the
+# overhead by exactly the stage being skipped.
+LOADTEST_SUBJECT="${LOADTEST_SUBJECT:-acme-prod}"
+LOADTEST_TOKEN="$("$PY" "${REPO_ROOT}/scripts/mint_token.py" "$LOADTEST_SUBJECT")" || {
+  echo "could not mint a token for '${LOADTEST_SUBJECT}'; is it in config/principals.json?" >&2
+  exit 1
+}
+export LOADTEST_TOKEN
+
 declare -A RUNTIME=( [1]=120s [10]=120s [50]=240s )
 
 "$PY" -m uvicorn llm_control_plane.main:app \
@@ -42,6 +58,22 @@ curl -sf "http://127.0.0.1:${PORT}/healthz" > /dev/null || {
   tail -40 "${OUT_ROOT}/gateway/gateway.log" >&2
   exit 1
 }
+
+# One real request before committing sixteen minutes to the campaign. A load
+# test that cannot tell "the system is slow" from "every request is being
+# rejected" is not a measurement instrument, and locust will happily report
+# percentiles for the rejection path.
+PROBE_STATUS="$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+  "http://127.0.0.1:${PORT}/v1/chat/completions" \
+  -H "Authorization: Bearer ${LOADTEST_TOKEN}" \
+  -H 'content-type: application/json' \
+  -d "{\"model\":\"${LOADTEST_MODEL:-llama3.2:1b}\",\"max_tokens\":1,\"messages\":[{\"role\":\"user\",\"content\":\"probe\"}]}")"
+if [ "$PROBE_STATUS" != "200" ]; then
+  echo "preflight request returned HTTP ${PROBE_STATUS}, not 200. Refusing to run." >&2
+  echo "The campaign would have measured the error path. See ${OUT_ROOT}/gateway/gateway.log" >&2
+  exit 1
+fi
+echo "preflight ok (HTTP 200)"
 
 ENVFILE="${OUT_ROOT}/environment.txt"
 : > "$ENVFILE"
