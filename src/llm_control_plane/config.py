@@ -59,6 +59,17 @@ class Settings(BaseSettings):
     # gateway that nobody noticed is an incident report waiting to happen.
     auth_required: bool = True
 
+    # --- admission control ---------------------------------------------------
+    redis_url: str = "redis://localhost:6380/0"
+    # Hard ceiling on generated tokens, applied to every request regardless of
+    # what it asked for and regardless of whether it asked at all. An unbounded
+    # max_tokens is how one request eats a month of budget.
+    max_output_tokens_cap: int = 512
+    # cl100k_base is OpenAI's tokeniser and these are llama/phi/mistral models,
+    # so it will not agree with them. That is expected; the disagreement is
+    # measured rather than assumed. See estimation.py.
+    estimator_encoding: str = "cl100k_base"
+
     # --- limits --------------------------------------------------------------
     max_request_bytes: int = 256 * 1024
 

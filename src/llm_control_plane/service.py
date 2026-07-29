@@ -8,33 +8,53 @@ with holes in exactly the cases you needed them for.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import datetime as dt
 import logging
 import time
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
+from redis.asyncio import Redis
 
 from .auth import Authenticator
 from .config import BackendSpec, Settings
-from .cost import usd_cost
+from .cost import rate_for, usd_cost
 from .db import Database, DecisionRecord
-from .errors import BadRequest, GatewayError, PolicyDenied, UpstreamFailure
+from .errors import BadRequest, GatewayError, PolicyDenied, QuotaExceeded, UpstreamFailure
+from .estimation import effective_max_tokens, estimate_prompt_tokens
 from .hashing import request_hash
 from .metrics import (
     POLICY_DENIALS,
+    QUOTA_REJECTIONS,
     REQUEST_LATENCY,
     ROUTED,
     STAGE_LATENCY,
+    TOKEN_ESTIMATE_ERROR,
     TTFT,
+    UNPRICED_REQUESTS,
     UPSTREAM_ERRORS,
     UPSTREAM_LATENCY,
     USD_SPEND,
 )
 from .principals import Principal, PrincipalStore
+from .quota import QuotaDecision, QuotaLedger
 from .upstream import StreamOutcome, build_client, complete_chat, stream_chat
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Admission:
+    """What pre-flight admission reserved, so settlement can undo it."""
+
+    reserved_usd: float
+    est_tokens_in: int
+    max_tokens: int
+    quota: QuotaDecision
 
 
 class GatewayService:
@@ -49,6 +69,10 @@ class GatewayService:
         self.db = database
         self.backends: list[BackendSpec] = backends or settings.active_backends()
         self._clients: dict[str, httpx.AsyncClient] = {}
+        self.redis: Redis | None = None
+        self.quota: QuotaLedger | None = None
+        self._settlements: asyncio.Queue = asyncio.Queue(maxsize=50_000)
+        self._settlement_worker: asyncio.Task | None = None
         self.principals = principals or load_principals(settings)
         self.authenticator = Authenticator(settings, self.principals)
         # Used only when auth is disabled for a measurement run. It is allowed
@@ -70,10 +94,33 @@ class GatewayService:
     async def start(self) -> None:
         for spec in self.backends:
             self._clients[spec.name] = build_client(spec)
+            if rate_for(spec.model).hosted_equivalent == "<none>":
+                # Not fatal, but it must not be quiet: an unpriced model has a
+                # modelled cost of zero, so every request to it reserves zero
+                # and passes any quota check. That is a configuration gap, not
+                # a free tier.
+                log.warning(
+                    "backend %s serves model %r which has no rate-card entry. Its "
+                    "modelled cost is zero, so it will not consume tenant quota. "
+                    "Add it to cost.RATE_CARD.",
+                    spec.name, spec.model,
+                )
+        self.redis = Redis.from_url(self.settings.redis_url, decode_responses=True)
+        await self.redis.ping()
+        self.quota = QuotaLedger(self.redis)
+        self._settlement_worker = asyncio.create_task(
+            self._drain_settlements(), name="quota-settlement"
+        )
 
     async def stop(self) -> None:
+        if self._settlement_worker is not None:
+            await self._settlements.put(None)
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._settlement_worker
         for client in self._clients.values():
             await client.aclose()
+        if self.redis is not None:
+            await self.redis.aclose()
 
     def client_for(self, spec: BackendSpec) -> httpx.AsyncClient:
         return self._clients[spec.name]
@@ -124,6 +171,114 @@ class GatewayService:
         finally:
             STAGE_LATENCY.labels(stage="policy").observe(time.perf_counter() - stage_started)
 
+    # -- admission control ----------------------------------------------------
+
+    async def admit(
+        self, payload: dict, principal: Principal, spec: BackendSpec, record: DecisionRecord
+    ) -> Admission:
+        """Cap output, estimate the worst-case cost, and reserve it before calling out.
+
+        Mutates ``payload['max_tokens']`` to the effective cap so the upstream
+        cannot exceed what was reserved.
+        """
+        stage_started = time.perf_counter()
+        try:
+            cap = effective_max_tokens(
+                payload.get("max_tokens"),
+                self.settings.max_output_tokens_cap,
+                principal.max_output_tokens,
+            )
+            payload["max_tokens"] = cap
+
+            est_tokens_in = estimate_prompt_tokens(
+                payload.get("messages") or [], self.settings.estimator_encoding
+            )
+            # Worst case, deliberately: the estimated prompt plus a full-length
+            # generation. Reserving the expected cost instead would let a run of
+            # long completions walk past the ceiling before anyone noticed.
+            if rate_for(spec.model).hosted_equivalent == "<none>":
+                UNPRICED_REQUESTS.labels(model=spec.model).inc()
+            worst_case = usd_cost(spec.model, est_tokens_in, cap)
+            record.est_tokens_in = est_tokens_in
+            record.est_usd_cost = worst_case
+
+            decision = await self.quota.reserve(
+                principal.tenant_id, principal.monthly_usd_quota, worst_case
+            )
+            if not decision.allowed:
+                QUOTA_REJECTIONS.labels(reason="monthly_usd").inc()
+                headers = dict(decision.headers())
+                # Retry-After is the honest answer for a monthly budget: there
+                # is no shorter interval after which this will succeed.
+                headers["Retry-After"] = str(
+                    max(1, int((decision.resets_at - dt.datetime.now(dt.UTC)).total_seconds()))
+                )
+                raise QuotaExceeded(
+                    f"monthly quota of ${decision.limit_usd:.2f} exhausted for tenant "
+                    f"'{principal.tenant_id}' (used ${decision.used_usd:.4f})",
+                    headers=headers,
+                )
+            return Admission(
+                reserved_usd=worst_case, est_tokens_in=est_tokens_in,
+                max_tokens=cap, quota=decision,
+            )
+        finally:
+            STAGE_LATENCY.labels(stage="admission").observe(time.perf_counter() - stage_started)
+
+    def schedule_settlement(
+        self, principal: Principal, admission: Admission | None, record: DecisionRecord
+    ) -> None:
+        """Reconcile the reservation against what the request actually cost.
+
+        Queued rather than awaited, for the same reason the decision-log write
+        is: this runs in the streaming generator's teardown, where an await is a
+        cancellation point. A settlement lost to CancelledError would silently
+        overcharge a tenant for a request that succeeded.
+
+        Runs on every terminal path including failure -- an upstream error that
+        produced no tokens must return the whole reservation, or a flapping
+        backend quietly eats a tenant's budget.
+        """
+        if admission is None:
+            return
+        actual = usd_cost(record.model, record.tokens_in, record.tokens_out)
+        delta = actual - admission.reserved_usd
+
+        # The estimate error is the first thing a reviewer will probe, so it is
+        # recorded per request rather than argued about.
+        if record.tokens_in > 0:
+            TOKEN_ESTIMATE_ERROR.observe(
+                (admission.est_tokens_in - record.tokens_in) / record.tokens_in
+            )
+
+        if abs(delta) < 1e-12:
+            return
+        try:
+            self._settlements.put_nowait((principal.tenant_id, delta))
+        except asyncio.QueueFull:
+            log.error(
+                "settlement queue full; tenant %s keeps a $%.6f reservation",
+                principal.tenant_id, admission.reserved_usd,
+            )
+
+    async def _drain_settlements(self) -> None:
+        while True:
+            item = await self._settlements.get()
+            if item is None:
+                self._settlements.task_done()
+                return
+            tenant_id, delta = item
+            try:
+                await self.quota.settle(tenant_id, delta)
+            except Exception:
+                # Losing a refund overcharges a tenant, which is bad. Failing a
+                # request the client already received would be worse.
+                log.exception("quota settlement failed for tenant %s", tenant_id)
+            self._settlements.task_done()
+
+    async def flush_settlements(self) -> None:
+        await self._settlements.join()
+
     # -- lifecycle ------------------------------------------------------------
 
     def begin(self, trace_id: str, payload: dict) -> DecisionRecord:
@@ -133,8 +288,16 @@ class GatewayService:
             request_hash=request_hash(payload),
         )
 
-    async def finish(self, record: DecisionRecord, started: float) -> None:
-        """Close out the request: totals, metrics, exactly one decision-log row."""
+    async def finish(
+        self, record: DecisionRecord, started: float,
+        principal: Principal | None = None, admission: Admission | None = None,
+    ) -> None:
+        """Close out the request: totals, metrics, settlement, one decision row.
+
+        Deliberately performs no awaits of its own. It is called from the
+        streaming generator's finally block, where an await is a cancellation
+        point.
+        """
         record.latency_ms = (time.perf_counter() - started) * 1000.0
         record.usd_cost = usd_cost(record.model, record.tokens_in, record.tokens_out)
         REQUEST_LATENCY.labels(
@@ -144,6 +307,8 @@ class GatewayService:
             TTFT.labels(backend=record.backend or "none").observe(record.ttft_ms / 1000.0)
         if record.usd_cost:
             USD_SPEND.labels(tenant=record.tenant_id, model=record.model).inc(record.usd_cost)
+        if principal is not None:
+            self.schedule_settlement(principal, admission, record)
         self.db.enqueue(record)
 
     # -- the request itself ---------------------------------------------------
@@ -151,6 +316,7 @@ class GatewayService:
     async def run_stream(
         self, spec: BackendSpec, payload: dict, record: DecisionRecord,
         *, forward_usage: bool, started: float, headers: dict[str, str],
+        principal: Principal, admission: Admission | None,
     ) -> AsyncIterator[bytes]:
         """Proxy a streaming completion, forwarding every chunk as it lands."""
         outcome = StreamOutcome()
@@ -186,7 +352,7 @@ class GatewayService:
                 record.decision = "client_disconnect"
                 record.status_code = 499
             self._apply_outcome(record, outcome)
-            await self.finish(record, started)
+            await self.finish(record, started, principal, admission)
 
     async def run_complete(
         self, spec: BackendSpec, payload: dict, record: DecisionRecord,

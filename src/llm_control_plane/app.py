@@ -18,7 +18,14 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from .config import BackendSpec, Settings, get_settings
 from .db import Database, new_trace_id
-from .errors import AuthError, BadRequest, GatewayError, PolicyDenied, RequestTooLarge
+from .errors import (
+    AuthError,
+    BadRequest,
+    GatewayError,
+    PolicyDenied,
+    QuotaExceeded,
+    RequestTooLarge,
+)
 from .principals import PrincipalStore
 from .service import GatewayService
 
@@ -65,12 +72,21 @@ class TraceMiddleware:
         await self.app(scope, receive, send_with_trace)
 
 
+def _quota_headers(admission) -> dict[str, str]:
+    """Tell every caller where it stands, not only the one being refused."""
+    if admission is None:
+        return {}
+    return admission.quota.headers()
+
+
 def _decision_for(exc: GatewayError) -> str:
     """Map a refusal onto the decision-log vocabulary."""
     if isinstance(exc, AuthError):
         return "deny_auth"
     if isinstance(exc, PolicyDenied):
         return "deny_policy"
+    if isinstance(exc, QuotaExceeded):
+        return "deny_quota"
     if isinstance(exc, RequestTooLarge | BadRequest):
         return "deny_invalid"
     return "error"
@@ -158,6 +174,7 @@ def create_app(
             principal = service.authenticate(request.headers.get("authorization"), record)
             service.validate(payload)
             spec = service.select_backend(payload, principal, record)
+            admission = await service.admit(payload, principal, spec, record)
         except GatewayError as exc:
             record.decision = _decision_for(exc)
             record.status_code = exc.status_code
@@ -176,12 +193,14 @@ def create_app(
                 service.run_stream(
                     spec, payload, record,
                     forward_usage=forward_usage, started=started, headers=upstream_headers,
+                    principal=principal, admission=admission,
                 ),
                 media_type="text/event-stream",
                 headers={
                     TRACE_HEADER: trace_id,
                     "cache-control": "no-cache",
                     "x-accel-buffering": "no",  # nginx would otherwise buffer away the TTFT
+                    **_quota_headers(admission),
                 },
             )
 
@@ -193,9 +212,12 @@ def create_app(
             record.decision = "upstream_error"
             record.status_code = exc.status_code
             record.error = exc.message
-            await service.finish(record, started)
+            await service.finish(record, started, principal, admission)
             raise
-        await service.finish(record, started)
-        return JSONResponse(content=body, headers={TRACE_HEADER: trace_id})
+        await service.finish(record, started, principal, admission)
+        return JSONResponse(
+            content=body,
+            headers={TRACE_HEADER: trace_id, **_quota_headers(admission)},
+        )
 
     return app
