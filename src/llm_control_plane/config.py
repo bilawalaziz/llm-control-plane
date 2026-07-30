@@ -96,6 +96,18 @@ class Settings(BaseSettings):
     # made the request slower.
     cache_wait_seconds: float = 2.0
 
+    # --- embeddings ----------------------------------------------------------
+    # Prompt embeddings, for the semantic cache. Blank base_url means "the same
+    # Ollama the backends use"; it is split out for the case where embeddings
+    # should not compete with generation for the same GPU, which on this host
+    # they do — the model costs 567 MiB of a ~6 GB budget.
+    embedding_base_url: str = ""
+    embedding_model: str = "nomic-embed-text"
+    embedding_timeout_s: float = 5.0
+    # nomic-embed-text is prefix-trained. Both sides of a cache comparison are
+    # queries, so the same prefix goes on both; see embeddings.py.
+    embedding_prefix: str = "search_query: "
+
     # --- concurrency ---------------------------------------------------------
     # Per-tenant in-flight ceiling applied to every tenant without its own
     # max_in_flight. 0 means unlimited, which is the behaviour the
@@ -173,6 +185,16 @@ class Settings(BaseSettings):
             BackendSpec(name="expensive", base_url=base, model="phi3:mini",
                         tier="expensive", quality=3),
         ]
+
+    @property
+    def embedding_endpoint(self) -> str:
+        """Where embeddings come from. Defaults to the generation endpoint.
+
+        Shared by default because that is the honest configuration on this host —
+        one card, one Ollama — and because a semantic cache whose embeddings run
+        somewhere else has a different cost profile than the one measured here.
+        """
+        return self.embedding_base_url or self.ollama_base_url
 
     def active_backends(self) -> list[BackendSpec]:
         wanted = [n.strip() for n in self.enabled_backends.split(",") if n.strip()]

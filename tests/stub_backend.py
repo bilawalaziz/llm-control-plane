@@ -20,8 +20,11 @@ one that passes because the state it needed happened to be left behind.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import math
 import socket
+import struct
 import threading
 import time
 
@@ -42,6 +45,7 @@ class StubBackend:
         self._app = Starlette(routes=[
             Route("/v1/chat/completions", self._handle, methods=["POST"]),
             Route("/api/tags", self._tags, methods=["GET"]),
+            Route("/api/embed", self._embed, methods=["POST"]),
         ])
         self._server: uvicorn.Server | None = None
         self._thread: threading.Thread | None = None
@@ -88,14 +92,44 @@ class StubBackend:
         # Lets a test produce a truncated generation, which must never be cached.
         self.finish_reason = "stop"
         self.fail_with: Exception | None = None
+        # embedding knobs, for the semantic cache. Served from the same stub
+        # rather than a second one because the real deployment shares one Ollama
+        # between generation and embeddings, and that sharing is what makes the
+        # embedding call compete with the generation it exists to avoid.
+        self.embed_status_code = 200
+        self.embed_delay = 0.0
+        self.embed_prefix = "search_query: "
+        # text -> vector, for tests that need a controlled similarity. Anything
+        # absent gets a deterministic pseudo-random unit vector, so two unrelated
+        # prompts are near-orthogonal rather than accidentally identical.
+        self.vectors: dict[str, list[float]] = {}
+        self.embed_dims = 8
         # observability for assertions
         self.calls: list[dict] = []
         self.call_count = 0
+        self.embed_inputs: list[str] = []
 
     # -- handlers -------------------------------------------------------------
 
     async def _tags(self, request: Request) -> JSONResponse:
         return JSONResponse({"models": [{"name": "stub-model"}]})
+
+    async def _embed(self, request: Request):
+        """Ollama's ``/api/embed``, with the shape the real one returns."""
+        body = await request.json()
+        raw = body.get("input") or ""
+        self.embed_inputs.append(raw)
+        if self.embed_delay:
+            await asyncio.sleep(self.embed_delay)
+        if self.embed_status_code >= 400:
+            return JSONResponse(
+                {"error": "stub embedding failure"}, status_code=self.embed_status_code
+            )
+        text = raw[len(self.embed_prefix):] if raw.startswith(self.embed_prefix) else raw
+        return JSONResponse({
+            "model": body.get("model") or "stub-embed",
+            "embeddings": [self.vectors.get(text) or _pseudo_vector(text, self.embed_dims)],
+        })
 
     async def _handle(self, request: Request):
         body = await request.json()
@@ -178,6 +212,26 @@ class StubBackend:
                 }) + "\n\n"
             ).encode()
         yield b"data: [DONE]\n\n"
+
+
+def _pseudo_vector(text: str, dims: int) -> list[float]:
+    """A deterministic unit vector for ``text``.
+
+    Derived from the digest rather than randomly so a test can rely on the same
+    prompt embedding the same way twice -- otherwise a cache test would be
+    measuring the stub's entropy. Distinct texts land in near-orthogonal
+    directions, which is the property the index tests need.
+    """
+    digest = hashlib.sha256(text.encode()).digest()
+    raw: list[float] = []
+    while len(raw) < dims:
+        for value in struct.unpack("8i", digest[:32]):
+            raw.append(value / 2**31)
+            if len(raw) == dims:
+                break
+        digest = hashlib.sha256(digest).digest()
+    norm = math.sqrt(sum(v * v for v in raw)) or 1.0
+    return [v / norm for v in raw]
 
 
 def _free_port() -> int:
