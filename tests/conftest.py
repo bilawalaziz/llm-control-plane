@@ -93,14 +93,17 @@ def stub_b() -> Iterator[StubBackend]:
 
 @pytest.fixture(autouse=True)
 def _reset_stubs(stub: StubBackend, stub_b: StubBackend) -> None:
+    """Hand every test a stub in its constructed state.
+
+    ``reset()`` is the only mechanism, deliberately. This fixture used to re-list
+    the knobs itself, which made the list of things that get cleaned a second,
+    silently divergent copy: a knob added to the stub and not added here leaked
+    across tests, and because the stubs are session-scoped the symptom is a test
+    that only fails when run after a particular sibling. ``tokens`` and
+    ``prompt_tokens`` were never in the old list at all.
+    """
     for backend in (stub, stub_b):
         backend.reset()
-        backend.status_code = 200
-        backend.first_chunk_delay = 0.0
-        backend.inter_chunk_delay = 0.0
-        backend.retry_after = None
-        backend.fail_with = None
-        backend.finish_reason = "stop"
 
 
 @pytest.fixture
