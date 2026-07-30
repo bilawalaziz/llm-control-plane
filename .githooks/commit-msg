@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Guard the commit message.
+#
+# The first check is the reason this hook exists. On 2026-07-28, 74 commits
+# carrying a `Co-Authored-By: Claude` trailer were stripped across four repos in
+# this account and all four were force-pushed to remove them. Merged pull
+# requests still reference commits that now exist on no branch. That cleanup is
+# not worth repeating, so the trailer is rejected at the point it would be
+# written rather than found later by an audit.
+#
+# LCP_SKIP_HOOKS=1 bypasses this, as it does the pre-commit hook.
+set -euo pipefail
+
+msg_file="$1"
+[[ "${LCP_SKIP_HOOKS:-0}" == "1" ]] && exit 0
+
+# Comments are stripped before any of this is judged: the commit template's own
+# help text mentions plenty of words a naive grep would trip over.
+body="$(grep -v '^\s*#' "$msg_file" || true)"
+subject="$(printf '%s\n' "$body" | sed '/^\s*$/d' | head -1)"
+
+fail() {
+  echo "commit-msg: $1" >&2
+  echo "commit-msg: message left in $msg_file; fix it and commit again." >&2
+  exit 1
+}
+
+if printf '%s\n' "$body" | grep -qiE '^\s*co-authored-by:.*(claude|anthropic)'; then
+  fail "refusing a 'Co-Authored-By: Claude' trailer -- see the note in this hook."
+fi
+
+if [[ -z "$subject" ]]; then
+  fail "empty commit message."
+fi
+
+# 77 is the longest subject in this repo's history, so the limit is set above it
+# rather than below: a gate that rejects the existing log is a gate nobody trusts.
+if (( ${#subject} > 80 )); then
+  fail "subject is ${#subject} chars (max 80). Move the detail into the body."
+fi
+
+# "wip", "fix", "stuff" say nothing three months later, and this log is part of
+# the artifact -- a reviewer reads it to see how the work was reasoned about.
+if printf '%s' "$subject" | grep -qiE '^(wip|fix|fixes|update|updates|changes|stuff|misc|tmp|temp|asdf|test)[[:punct:]]*$'; then
+  fail "subject '$subject' says nothing. Describe what changed and why."
+fi
+
+exit 0

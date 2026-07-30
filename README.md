@@ -467,11 +467,16 @@ concurrency; above that it is a scheduling property.
 ## Reproducing
 
 ```bash
-uv venv --python 3.12 .venv
-uv pip install --python .venv/bin/python -e '.[dev]'
-docker compose up -d              # postgres on 5433, redis on 6380
+make setup                        # venv, deps, git hooks
+make up                           # postgres on 5433, redis on 6380
+make check                        # ruff check . && pytest -- the whole gate
+make warm                         # load the models an arm will touch
 ./loadtest/run_direct.sh          # step 1 baseline, no gateway
 ```
+
+`make warm` is not optional before a campaign: a cold Ollama call measured
+**54.5 s** on this host, and an unwarmed arm reports the model load as its own
+latency.
 
 The load tests talk to host Ollama on `http://localhost:11434`. There is a
 second Ollama on 11435 belonging to another project; do not point this at it.
@@ -480,7 +485,7 @@ second Ollama on 11435 belonging to another project; do not point this at it.
 
 ## Status
 
-**Minimum credible: complete.** 84 tests, ruff clean.
+**Minimum credible: complete.** 89 tests, ruff clean.
 
 - [x] Step 1 — committed baseline load test, no gateway in the path
 - [x] Step 2 — streaming gateway + Postgres decision log
