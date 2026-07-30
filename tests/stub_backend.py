@@ -7,6 +7,14 @@ are only meaningful against something that behaves like a server.
 
 The knobs are set per-instance so a test can make the backend slow, broken, or
 rate-limited without touching the gateway.
+
+**``reset()`` is authoritative**: it returns every knob to its constructed
+default, and the autouse fixture in ``conftest.py`` calls nothing else. The
+fixture used to re-list the knobs itself, which meant a knob added here and not
+added there leaked between tests -- and because the stub is session-scoped, the
+symptom is a test that fails only when run after a particular sibling, or worse,
+one that passes because the state it needed happened to be left behind.
+``test_stub_backend.py`` enforces the property rather than trusting it.
 """
 
 from __future__ import annotations
@@ -29,20 +37,7 @@ class StubBackend:
 
     def __init__(self, name: str = "stub") -> None:
         self.name = name
-        # behaviour knobs
-        self.status_code = 200
-        self.first_chunk_delay = 0.0
-        self.inter_chunk_delay = 0.0
-        self.tokens = ["Hello", " from", " the", " stub", " backend", "."]
-        self.prompt_tokens = 11
-        self.retry_after: str | None = None
-        # Lets a test produce a truncated generation, which must never be cached.
-        self.finish_reason = "stop"
-        self.fail_with: Exception | None = None
-        # observability for assertions
-        self.calls: list[dict] = []
-        self.call_count = 0
-
+        self.reset()
         self._port = _free_port()
         self._app = Starlette(routes=[
             Route("/v1/chat/completions", self._handle, methods=["POST"]),
@@ -77,7 +72,24 @@ class StubBackend:
             self._thread.join(timeout=10)
 
     def reset(self) -> None:
-        self.calls.clear()
+        """Return every knob and counter to its constructed default.
+
+        The single place that defines what a fresh stub looks like -- ``__init__``
+        calls it too, so a new knob cannot be added in one place and forgotten in
+        the other. Add new state here, never only in ``__init__``.
+        """
+        # behaviour knobs
+        self.status_code = 200
+        self.first_chunk_delay = 0.0
+        self.inter_chunk_delay = 0.0
+        self.tokens = ["Hello", " from", " the", " stub", " backend", "."]
+        self.prompt_tokens = 11
+        self.retry_after: str | None = None
+        # Lets a test produce a truncated generation, which must never be cached.
+        self.finish_reason = "stop"
+        self.fail_with: Exception | None = None
+        # observability for assertions
+        self.calls: list[dict] = []
         self.call_count = 0
 
     # -- handlers -------------------------------------------------------------
