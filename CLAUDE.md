@@ -26,7 +26,7 @@ Everything is under `src/llm_control_plane/`. The request path, in order:
 | trace id, request size cap | `app.py` | raw ASGI middleware; `BaseHTTPMiddleware` cancels streaming cleanup |
 | auth | `auth.py`, `principals.py` | JWT in, entitlements resolved **server-side** from `config/principals.json` |
 | rate limit | `ratelimit.py` | token bucket, Lua, **first** after auth — it bounds the gateway itself |
-| policy / model selection | `service.py`, `router.py` | allow-list, then ordering by `cheapest \| fastest \| quality` |
+| policy / model selection | `policy.py`, `service.py`, `router.py` | declarative YAML rules (deny beats allow, no match denies), then ordering by `cheapest \| fastest \| quality` |
 | cache | `cache.py`, `hashing.py` | exact match, per-tenant by default, single-flight via a Redis lock |
 | admission | `estimation.py`, `quota.py`, `cost.py` | tiktoken estimate → atomic Redis check-and-reserve → settle against real usage |
 | in-flight cap | `concurrency.py` | after admission, before dispatch; **fails open** |
@@ -123,6 +123,9 @@ and reads as a hung test run. Ask the container:
   99.6% fewer requests reach policy/cache/admission, but total gateway stage time
   fell only 6% — the limiter's own Redis round trip absorbs it. Bounding the
   floor needs something in front of this process.
+- **`config/policy.yaml` is optional and changes behaviour when present**: the
+  per-principal `allowed_models` list is then ignored entirely. Absent falls back
+  to it; malformed refuses to start. `config/policy.example.yaml` is tracked.
 - **`config/principals.json` is gitignored**; `principals.example.json` is the
   tracked template. It has drifted from the live backend set before — an entry
   for a model no backend serves, and nobody entitled to a newly added tier.
