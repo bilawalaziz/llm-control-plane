@@ -18,15 +18,23 @@ from pathlib import Path
 
 import pytest
 
-from evals.shed_quality import Delta, ModelRun, compare, grade, normalise
+from evals.shed_quality import (
+    Answer,
+    Delta,
+    ModelRun,
+    compare,
+    grade,
+    normalise,
+    sanity_check,
+)
 
 TASKS = json.loads((Path(__file__).parents[1] / "evals" / "shed_tasks.json").read_text())
 
 
-def _answer(task_id: str, correct: bool):
-    from evals.shed_quality import Answer
-
-    return Answer(task_id=task_id, category="c", output="", correct=correct, latency_s=0.0)
+def _answer(task_id: str, correct: bool, **kwargs) -> Answer:
+    fields = {"output": "x" if correct else "y", "finish_reason": "stop"}
+    fields.update(kwargs)
+    return Answer(task_id=task_id, category="c", correct=correct, latency_s=0.0, **fields)
 
 
 # -- the task file itself ----------------------------------------------------
@@ -187,6 +195,45 @@ def test_json_does_not_accept_one_for_true():
     assert grade(task, '{"is_even": true}') is True
     assert grade(task, '{"is_even": 1}') is False
     assert grade(task, '{"is_even": false}') is False
+
+
+# -- refusing to publish a broken run ----------------------------------------
+
+
+def test_a_silent_model_stops_the_run_instead_of_scoring_zero():
+    """This exact run happened, and the output looked like a result.
+
+    Every response from the cheap arm came back empty because it is a reasoning
+    model and the token budget was consumed by its preamble. The script graded
+    all 115 as wrong and printed a 0.000 accuracy and a 74-point delta. Nothing
+    on the page said the arm had not answered.
+    """
+    silent = ModelRun("small", [
+        _answer(f"t{i}", False, output="", finish_reason="length") for i in range(20)
+    ])
+    with pytest.raises(SystemExit, match="broken run"):
+        sanity_check(silent)
+
+
+def test_truncated_answers_stop_the_run_even_when_they_are_not_empty():
+    """A cut-off answer measures the budget, not the model."""
+    cut = ModelRun("small", [
+        _answer(f"t{i}", False, output="the answer is probably",
+                finish_reason="length") for i in range(20)
+    ])
+    with pytest.raises(SystemExit, match="the budget"):
+        sanity_check(cut)
+
+
+def test_a_few_empties_are_tolerated():
+    """A model that occasionally says nothing is a model result, not a fault.
+
+    The threshold has to sit somewhere; the failure being guarded against is a
+    whole arm going dark, not one task in twenty.
+    """
+    mostly_fine = ModelRun("small", [_answer(f"t{i}", True) for i in range(19)]
+                           + [_answer("t19", False, output="", finish_reason="stop")])
+    sanity_check(mostly_fine)
 
 
 # -- the statistic -----------------------------------------------------------

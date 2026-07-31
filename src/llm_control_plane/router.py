@@ -63,9 +63,15 @@ class BackendHealth:
         self._latencies: deque[float] = deque(maxlen=window)
         self.alive = True
         self.last_probe_ok: float | None = None
+        # Monotonic, unlike `samples`, which stops growing the moment the window
+        # is full. The load shedder needs to distinguish "this p95 is current"
+        # from "this p95 is the last thing we saw before traffic stopped", and
+        # a saturating count cannot tell it. See shed.ShedController.
+        self.observations = 0
 
     def observe(self, seconds: float) -> None:
         self._latencies.append(seconds)
+        self.observations += 1
 
     @property
     def samples(self) -> int:

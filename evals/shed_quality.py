@@ -58,7 +58,21 @@ REPORT_FILE = HERE / "results" / "shed_quality.json"
 # by more than the delta being measured. The cost is that this is temperature-0
 # accuracy, which is not the accuracy production traffic sees.
 TEMPERATURE = 0.0
-MAX_TOKENS = 96
+# The gateway's own default `max_output_tokens_cap`, on purpose: this measures
+# what the gateway would actually return, under the ceiling it actually applies.
+#
+# The first run of this script used 96 and reported the cheap model at 0.000
+# accuracy across all 115 tasks. It was not wrong at anything -- qwen3.5:0.8b is
+# a reasoning model, it spent the whole budget in `reasoning`, and every response
+# came back with an empty `content` and finish_reason "length". A budget too
+# small for a model's preamble does not produce a bad answer, it produces no
+# answer, and the table it produces looks like a finding.
+MAX_TOKENS = 512
+
+# Refuse to publish a run where a model mostly failed to speak. See
+# `sanity_check`.
+MAX_EMPTY_FRACTION = 0.10
+MAX_TRUNCATED_FRACTION = 0.20
 
 
 # -- grading -----------------------------------------------------------------
@@ -165,6 +179,13 @@ class Answer:
     output: str
     correct: bool
     latency_s: float
+    # Billed tokens, not answer length. A reasoning model charges for its
+    # preamble, and shedding to one moves spend rather than saving it -- which
+    # is invisible unless this is recorded.
+    completion_tokens: int = 0
+    # "length" means the answer was cut off. A truncated answer graded wrong is
+    # a budget finding wearing a quality finding's clothes.
+    finish_reason: str = ""
 
 
 @dataclass
@@ -180,6 +201,53 @@ class ModelRun:
     def accuracy(self) -> float:
         return self.correct / len(self.answers) if self.answers else 0.0
 
+    @property
+    def empty(self) -> int:
+        return sum(1 for a in self.answers if not a.output.strip())
+
+    @property
+    def truncated(self) -> int:
+        return sum(1 for a in self.answers if a.finish_reason == "length")
+
+    def median_tokens(self) -> float:
+        return statistics.median(a.completion_tokens for a in self.answers)
+
+    def median_latency(self) -> float:
+        return statistics.median(a.latency_s for a in self.answers)
+
+
+def sanity_check(run: ModelRun) -> None:
+    """Refuse to report a run that did not actually happen.
+
+    The first version of this script had no such check. It ran an arm whose every
+    response was empty, graded all 115 as wrong, and printed a clean table with a
+    0.000 in it and a 74-point delta -- a confident, precise, entirely false
+    result that nothing in the output contradicted.
+
+    An arm cannot detect its own misconfiguration from the inside; the only
+    defence is a check on the shape of what came back, placed before anything is
+    written down. So: mostly-empty or mostly-truncated stops the run, loudly,
+    rather than being folded into an accuracy.
+    """
+    n = len(run.answers)
+    if not n:
+        raise SystemExit(f"{run.model}: no answers at all")
+    if run.empty > MAX_EMPTY_FRACTION * n:
+        raise SystemExit(
+            f"{run.model}: {run.empty}/{n} responses were empty. This is not an "
+            f"accuracy of {run.accuracy:.3f}, it is a broken run.\n"
+            f"  {run.truncated}/{n} stopped on finish_reason='length'.\n"
+            "  Most likely: a reasoning model whose preamble consumed the whole "
+            f"--max-tokens budget ({MAX_TOKENS}) before it emitted any content. "
+            "Raise it and run again; do not grade this."
+        )
+    if run.truncated > MAX_TRUNCATED_FRACTION * n:
+        raise SystemExit(
+            f"{run.model}: {run.truncated}/{n} answers were cut off at "
+            f"{MAX_TOKENS} tokens. Whatever this measures, it is the budget and "
+            "not the model."
+        )
+
     def by_category(self) -> dict[str, tuple[int, int]]:
         out: dict[str, list[int]] = {}
         for a in self.answers:
@@ -189,25 +257,36 @@ class ModelRun:
         return {k: (v[0], v[1]) for k, v in out.items()}
 
 
-async def ask(client: httpx.AsyncClient, model: str, task: dict) -> Answer:
+async def ask(
+    client: httpx.AsyncClient, model: str, task: dict, max_tokens: int
+) -> Answer:
     started = time.perf_counter()
     response = await client.post("/v1/chat/completions", json={
         "model": model,
         "messages": [{"role": "user", "content": task["prompt"]}],
         "temperature": TEMPERATURE,
-        "max_tokens": MAX_TOKENS,
+        "max_tokens": max_tokens,
         "stream": False,
     })
     response.raise_for_status()
     body = response.json()
-    output = (body["choices"][0]["message"].get("content") or "")
+    choice = body["choices"][0]
+    # `content` only. A reasoning model's `reasoning` field is not an answer:
+    # the caller does not receive it, and grading it would score the gateway for
+    # text no client ever sees.
+    output = choice["message"].get("content") or ""
     return Answer(
         task_id=task["id"], category=task["category"], output=output,
         correct=grade(task, output), latency_s=time.perf_counter() - started,
+        completion_tokens=(body.get("usage") or {}).get("completion_tokens", 0),
+        finish_reason=choice.get("finish_reason") or "",
     )
 
 
-async def run_model(base_url: str, model: str, tasks: list[dict], timeout: float) -> ModelRun:
+async def run_model(
+    base_url: str, model: str, tasks: list[dict], timeout: float,
+    max_tokens: int = MAX_TOKENS,
+) -> ModelRun:
     """One task at a time.
 
     Sequential because this host has one GPU: concurrent requests would measure
@@ -223,9 +302,10 @@ async def run_model(base_url: str, model: str, tasks: list[dict], timeout: float
             "max_tokens": 1, "stream": False,
         })
         for index, task in enumerate(tasks, 1):
-            run.answers.append(await ask(client, model, task))
+            run.answers.append(await ask(client, model, task, max_tokens))
             if index % 20 == 0:
                 print(f"  {model}: {index}/{len(tasks)}")
+    sanity_check(run)
     return run
 
 
@@ -338,8 +418,22 @@ def build_report(expensive: ModelRun, cheap: ModelRun, delta: Delta, tolerance: 
         "tolerance_used_at_measurement": tolerance,
         "within_tolerance": delta.upper <= tolerance,
         "median_latency_s": {
-            expensive.model: round(statistics.median(a.latency_s for a in expensive.answers), 3),
-            cheap.model: round(statistics.median(a.latency_s for a in cheap.answers), 3),
+            expensive.model: round(expensive.median_latency(), 3),
+            cheap.model: round(cheap.median_latency(), 3),
+        },
+        # What shedding to this model actually buys, as opposed to what the rate
+        # card says it buys. A model that reasons before answering bills for the
+        # reasoning, so "cheaper per 1k tokens" and "cheaper per answer" are
+        # different claims and only the second one is the reason to shed.
+        "median_completion_tokens": {
+            expensive.model: expensive.median_tokens(),
+            cheap.model: cheap.median_tokens(),
+        },
+        "cheaper_per_answer": cheap.median_tokens() < expensive.median_tokens(),
+        "faster_per_answer": cheap.median_latency() < expensive.median_latency(),
+        "truncated": {
+            expensive.model: expensive.truncated,
+            cheap.model: cheap.truncated,
         },
         "categories": categories,
         "caveat": (
@@ -361,6 +455,10 @@ def main() -> None:
                         help="accuracy the gate is willing to give up (default 0.10, "
                              "chosen before the first run rather than after seeing one)")
     parser.add_argument("--timeout", type=float, default=120.0)
+    parser.add_argument("--max-tokens", type=int, default=MAX_TOKENS,
+                        help="output ceiling, defaulting to the gateway's own cap. "
+                             "Too small does not degrade a reasoning model's answer, "
+                             "it removes it — see MAX_TOKENS.")
     parser.add_argument("--limit", type=int, default=None,
                         help="run only the first N tasks (for a smoke check; a report "
                              "written from a truncated run is marked as such)")
@@ -374,12 +472,17 @@ def main() -> None:
         tasks = tasks[:args.limit]
     print(f"{len(tasks)} tasks · expensive={args.expensive} · cheap={args.cheap}")
 
-    expensive = asyncio.run(run_model(args.base_url, args.expensive, tasks, args.timeout))
-    cheap = asyncio.run(run_model(args.base_url, args.cheap, tasks, args.timeout))
+    expensive = asyncio.run(
+        run_model(args.base_url, args.expensive, tasks, args.timeout, args.max_tokens)
+    )
+    cheap = asyncio.run(
+        run_model(args.base_url, args.cheap, tasks, args.timeout, args.max_tokens)
+    )
     delta = compare(expensive, cheap)
     report = build_report(expensive, cheap, delta, args.tolerance)
+    report["max_tokens"] = args.max_tokens
     if args.limit:
-        report["truncated_to"] = args.limit
+        report["limited_to"] = args.limit
 
     print("\n## Accuracy\n")
     print("| model | correct | n | accuracy |")
@@ -403,6 +506,24 @@ def main() -> None:
     verdict = ("WITHIN — shedding may arm" if report["within_tolerance"]
                else "OVER — shedding will not arm")
     print(f"\ngate: upper bound {high:+.4f} vs tolerance {args.tolerance:+.4f} -> {verdict}")
+
+    # Quality is the gate, but it is not the only way a shed target can be the
+    # wrong one. A cheaper model that bills more tokens and takes longer per
+    # answer relocates spend and adds latency, which is the opposite of both
+    # reasons to shed -- and the rate card cannot see it.
+    print("\n## What shedding to it would actually buy\n")
+    print("| model | median completion tokens | median latency | truncated |")
+    print("|---|---|---|---|")
+    for run in (expensive, cheap):
+        print(f"| {run.model} | {run.median_tokens():.0f} | {run.median_latency():.2f} s "
+              f"| {run.truncated} |")
+    if not report["cheaper_per_answer"] or not report["faster_per_answer"]:
+        print(f"\n  !! {cheap.model} is not cheaper per answer "
+              f"({cheap.median_tokens():.0f} vs {expensive.median_tokens():.0f} tokens) "
+              f"and/or not faster ({cheap.median_latency():.2f} s vs "
+              f"{expensive.median_latency():.2f} s).\n"
+              "     Shedding to it would move spend and add latency. Whatever the "
+              "quality delta says, this is not a shed target.")
 
     # The tasks where shedding would have cost the answer. The single most useful
     # output here: "how much do you lose" is a number, but "what do you lose" is
