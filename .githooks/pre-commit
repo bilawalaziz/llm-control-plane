@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Run the gate before the commit exists, not after.
+#
+# This repo's rule is that every point on a branch is green -- not that the tip
+# is. A broken intermediate "to be fixed in the next commit" is the thing this
+# hook exists to make impossible, because by the time a suite is run at PR time
+# the bisectable history is already gone.
+#
+# The suite takes ~45s and needs Postgres and Redis. That cost is deliberate:
+# the alternative is a hook that skips when infra is down, which would pass
+# silently in exactly the situation where it was most needed.
+#
+# Escape hatch, for a genuinely mechanical commit: LCP_SKIP_HOOKS=1 git commit
+# It is loud on purpose. Reach for it and you own what lands.
+set -euo pipefail
+
+if [[ "${LCP_SKIP_HOOKS:-0}" == "1" ]]; then
+  echo "pre-commit: SKIPPED via LCP_SKIP_HOOKS=1 -- this commit is unverified."
+  exit 0
+fi
+
+cd "$(git rev-parse --show-toplevel)"
+
+if [[ ! -x .venv/bin/ruff ]]; then
+  echo "pre-commit: no .venv found. Run: make setup" >&2
+  exit 1
+fi
+
+# Lint first: it takes under a second, and there is no point spending 45s on the
+# suite to then be told about an unused import.
+echo "pre-commit: ruff check"
+.venv/bin/ruff check .
+
+# `ruff format` is deliberately not run here. This repo is hand-formatted and
+# the formatter would rewrite nearly every file; see the note in the Makefile.
+
+echo "pre-commit: pytest"
+if ! docker compose exec -T postgres pg_isready -U lcp -d lcp >/dev/null 2>&1; then
+  echo "pre-commit: Postgres is down, so the suite cannot run. Run: make up" >&2
+  exit 1
+fi
+if ! docker compose exec -T redis redis-cli ping >/dev/null 2>&1; then
+  echo "pre-commit: Redis is down, so the suite cannot run. Run: make up" >&2
+  exit 1
+fi
+.venv/bin/python -m pytest -q
+
+echo "pre-commit: green"
