@@ -41,3 +41,23 @@ def request_hash(payload: dict) -> str:
     """SHA-256 over the canonicalised request. Never reversible to the prompt."""
     canonical = json.dumps(canonical_request(payload), sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def variant_hash(payload: dict) -> str:
+    """Everything that affects the answer **except** the prompt itself.
+
+    The semantic cache compares prompts by meaning, but it must not compare
+    across requests that differ in any other way: a `phi3` answer is not a
+    `qwen` answer, a `max_tokens=64` answer is not a `max_tokens=512` answer, and
+    a `temperature=0` answer is not a sample from `temperature=1.5`.
+
+    So the index is partitioned by this hash and similarity is only ever computed
+    *within* a partition. Folding these fields into the vector instead would make
+    the model's opinion of "how similar is 64 to 512" part of a decision that is
+    not a similarity question at all.
+    """
+    fields = {
+        k: v for k, v in canonical_request(payload).items() if k != "messages"
+    }
+    canonical = json.dumps(fields, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()[:16]
