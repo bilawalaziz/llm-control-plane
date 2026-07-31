@@ -1,0 +1,461 @@
+# HELP python_gc_objects_collected_total Objects collected during gc
+# TYPE python_gc_objects_collected_total counter
+python_gc_objects_collected_total{generation="0"} 83114.0
+python_gc_objects_collected_total{generation="1"} 11600.0
+python_gc_objects_collected_total{generation="2"} 5.0
+# HELP python_gc_objects_uncollectable_total Uncollectable objects found during GC
+# TYPE python_gc_objects_uncollectable_total counter
+python_gc_objects_uncollectable_total{generation="0"} 0.0
+python_gc_objects_uncollectable_total{generation="1"} 0.0
+python_gc_objects_uncollectable_total{generation="2"} 0.0
+# HELP python_gc_collections_total Number of times this generation was collected
+# TYPE python_gc_collections_total counter
+python_gc_collections_total{generation="0"} 404.0
+python_gc_collections_total{generation="1"} 36.0
+python_gc_collections_total{generation="2"} 2.0
+# HELP python_info Python platform information
+# TYPE python_info gauge
+python_info{implementation="CPython",major="3",minor="12",patchlevel="13",version="3.12.13"} 1.0
+# HELP process_virtual_memory_bytes Virtual memory size in bytes.
+# TYPE process_virtual_memory_bytes gauge
+process_virtual_memory_bytes 1.466212352e+09
+# HELP process_resident_memory_bytes Resident memory size in bytes.
+# TYPE process_resident_memory_bytes gauge
+process_resident_memory_bytes 1.5337472e+08
+# HELP process_start_time_seconds Start time of the process since unix epoch in seconds.
+# TYPE process_start_time_seconds gauge
+process_start_time_seconds 1.78551735059e+09
+# HELP process_cpu_seconds_total Total user and system CPU time spent in seconds.
+# TYPE process_cpu_seconds_total counter
+process_cpu_seconds_total 7.42
+# HELP process_open_fds Number of open file descriptors.
+# TYPE process_open_fds gauge
+process_open_fds 23.0
+# HELP process_max_fds Maximum number of open file descriptors.
+# TYPE process_max_fds gauge
+process_max_fds 524288.0
+# HELP lcp_request_duration_seconds End-to-end gateway latency.
+# TYPE lcp_request_duration_seconds histogram
+lcp_request_duration_seconds_bucket{backend="mid",le="0.001",outcome="allow"} 0.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.0025",outcome="allow"} 0.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.005",outcome="allow"} 0.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.01",outcome="allow"} 0.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.025",outcome="allow"} 0.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.05",outcome="allow"} 0.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.1",outcome="allow"} 0.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.25",outcome="allow"} 1.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.5",outcome="allow"} 2.0
+lcp_request_duration_seconds_bucket{backend="mid",le="1.0",outcome="allow"} 12.0
+lcp_request_duration_seconds_bucket{backend="mid",le="2.5",outcome="allow"} 101.0
+lcp_request_duration_seconds_bucket{backend="mid",le="5.0",outcome="allow"} 108.0
+lcp_request_duration_seconds_bucket{backend="mid",le="10.0",outcome="allow"} 108.0
+lcp_request_duration_seconds_bucket{backend="mid",le="20.0",outcome="allow"} 108.0
+lcp_request_duration_seconds_bucket{backend="mid",le="30.0",outcome="allow"} 108.0
+lcp_request_duration_seconds_bucket{backend="mid",le="60.0",outcome="allow"} 108.0
+lcp_request_duration_seconds_bucket{backend="mid",le="120.0",outcome="allow"} 108.0
+lcp_request_duration_seconds_bucket{backend="mid",le="+Inf",outcome="allow"} 108.0
+lcp_request_duration_seconds_count{backend="mid",outcome="allow"} 108.0
+lcp_request_duration_seconds_sum{backend="mid",outcome="allow"} 165.48067245099082
+lcp_request_duration_seconds_bucket{backend="mid",le="0.001",outcome="cache_hit"} 320.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.0025",outcome="cache_hit"} 322.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.005",outcome="cache_hit"} 322.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.01",outcome="cache_hit"} 322.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.025",outcome="cache_hit"} 764.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.05",outcome="cache_hit"} 785.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.1",outcome="cache_hit"} 785.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.25",outcome="cache_hit"} 785.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.5",outcome="cache_hit"} 785.0
+lcp_request_duration_seconds_bucket{backend="mid",le="1.0",outcome="cache_hit"} 785.0
+lcp_request_duration_seconds_bucket{backend="mid",le="2.5",outcome="cache_hit"} 785.0
+lcp_request_duration_seconds_bucket{backend="mid",le="5.0",outcome="cache_hit"} 785.0
+lcp_request_duration_seconds_bucket{backend="mid",le="10.0",outcome="cache_hit"} 785.0
+lcp_request_duration_seconds_bucket{backend="mid",le="20.0",outcome="cache_hit"} 785.0
+lcp_request_duration_seconds_bucket{backend="mid",le="30.0",outcome="cache_hit"} 785.0
+lcp_request_duration_seconds_bucket{backend="mid",le="60.0",outcome="cache_hit"} 785.0
+lcp_request_duration_seconds_bucket{backend="mid",le="120.0",outcome="cache_hit"} 785.0
+lcp_request_duration_seconds_bucket{backend="mid",le="+Inf",outcome="cache_hit"} 785.0
+lcp_request_duration_seconds_count{backend="mid",outcome="cache_hit"} 785.0
+lcp_request_duration_seconds_sum{backend="mid",outcome="cache_hit"} 9.242975281915278
+lcp_request_duration_seconds_bucket{backend="mid",le="0.001",outcome="client_disconnect"} 0.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.0025",outcome="client_disconnect"} 0.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.005",outcome="client_disconnect"} 0.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.01",outcome="client_disconnect"} 0.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.025",outcome="client_disconnect"} 0.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.05",outcome="client_disconnect"} 0.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.1",outcome="client_disconnect"} 0.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.25",outcome="client_disconnect"} 0.0
+lcp_request_duration_seconds_bucket{backend="mid",le="0.5",outcome="client_disconnect"} 1.0
+lcp_request_duration_seconds_bucket{backend="mid",le="1.0",outcome="client_disconnect"} 2.0
+lcp_request_duration_seconds_bucket{backend="mid",le="2.5",outcome="client_disconnect"} 3.0
+lcp_request_duration_seconds_bucket{backend="mid",le="5.0",outcome="client_disconnect"} 3.0
+lcp_request_duration_seconds_bucket{backend="mid",le="10.0",outcome="client_disconnect"} 3.0
+lcp_request_duration_seconds_bucket{backend="mid",le="20.0",outcome="client_disconnect"} 3.0
+lcp_request_duration_seconds_bucket{backend="mid",le="30.0",outcome="client_disconnect"} 3.0
+lcp_request_duration_seconds_bucket{backend="mid",le="60.0",outcome="client_disconnect"} 3.0
+lcp_request_duration_seconds_bucket{backend="mid",le="120.0",outcome="client_disconnect"} 3.0
+lcp_request_duration_seconds_bucket{backend="mid",le="+Inf",outcome="client_disconnect"} 3.0
+lcp_request_duration_seconds_count{backend="mid",outcome="client_disconnect"} 3.0
+lcp_request_duration_seconds_sum{backend="mid",outcome="client_disconnect"} 2.258768321000389
+# HELP lcp_request_duration_seconds_created End-to-end gateway latency.
+# TYPE lcp_request_duration_seconds_created gauge
+lcp_request_duration_seconds_created{backend="mid",outcome="allow"} 1.785517352758894e+09
+lcp_request_duration_seconds_created{backend="mid",outcome="cache_hit"} 1.7855173543055856e+09
+lcp_request_duration_seconds_created{backend="mid",outcome="client_disconnect"} 1.7855173979920385e+09
+# HELP lcp_time_to_first_token_seconds Time from request arrival to the first content token leaving the gateway.
+# TYPE lcp_time_to_first_token_seconds histogram
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="0.001"} 0.0
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="0.0025"} 0.0
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="0.005"} 0.0
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="0.01"} 0.0
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="0.025"} 0.0
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="0.05"} 0.0
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="0.1"} 0.0
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="0.25"} 3.0
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="0.5"} 17.0
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="1.0"} 62.0
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="2.5"} 108.0
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="5.0"} 108.0
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="10.0"} 108.0
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="20.0"} 108.0
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="30.0"} 108.0
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="60.0"} 108.0
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="120.0"} 108.0
+lcp_time_to_first_token_seconds_bucket{backend="mid",le="+Inf"} 108.0
+lcp_time_to_first_token_seconds_count{backend="mid"} 108.0
+lcp_time_to_first_token_seconds_sum{backend="mid"} 95.55222256600973
+# HELP lcp_time_to_first_token_seconds_created Time from request arrival to the first content token leaving the gateway.
+# TYPE lcp_time_to_first_token_seconds_created gauge
+lcp_time_to_first_token_seconds_created{backend="mid"} 1.7855173537746606e+09
+# HELP lcp_upstream_duration_seconds Time spent in the upstream call, per backend.
+# TYPE lcp_upstream_duration_seconds histogram
+lcp_upstream_duration_seconds_bucket{backend="mid",le="0.001"} 1.0
+lcp_upstream_duration_seconds_bucket{backend="mid",le="0.0025"} 1.0
+lcp_upstream_duration_seconds_bucket{backend="mid",le="0.005"} 1.0
+lcp_upstream_duration_seconds_bucket{backend="mid",le="0.01"} 1.0
+lcp_upstream_duration_seconds_bucket{backend="mid",le="0.025"} 1.0
+lcp_upstream_duration_seconds_bucket{backend="mid",le="0.05"} 1.0
+lcp_upstream_duration_seconds_bucket{backend="mid",le="0.1"} 2.0
+lcp_upstream_duration_seconds_bucket{backend="mid",le="0.25"} 2.0
+lcp_upstream_duration_seconds_bucket{backend="mid",le="0.5"} 4.0
+lcp_upstream_duration_seconds_bucket{backend="mid",le="1.0"} 23.0
+lcp_upstream_duration_seconds_bucket{backend="mid",le="2.5"} 111.0
+lcp_upstream_duration_seconds_bucket{backend="mid",le="5.0"} 111.0
+lcp_upstream_duration_seconds_bucket{backend="mid",le="10.0"} 111.0
+lcp_upstream_duration_seconds_bucket{backend="mid",le="20.0"} 111.0
+lcp_upstream_duration_seconds_bucket{backend="mid",le="30.0"} 111.0
+lcp_upstream_duration_seconds_bucket{backend="mid",le="60.0"} 111.0
+lcp_upstream_duration_seconds_bucket{backend="mid",le="120.0"} 111.0
+lcp_upstream_duration_seconds_bucket{backend="mid",le="+Inf"} 111.0
+lcp_upstream_duration_seconds_count{backend="mid"} 111.0
+lcp_upstream_duration_seconds_sum{backend="mid"} 139.35627101799764
+# HELP lcp_upstream_duration_seconds_created Time spent in the upstream call, per backend.
+# TYPE lcp_upstream_duration_seconds_created gauge
+lcp_upstream_duration_seconds_created{backend="mid"} 1.7855173527582097e+09
+# HELP lcp_stage_duration_seconds Time spent in one gateway stage: auth, policy, cache, admission, upstream.
+# TYPE lcp_stage_duration_seconds histogram
+lcp_stage_duration_seconds_bucket{le="0.0001",stage="auth"} 873.0
+lcp_stage_duration_seconds_bucket{le="0.00025",stage="auth"} 894.0
+lcp_stage_duration_seconds_bucket{le="0.0005",stage="auth"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.001",stage="auth"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.0025",stage="auth"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.005",stage="auth"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.01",stage="auth"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.025",stage="auth"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.05",stage="auth"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.1",stage="auth"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.25",stage="auth"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.5",stage="auth"} 896.0
+lcp_stage_duration_seconds_bucket{le="1.0",stage="auth"} 896.0
+lcp_stage_duration_seconds_bucket{le="+Inf",stage="auth"} 896.0
+lcp_stage_duration_seconds_count{stage="auth"} 896.0
+lcp_stage_duration_seconds_sum{stage="auth"} 0.06593074611737393
+lcp_stage_duration_seconds_bucket{le="0.0001",stage="policy"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.00025",stage="policy"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.0005",stage="policy"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.001",stage="policy"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.0025",stage="policy"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.005",stage="policy"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.01",stage="policy"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.025",stage="policy"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.05",stage="policy"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.1",stage="policy"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.25",stage="policy"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.5",stage="policy"} 896.0
+lcp_stage_duration_seconds_bucket{le="1.0",stage="policy"} 896.0
+lcp_stage_duration_seconds_bucket{le="+Inf",stage="policy"} 896.0
+lcp_stage_duration_seconds_count{stage="policy"} 896.0
+lcp_stage_duration_seconds_sum{stage="policy"} 0.012749887973768637
+lcp_stage_duration_seconds_bucket{le="0.0001",stage="cache"} 0.0
+lcp_stage_duration_seconds_bucket{le="0.00025",stage="cache"} 330.0
+lcp_stage_duration_seconds_bucket{le="0.0005",stage="cache"} 829.0
+lcp_stage_duration_seconds_bucket{le="0.001",stage="cache"} 893.0
+lcp_stage_duration_seconds_bucket{le="0.0025",stage="cache"} 894.0
+lcp_stage_duration_seconds_bucket{le="0.005",stage="cache"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.01",stage="cache"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.025",stage="cache"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.05",stage="cache"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.1",stage="cache"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.25",stage="cache"} 896.0
+lcp_stage_duration_seconds_bucket{le="0.5",stage="cache"} 896.0
+lcp_stage_duration_seconds_bucket{le="1.0",stage="cache"} 896.0
+lcp_stage_duration_seconds_bucket{le="+Inf",stage="cache"} 896.0
+lcp_stage_duration_seconds_count{stage="cache"} 896.0
+lcp_stage_duration_seconds_sum{stage="cache"} 0.2828016191633651
+lcp_stage_duration_seconds_bucket{le="0.0001",stage="semantic"} 0.0
+lcp_stage_duration_seconds_bucket{le="0.00025",stage="semantic"} 0.0
+lcp_stage_duration_seconds_bucket{le="0.0005",stage="semantic"} 0.0
+lcp_stage_duration_seconds_bucket{le="0.001",stage="semantic"} 0.0
+lcp_stage_duration_seconds_bucket{le="0.0025",stage="semantic"} 0.0
+lcp_stage_duration_seconds_bucket{le="0.005",stage="semantic"} 0.0
+lcp_stage_duration_seconds_bucket{le="0.01",stage="semantic"} 0.0
+lcp_stage_duration_seconds_bucket{le="0.025",stage="semantic"} 563.0
+lcp_stage_duration_seconds_bucket{le="0.05",stage="semantic"} 574.0
+lcp_stage_duration_seconds_bucket{le="0.1",stage="semantic"} 574.0
+lcp_stage_duration_seconds_bucket{le="0.25",stage="semantic"} 574.0
+lcp_stage_duration_seconds_bucket{le="0.5",stage="semantic"} 574.0
+lcp_stage_duration_seconds_bucket{le="1.0",stage="semantic"} 574.0
+lcp_stage_duration_seconds_bucket{le="+Inf",stage="semantic"} 574.0
+lcp_stage_duration_seconds_count{stage="semantic"} 574.0
+lcp_stage_duration_seconds_sum{stage="semantic"} 10.968263905066124
+lcp_stage_duration_seconds_bucket{le="0.0001",stage="cache_wait"} 0.0
+lcp_stage_duration_seconds_bucket{le="0.00025",stage="cache_wait"} 39.0
+lcp_stage_duration_seconds_bucket{le="0.0005",stage="cache_wait"} 75.0
+lcp_stage_duration_seconds_bucket{le="0.001",stage="cache_wait"} 79.0
+lcp_stage_duration_seconds_bucket{le="0.0025",stage="cache_wait"} 80.0
+lcp_stage_duration_seconds_bucket{le="0.005",stage="cache_wait"} 80.0
+lcp_stage_duration_seconds_bucket{le="0.01",stage="cache_wait"} 80.0
+lcp_stage_duration_seconds_bucket{le="0.025",stage="cache_wait"} 80.0
+lcp_stage_duration_seconds_bucket{le="0.05",stage="cache_wait"} 80.0
+lcp_stage_duration_seconds_bucket{le="0.1",stage="cache_wait"} 80.0
+lcp_stage_duration_seconds_bucket{le="0.25",stage="cache_wait"} 81.0
+lcp_stage_duration_seconds_bucket{le="0.5",stage="cache_wait"} 94.0
+lcp_stage_duration_seconds_bucket{le="1.0",stage="cache_wait"} 101.0
+lcp_stage_duration_seconds_bucket{le="+Inf",stage="cache_wait"} 111.0
+lcp_stage_duration_seconds_count{stage="cache_wait"} 111.0
+lcp_stage_duration_seconds_sum{stage="cache_wait"} 26.061159890021372
+lcp_stage_duration_seconds_bucket{le="0.0001",stage="admission"} 0.0
+lcp_stage_duration_seconds_bucket{le="0.00025",stage="admission"} 11.0
+lcp_stage_duration_seconds_bucket{le="0.0005",stage="admission"} 95.0
+lcp_stage_duration_seconds_bucket{le="0.001",stage="admission"} 107.0
+lcp_stage_duration_seconds_bucket{le="0.0025",stage="admission"} 110.0
+lcp_stage_duration_seconds_bucket{le="0.005",stage="admission"} 110.0
+lcp_stage_duration_seconds_bucket{le="0.01",stage="admission"} 110.0
+lcp_stage_duration_seconds_bucket{le="0.025",stage="admission"} 110.0
+lcp_stage_duration_seconds_bucket{le="0.05",stage="admission"} 110.0
+lcp_stage_duration_seconds_bucket{le="0.1",stage="admission"} 111.0
+lcp_stage_duration_seconds_bucket{le="0.25",stage="admission"} 111.0
+lcp_stage_duration_seconds_bucket{le="0.5",stage="admission"} 111.0
+lcp_stage_duration_seconds_bucket{le="1.0",stage="admission"} 111.0
+lcp_stage_duration_seconds_bucket{le="+Inf",stage="admission"} 111.0
+lcp_stage_duration_seconds_count{stage="admission"} 111.0
+lcp_stage_duration_seconds_sum{stage="admission"} 0.12452832795679569
+lcp_stage_duration_seconds_bucket{le="0.0001",stage="upstream"} 0.0
+lcp_stage_duration_seconds_bucket{le="0.00025",stage="upstream"} 0.0
+lcp_stage_duration_seconds_bucket{le="0.0005",stage="upstream"} 1.0
+lcp_stage_duration_seconds_bucket{le="0.001",stage="upstream"} 1.0
+lcp_stage_duration_seconds_bucket{le="0.0025",stage="upstream"} 1.0
+lcp_stage_duration_seconds_bucket{le="0.005",stage="upstream"} 1.0
+lcp_stage_duration_seconds_bucket{le="0.01",stage="upstream"} 1.0
+lcp_stage_duration_seconds_bucket{le="0.025",stage="upstream"} 1.0
+lcp_stage_duration_seconds_bucket{le="0.05",stage="upstream"} 1.0
+lcp_stage_duration_seconds_bucket{le="0.1",stage="upstream"} 2.0
+lcp_stage_duration_seconds_bucket{le="0.25",stage="upstream"} 2.0
+lcp_stage_duration_seconds_bucket{le="0.5",stage="upstream"} 4.0
+lcp_stage_duration_seconds_bucket{le="1.0",stage="upstream"} 23.0
+lcp_stage_duration_seconds_bucket{le="+Inf",stage="upstream"} 111.0
+lcp_stage_duration_seconds_count{stage="upstream"} 111.0
+lcp_stage_duration_seconds_sum{stage="upstream"} 139.35818827599724
+# HELP lcp_stage_duration_seconds_created Time spent in one gateway stage: auth, policy, cache, admission, upstream.
+# TYPE lcp_stage_duration_seconds_created gauge
+lcp_stage_duration_seconds_created{stage="auth"} 1.7855173525605142e+09
+lcp_stage_duration_seconds_created{stage="policy"} 1.7855173525606036e+09
+lcp_stage_duration_seconds_created{stage="cache"} 1.7855173525613673e+09
+lcp_stage_duration_seconds_created{stage="semantic"} 1.785517352579897e+09
+lcp_stage_duration_seconds_created{stage="cache_wait"} 1.7855173525809176e+09
+lcp_stage_duration_seconds_created{stage="admission"} 1.7855173526606462e+09
+lcp_stage_duration_seconds_created{stage="upstream"} 1.7855173527581832e+09
+# HELP lcp_cache_events_total Exact-match cache outcomes.
+# TYPE lcp_cache_events_total counter
+lcp_cache_events_total{event="miss"} 574.0
+lcp_cache_events_total{event="lock_acquired"} 80.0
+lcp_cache_events_total{event="store"} 15.0
+lcp_cache_events_total{event="hit"} 322.0
+lcp_cache_events_total{event="leader_abandoned"} 30.0
+lcp_cache_events_total{event="wait_expired"} 1.0
+# HELP lcp_cache_events_created Exact-match cache outcomes.
+# TYPE lcp_cache_events_created gauge
+lcp_cache_events_created{event="miss"} 1.785517352561343e+09
+lcp_cache_events_created{event="lock_acquired"} 1.7855173525808907e+09
+lcp_cache_events_created{event="store"} 1.785517353775957e+09
+lcp_cache_events_created{event="hit"} 1.7855173543055553e+09
+lcp_cache_events_created{event="leader_abandoned"} 1.7855173611671367e+09
+lcp_cache_events_created{event="wait_expired"} 1.7855173677973936e+09
+# HELP lcp_cache_usd_cost_avoided_total Modelled USD not spent because a request was served from cache. Modelled, not billed.
+# TYPE lcp_cache_usd_cost_avoided_total counter
+lcp_cache_usd_cost_avoided_total 0.007765931999999968
+# HELP lcp_cache_usd_cost_avoided_created Modelled USD not spent because a request was served from cache. Modelled, not billed.
+# TYPE lcp_cache_usd_cost_avoided_created gauge
+lcp_cache_usd_cost_avoided_created 1.785517351847511e+09
+# HELP lcp_semantic_cache_events_total Semantic cache outcomes. Separate from lcp_cache_events_total because the two layers answer different questions and fail in different ways: an exact miss is cheap, a semantic miss has already paid for an embedding.
+# TYPE lcp_semantic_cache_events_total counter
+lcp_semantic_cache_events_total{event="miss"} 111.0
+lcp_semantic_cache_events_total{event="store"} 15.0
+lcp_semantic_cache_events_total{event="index_reload"} 15.0
+lcp_semantic_cache_events_total{event="hit"} 463.0
+# HELP lcp_semantic_cache_events_created Semantic cache outcomes. Separate from lcp_cache_events_total because the two layers answer different questions and fail in different ways: an exact miss is cheap, a semantic miss has already paid for an embedding.
+# TYPE lcp_semantic_cache_events_created gauge
+lcp_semantic_cache_events_created{event="miss"} 1.7855173525798724e+09
+lcp_semantic_cache_events_created{event="store"} 1.7855173537764668e+09
+lcp_semantic_cache_events_created{event="index_reload"} 1.7855173537938871e+09
+lcp_semantic_cache_events_created{event="hit"} 1.78551735458083e+09
+# HELP lcp_semantic_similarity Cosine similarity of the nearest entry in the index, whether or not it was close enough to serve. The 'miss' population is the one that says whether the threshold is set anywhere near the workload.
+# TYPE lcp_semantic_similarity histogram
+lcp_semantic_similarity_bucket{le="0.0",outcome="miss"} 0.0
+lcp_semantic_similarity_bucket{le="0.5",outcome="miss"} 0.0
+lcp_semantic_similarity_bucket{le="0.6",outcome="miss"} 0.0
+lcp_semantic_similarity_bucket{le="0.7",outcome="miss"} 3.0
+lcp_semantic_similarity_bucket{le="0.75",outcome="miss"} 8.0
+lcp_semantic_similarity_bucket{le="0.8",outcome="miss"} 9.0
+lcp_semantic_similarity_bucket{le="0.85",outcome="miss"} 13.0
+lcp_semantic_similarity_bucket{le="0.875",outcome="miss"} 32.0
+lcp_semantic_similarity_bucket{le="0.9",outcome="miss"} 32.0
+lcp_semantic_similarity_bucket{le="0.92",outcome="miss"} 105.0
+lcp_semantic_similarity_bucket{le="0.94",outcome="miss"} 106.0
+lcp_semantic_similarity_bucket{le="0.95",outcome="miss"} 106.0
+lcp_semantic_similarity_bucket{le="0.96",outcome="miss"} 106.0
+lcp_semantic_similarity_bucket{le="0.97",outcome="miss"} 106.0
+lcp_semantic_similarity_bucket{le="0.98",outcome="miss"} 106.0
+lcp_semantic_similarity_bucket{le="0.99",outcome="miss"} 106.0
+lcp_semantic_similarity_bucket{le="1.0",outcome="miss"} 106.0
+lcp_semantic_similarity_bucket{le="+Inf",outcome="miss"} 106.0
+lcp_semantic_similarity_count{outcome="miss"} 106.0
+lcp_semantic_similarity_sum{outcome="miss"} 93.0081399679184
+lcp_semantic_similarity_bucket{le="0.0",outcome="hit"} 0.0
+lcp_semantic_similarity_bucket{le="0.5",outcome="hit"} 0.0
+lcp_semantic_similarity_bucket{le="0.6",outcome="hit"} 0.0
+lcp_semantic_similarity_bucket{le="0.7",outcome="hit"} 0.0
+lcp_semantic_similarity_bucket{le="0.75",outcome="hit"} 0.0
+lcp_semantic_similarity_bucket{le="0.8",outcome="hit"} 0.0
+lcp_semantic_similarity_bucket{le="0.85",outcome="hit"} 0.0
+lcp_semantic_similarity_bucket{le="0.875",outcome="hit"} 0.0
+lcp_semantic_similarity_bucket{le="0.9",outcome="hit"} 0.0
+lcp_semantic_similarity_bucket{le="0.92",outcome="hit"} 0.0
+lcp_semantic_similarity_bucket{le="0.94",outcome="hit"} 30.0
+lcp_semantic_similarity_bucket{le="0.95",outcome="hit"} 155.0
+lcp_semantic_similarity_bucket{le="0.96",outcome="hit"} 228.0
+lcp_semantic_similarity_bucket{le="0.97",outcome="hit"} 327.0
+lcp_semantic_similarity_bucket{le="0.98",outcome="hit"} 412.0
+lcp_semantic_similarity_bucket{le="0.99",outcome="hit"} 463.0
+lcp_semantic_similarity_bucket{le="1.0",outcome="hit"} 463.0
+lcp_semantic_similarity_bucket{le="+Inf",outcome="hit"} 463.0
+lcp_semantic_similarity_count{outcome="hit"} 463.0
+lcp_semantic_similarity_sum{outcome="hit"} 444.64359921216965
+# HELP lcp_semantic_similarity_created Cosine similarity of the nearest entry in the index, whether or not it was close enough to serve. The 'miss' population is the one that says whether the threshold is set anywhere near the workload.
+# TYPE lcp_semantic_similarity_created gauge
+lcp_semantic_similarity_created{outcome="miss"} 1.7855173537940624e+09
+lcp_semantic_similarity_created{outcome="hit"} 1.7855173545808492e+09
+# HELP lcp_semantic_index_entries Vectors in the in-process copy of one scope's index.
+# TYPE lcp_semantic_index_entries gauge
+lcp_semantic_index_entries{scope="tenant"} 15.0
+# HELP lcp_embedding_duration_seconds One embedding round trip. Measured apart from the semantic stage it sits inside: the stage is embed + search, and only splitting them says which of the two a semantic cache actually costs you.
+# TYPE lcp_embedding_duration_seconds histogram
+lcp_embedding_duration_seconds_bucket{le="0.0001"} 0.0
+lcp_embedding_duration_seconds_bucket{le="0.00025"} 0.0
+lcp_embedding_duration_seconds_bucket{le="0.0005"} 0.0
+lcp_embedding_duration_seconds_bucket{le="0.001"} 0.0
+lcp_embedding_duration_seconds_bucket{le="0.0025"} 0.0
+lcp_embedding_duration_seconds_bucket{le="0.005"} 0.0
+lcp_embedding_duration_seconds_bucket{le="0.01"} 0.0
+lcp_embedding_duration_seconds_bucket{le="0.025"} 574.0
+lcp_embedding_duration_seconds_bucket{le="0.05"} 577.0
+lcp_embedding_duration_seconds_bucket{le="0.1"} 577.0
+lcp_embedding_duration_seconds_bucket{le="0.25"} 577.0
+lcp_embedding_duration_seconds_bucket{le="0.5"} 577.0
+lcp_embedding_duration_seconds_bucket{le="1.0"} 577.0
+lcp_embedding_duration_seconds_bucket{le="+Inf"} 577.0
+lcp_embedding_duration_seconds_count 577.0
+lcp_embedding_duration_seconds_sum 10.59919580699352
+# HELP lcp_embedding_duration_seconds_created One embedding round trip. Measured apart from the semantic stage it sits inside: the stage is embed + search, and only splitting them says which of the two a semantic cache actually costs you.
+# TYPE lcp_embedding_duration_seconds_created gauge
+lcp_embedding_duration_seconds_created 1.7855173518475394e+09
+# HELP lcp_embedding_failures_total Embedding calls that produced no usable vector. Each one is a semantic lookup that silently did not happen, so a non-zero value explains a hit rate of zero that would otherwise look like a threshold problem.
+# TYPE lcp_embedding_failures_total counter
+# HELP lcp_breaker_trips_total Circuit breaker transitions to open.
+# TYPE lcp_breaker_trips_total counter
+# HELP lcp_breaker_state Circuit breaker state: 0 closed, 1 half-open, 2 open.
+# TYPE lcp_breaker_state gauge
+lcp_breaker_state{backend="cheap"} 0.0
+lcp_breaker_state{backend="mid"} 0.0
+# HELP lcp_concurrency_rejections_total Requests refused because the tenant was already at its in-flight ceiling. Distinct from a quota rejection: the tenant has budget, it is holding too much of a shared backend at once.
+# TYPE lcp_concurrency_rejections_total counter
+# HELP lcp_concurrency_in_flight Requests currently occupying a backend slot, per tenant.
+# TYPE lcp_concurrency_in_flight gauge
+# HELP lcp_rate_limit_rejections_total Requests refused because the tenant exceeded its allowed request rate. The third of three rejection counters and distinct from both: a quota rejection means the tenant is out of budget, a concurrency rejection means it holds too much of the backend at once, and this one means it is asking too often regardless of how little each request would have cost or occupied.
+# TYPE lcp_rate_limit_rejections_total counter
+# HELP lcp_quota_rejections_total Requests refused by pre-flight admission control.
+# TYPE lcp_quota_rejections_total counter
+# HELP lcp_shed_events_total Requests shed rather than forwarded.
+# TYPE lcp_shed_events_total counter
+# HELP lcp_auth_failures_total Rejected credentials.
+# TYPE lcp_auth_failures_total counter
+# HELP lcp_policy_denials_total Requests denied by policy evaluation.
+# TYPE lcp_policy_denials_total counter
+# HELP lcp_upstream_errors_total Upstream call failures.
+# TYPE lcp_upstream_errors_total counter
+# HELP lcp_routed_total Requests dispatched to a backend.
+# TYPE lcp_routed_total counter
+lcp_routed_total{backend="mid"} 111.0
+# HELP lcp_routed_created Requests dispatched to a backend.
+# TYPE lcp_routed_created gauge
+lcp_routed_created{backend="mid"} 1.785517352660689e+09
+# HELP lcp_failovers_total Requests that moved to the next candidate after a backend failed.
+# TYPE lcp_failovers_total counter
+# HELP lcp_failover_exhausted_total Requests where every candidate backend failed.
+# TYPE lcp_failover_exhausted_total counter
+lcp_failover_exhausted_total 0.0
+# HELP lcp_failover_exhausted_created Requests where every candidate backend failed.
+# TYPE lcp_failover_exhausted_created gauge
+lcp_failover_exhausted_created 1.7855173518476167e+09
+# HELP lcp_model_not_available_total Requests naming a model no configured backend serves. A non-zero value usually means the enabled backend set and what callers expect have drifted.
+# TYPE lcp_model_not_available_total counter
+# HELP lcp_all_backends_open_total Requests refused because every permitted backend had an open breaker. Distinct from a policy denial: the caller was entitled, the fleet was not available.
+# TYPE lcp_all_backends_open_total counter
+lcp_all_backends_open_total 0.0
+# HELP lcp_all_backends_open_created Requests refused because every permitted backend had an open breaker. Distinct from a policy denial: the caller was entitled, the fleet was not available.
+# TYPE lcp_all_backends_open_created gauge
+lcp_all_backends_open_created 1.785517351847625e+09
+# HELP lcp_decision_log_write_failures_total Decision-log rows that could not be persisted.
+# TYPE lcp_decision_log_write_failures_total counter
+lcp_decision_log_write_failures_total 0.0
+# HELP lcp_decision_log_write_failures_created Decision-log rows that could not be persisted.
+# TYPE lcp_decision_log_write_failures_created gauge
+lcp_decision_log_write_failures_created 1.7855173518476286e+09
+# HELP lcp_token_estimate_error_ratio (estimated prompt tokens - actual) / actual. Negative means the estimate was low.
+# TYPE lcp_token_estimate_error_ratio histogram
+lcp_token_estimate_error_ratio_bucket{le="-1.0"} 0.0
+lcp_token_estimate_error_ratio_bucket{le="-0.5"} 29.0
+lcp_token_estimate_error_ratio_bucket{le="-0.25"} 108.0
+lcp_token_estimate_error_ratio_bucket{le="-0.1"} 108.0
+lcp_token_estimate_error_ratio_bucket{le="-0.05"} 108.0
+lcp_token_estimate_error_ratio_bucket{le="-0.01"} 108.0
+lcp_token_estimate_error_ratio_bucket{le="0.0"} 108.0
+lcp_token_estimate_error_ratio_bucket{le="0.01"} 108.0
+lcp_token_estimate_error_ratio_bucket{le="0.05"} 108.0
+lcp_token_estimate_error_ratio_bucket{le="0.1"} 108.0
+lcp_token_estimate_error_ratio_bucket{le="0.25"} 108.0
+lcp_token_estimate_error_ratio_bucket{le="0.5"} 108.0
+lcp_token_estimate_error_ratio_bucket{le="1.0"} 108.0
+lcp_token_estimate_error_ratio_bucket{le="2.0"} 108.0
+lcp_token_estimate_error_ratio_bucket{le="+Inf"} 108.0
+lcp_token_estimate_error_ratio_count 108.0
+# HELP lcp_token_estimate_error_ratio_created (estimated prompt tokens - actual) / actual. Negative means the estimate was low.
+# TYPE lcp_token_estimate_error_ratio_created gauge
+lcp_token_estimate_error_ratio_created 1.7855173518476336e+09
+# HELP lcp_unpriced_model_requests_total Requests for a model with no rate-card entry. Their modelled cost is zero, so they consume no quota -- which is a configuration problem, not a discount.
+# TYPE lcp_unpriced_model_requests_total counter
+# HELP lcp_modelled_usd_total Cumulative modelled spend. Modelled from a published rate card, never billed.
+# TYPE lcp_modelled_usd_total counter
+lcp_modelled_usd_total{model="llama3.2:1b",tenant="acme"} 0.00919079099999999
+# HELP lcp_modelled_usd_created Cumulative modelled spend. Modelled from a published rate card, never billed.
+# TYPE lcp_modelled_usd_created gauge
+lcp_modelled_usd_created{model="llama3.2:1b",tenant="acme"} 1.785517352758922e+09

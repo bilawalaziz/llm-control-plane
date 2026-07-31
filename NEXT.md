@@ -3,7 +3,7 @@
 Working state, so the next session resumes cold. Read `CLAUDE.md` first for the
 rules and the environment traps; this file is only *where things stand*.
 
-Last updated 2026-07-30.
+Last updated 2026-07-31.
 
 ## Where `main` is
 
@@ -16,34 +16,32 @@ see `CLAUDE.md`.
 
 ## In progress
 
-**`semantic-cache` (local branch, not pushed).** One commit: the embedding
-client — an Ollama `/api/embed` wrapper that fails open on every path, with the
-prefix handling `nomic-embed-text` needs. Measured before writing it: **~25 ms
-warm, 2.3 s cold, 768 dims, 567 MiB of VRAM.** Nothing is wired into the request
-path, and there is no threshold and no index yet.
+**`semantic-cache` (local branch, not pushed at time of writing).** See the next
+section — the work is complete; the branch is off `repo-tooling`, so
+[PR #4](https://github.com/bilawalaziz/llm-control-plane/pull/4) merges first.
 
-That ordering is deliberate and should be kept: **the threshold is measured
-before the cache is built.** A semantic cache is the first thing in this gateway
-that can serve a *wrong* answer — a paraphrase and a near-miss ("capital of
-Austria" / "capital of Australia") sit very close together in embedding space —
-so the next step is a labelled pair set and a threshold sweep reporting true-hit
-against false-hit rate. The default comes out of that sweep, not out of a round
-number, and if the sweep says the safe threshold catches few paraphrases then
-that is the result and it gets published.
+## Step 10 is done
 
-The 25 ms is the other half of the story: the gateway's entire measured stage
-budget is **4.25 ms**, so this layer changes what the gateway costs by an order
-of magnitude on every request that misses the exact cache. Both halves belong in
-the README next to the hit rate.
+`semantic-cache` branch, 6 commits on top of `repo-tooling`, **135 tests, ruff
+clean**. Threshold measured before the cache was built, index on plain Redis,
+wired in behind a startup canary, and a paired campaign published.
+
+Three defects came out of it, each found by running rather than reading:
+
+- **the embedding backend collapsed every capitalised token to one id** (`Cat` ==
+  `Dog` == `Zanzibar`, byte-identical), so entity flips were unseparable at any
+  threshold. Lower-casing fixes it; a startup canary now refuses to arm the layer
+  if the probe pair does not separate;
+- **the populations overlap**, so no threshold on the labelled set is both useful
+  and safe — 0.95 serves 37.5% of paraphrases at a 5% false-hit rate, and the
+  pairs that survive every threshold are permutations of identical tokens;
+- **cache writes were lost in the streaming teardown** — `cache.put` landed,
+  `index.add` ran once in ~450 opportunities, and two campaigns measured zero
+  hits while every table looked normal.
 
 ## Next, in order
 
-1. **Finish the semantic cache (step 10).** Threshold sweep → index → wire it in
-   → paired load campaign. The index has no foundation to build on: plain
-   `redis:7-alpine` has no vector search, so the search is a dot product over a
-   bounded per-scope set, and how that is held and invalidated is the design
-   decision to get right.
-2. **Step 8 — the declarative policy engine.** Entitlements are currently a JSON
+1. **Step 8 — the declarative policy engine.** Entitlements are currently a JSON
    principal store plus hand-written checks in `service.py`. The plan calls for
    pydantic-parsed YAML rules with a hand-rolled evaluator — deliberately not OPA
    or Casbin, which would turn the judgment being assessed into configuration.

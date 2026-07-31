@@ -54,6 +54,45 @@ CACHE_COST_AVOIDED = Counter(
     "lcp_cache_usd_cost_avoided_total",
     "Modelled USD not spent because a request was served from cache. Modelled, not billed.",
 )
+SEMANTIC_EVENTS = Counter(
+    "lcp_semantic_cache_events_total",
+    "Semantic cache outcomes. Separate from lcp_cache_events_total because the "
+    "two layers answer different questions and fail in different ways: an exact "
+    "miss is cheap, a semantic miss has already paid for an embedding.",
+    labelnames=("event",),
+)
+SEMANTIC_SIMILARITY = Histogram(
+    "lcp_semantic_similarity",
+    "Cosine similarity of the nearest entry in the index, whether or not it was "
+    "close enough to serve. The 'miss' population is the one that says whether "
+    "the threshold is set anywhere near the workload.",
+    labelnames=("outcome",),
+    # Cosine on a prefix-trained embedding model does not use the bottom of its
+    # range: unrelated prompts sit around 0.6, and every decision worth seeing
+    # happens above 0.85. Uniform buckets would put the entire distribution in
+    # one of them.
+    buckets=(0.0, 0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.875, 0.9, 0.92, 0.94,
+             0.95, 0.96, 0.97, 0.98, 0.99, 1.0),
+)
+SEMANTIC_INDEX_SIZE = Gauge(
+    "lcp_semantic_index_entries",
+    "Vectors in the in-process copy of one scope's index.",
+    labelnames=("scope",),
+)
+EMBEDDING_LATENCY = Histogram(
+    "lcp_embedding_duration_seconds",
+    "One embedding round trip. Measured apart from the semantic stage it sits "
+    "inside: the stage is embed + search, and only splitting them says which of "
+    "the two a semantic cache actually costs you.",
+    buckets=STAGE_BUCKETS,
+)
+EMBEDDING_FAILURES = Counter(
+    "lcp_embedding_failures_total",
+    "Embedding calls that produced no usable vector. Each one is a semantic "
+    "lookup that silently did not happen, so a non-zero value explains a hit "
+    "rate of zero that would otherwise look like a threshold problem.",
+    labelnames=("reason",),
+)
 BREAKER_TRIPS = Counter(
     "lcp_breaker_trips_total", "Circuit breaker transitions to open.", labelnames=("backend",)
 )
