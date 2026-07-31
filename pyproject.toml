@@ -9,6 +9,9 @@ dependencies = [
     "httpx>=0.27",
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
+    # Policy rules are YAML so a change to who may call what is a reviewable
+    # diff. Already present transitively; declared because this repo imports it.
+    "pyyaml>=6.0",
     "sqlalchemy[asyncio]>=2.0",
     "asyncpg>=0.30",
     "redis>=5.2",
