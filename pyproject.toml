@@ -15,6 +15,10 @@ dependencies = [
     "pyjwt[crypto]>=2.9",
     "tiktoken>=0.8",
     "prometheus-client>=0.21",
+    # Only for the semantic index: the search is one matrix multiply against the
+    # partition, and in pure Python the same 512x768 dot product costs ~25 ms --
+    # the whole latency the cache exists to avoid.
+    "numpy>=2.0",
     "python-dotenv>=1.0",
 ]
 
