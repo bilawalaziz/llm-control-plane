@@ -189,6 +189,41 @@ class Decision:
     constraints: Constraints
     reason: str = ""
 
+    def attenuate(self, delegator: Decision) -> Decision:
+        """This decision, reduced to what the delegator is itself allowed.
+
+        Delegation is **only ever subtractive**. An agent acting on behalf of a
+        user gets the intersection of the two: allowed only where both are
+        allowed, and constrained by the tighter of each ceiling. There is no
+        rule anyone can write on the delegate that raises this, because the
+        delegator's decision is evaluated independently and then intersected --
+        the delegate's rules are an input to one side of an AND, never to both.
+
+        That property is the entire point. A delegation model where the
+        delegate's own permissions can exceed the delegator's is not delegation,
+        it is privilege escalation with extra steps.
+        """
+        if not self.allowed or not delegator.allowed:
+            refused = self if not self.allowed else delegator
+            return Decision(
+                allowed=False,
+                rule_id=refused.rule_id,
+                constraints=Constraints(),
+                reason=(
+                    refused.reason
+                    if not self.allowed
+                    else f"delegator is not permitted this: {refused.reason}"
+                ),
+            )
+        return Decision(
+            allowed=True,
+            # Both ids, because "which rule allowed this" has two answers under
+            # delegation and reporting one of them would send a reader to the
+            # wrong file.
+            rule_id=f"{self.rule_id}|via:{delegator.rule_id}"[:128],
+            constraints=self.constraints.tighten(delegator.constraints),
+        )
+
 
 DEFAULT_DENY = "default-deny"
 
@@ -264,6 +299,20 @@ class PolicyEngine:
             rule_id=allowed_by[0].id,
             constraints=constraints,
         )
+
+    def evaluate_delegated(
+        self, subject: str, tenant: str, model: str, on_behalf_of: str | None
+    ) -> Decision:
+        """Evaluate a delegated call: the delegate's grant, capped by the delegator's.
+
+        ``on_behalf_of`` of None is an ordinary call and evaluates unchanged, so
+        the delegated path is not a separate code path that could drift from the
+        direct one -- it is the direct one, intersected.
+        """
+        own = self.evaluate(subject, tenant, model)
+        if not on_behalf_of:
+            return own
+        return own.attenuate(self.evaluate(on_behalf_of, tenant, model))
 
     def permitted_models(
         self, subject: str, tenant: str, candidates: tuple[str, ...]
