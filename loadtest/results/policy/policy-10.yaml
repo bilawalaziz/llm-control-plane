@@ -1,0 +1,46 @@
+version: 1
+rules:
+  - id: filler-1
+    effect: allow
+    match:
+      subjects: [nobody-1]
+  - id: filler-2
+    effect: allow
+    match:
+      subjects: [nobody-2]
+  - id: filler-3
+    effect: allow
+    match:
+      subjects: [nobody-3]
+  - id: filler-4
+    effect: allow
+    match:
+      subjects: [nobody-4]
+  - id: filler-5
+    effect: allow
+    match:
+      subjects: [nobody-5]
+  - id: filler-6
+    effect: allow
+    match:
+      subjects: [nobody-6]
+  - id: filler-7
+    effect: allow
+    match:
+      subjects: [nobody-7]
+  - id: filler-8
+    effect: allow
+    match:
+      subjects: [nobody-8]
+  - id: filler-9
+    effect: allow
+    match:
+      subjects: [nobody-9]
+  - id: filler-10
+    effect: allow
+    match:
+      subjects: [nobody-10]
+  - id: loadtest-allow
+    effect: allow
+    match:
+      models: ["*"]
