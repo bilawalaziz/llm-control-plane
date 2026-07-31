@@ -61,6 +61,7 @@ from .metrics import (
     UPSTREAM_LATENCY,
     USD_SPEND,
 )
+from .policy import Constraints, PolicyEngine
 from .principals import Principal, PrincipalStore
 from .quota import QuotaDecision, QuotaLedger
 from .ratelimit import RateDecision, RateLimiter
@@ -142,6 +143,7 @@ class GatewayService:
         self._settlements: asyncio.Queue = asyncio.Queue(maxsize=50_000)
         self._settlement_worker: asyncio.Task | None = None
         self.principals = principals or load_principals(settings)
+        self.policy = load_policy(settings)
         self.authenticator = Authenticator(settings, self.principals)
         # Used only when auth is disabled for a measurement run. It is allowed
         # every configured model so that turning auth off does not accidentally
@@ -309,6 +311,62 @@ class GatewayService:
         record.tenant_id = principal.tenant_id
         return principal
 
+    def entitlements(
+        self, principal: Principal, record: DecisionRecord
+    ) -> tuple[tuple[str, ...], Constraints]:
+        """Which models this principal may use, and under what ceilings.
+
+        One place with two sources. With a policy file, the declarative rules
+        decide and the per-principal ``allowed_models`` is ignored — two
+        overlapping sources of truth for the same question is how a caller ends
+        up permitted by one and denied by the other depending on which code path
+        asked. Without one, the legacy allow-list is used unchanged.
+
+        **Evaluation failure denies**, and is the only exception handler in this
+        gateway that turns a fault into a refusal rather than a degradation. A
+        policy engine that throws is a policy engine whose answer you do not
+        have, and "I could not determine whether you are allowed" is not a reason
+        to proceed.
+        """
+        if self.policy is None:
+            return principal.allowed_models, Constraints()
+
+        served = tuple(dict.fromkeys(spec.model for spec in self.backends))
+        try:
+            permitted: list[str] = []
+            constraints = Constraints()
+            first_rule: str | None = None
+            for model in served:
+                decision = self.policy.evaluate(
+                    principal.subject, principal.tenant_id, model
+                )
+                if not decision.allowed:
+                    continue
+                permitted.append(model)
+                constraints = constraints.tighten(decision.constraints)
+                first_rule = first_rule or decision.rule_id
+        except Exception as exc:
+            log.exception(
+                "policy evaluation failed for %s; denying", principal.subject
+            )
+            POLICY_DENIALS.labels(rule="evaluation-error").inc()
+            raise PolicyDenied(
+                "policy could not be evaluated", rule="evaluation-error"
+            ) from exc
+
+        if not permitted:
+            # Name the rule that produced the refusal even when it is the
+            # absence of one. A denial nobody can attribute is one nobody can
+            # act on.
+            record.matched_rule = self.policy.evaluate(
+                principal.subject, principal.tenant_id, served[0] if served else ""
+            ).rule_id
+        else:
+            record.matched_rule = first_rule
+        record.policy_max_output_tokens = constraints.max_output_tokens
+        record.policy_max_in_flight = constraints.max_in_flight
+        return tuple(permitted), constraints
+
     def select_candidates(
         self, payload: dict, principal: Principal, record: DecisionRecord
     ) -> list[BackendSpec]:
@@ -320,15 +378,22 @@ class GatewayService:
         stage_started = time.perf_counter()
         try:
             model = str(payload.get("model") or "")
+            # What this principal may use, according to the policy engine if one
+            # is configured and the per-principal allow-list if not. Either way
+            # the answer is a list of model names, so the router below is
+            # unchanged by which source produced it.
+            allowed, constraints = self.entitlements(principal, record)
+
             # A named model must be permitted. An unnamed one falls through to
             # the tenant's policy ordering over whatever it *is* allowed, which
             # is empty for a principal with no allow-list — fail closed either
             # way, no wildcard.
-            if model and not principal.may_use(model):
-                POLICY_DENIALS.labels(rule="allowed_models").inc()
+            if model and model not in allowed:
+                rule = record.matched_rule or "allowed_models"
+                POLICY_DENIALS.labels(rule=rule).inc()
                 raise PolicyDenied(
                     f"principal is not permitted to use model '{model}'",
-                    rule="allowed_models",
+                    rule=rule,
                 )
             # Entitled to it, but nothing serves it. Without this the request
             # falls through to the policy ordering and is answered by whatever
@@ -342,21 +407,22 @@ class GatewayService:
                 )
 
             policy = RoutingPolicy.parse(
-                principal.routing_policy, self.default_routing_policy
+                constraints.routing_policy or principal.routing_policy,
+                self.default_routing_policy,
             )
-            candidates, rule = self.router.candidates(
-                model, principal.allowed_models, policy
-            )
-            record.matched_rule = rule
+            candidates, rule = self.router.candidates(model, allowed, policy)
+            # Two different questions, two columns. matched_rule answers "why was
+            # this permitted"; routing_rule answers "why this backend". Writing
+            # the second over the first left the log able to explain the routing
+            # and not the authorisation.
+            record.routing_rule = rule
 
             if not candidates:
                 # Distinguish "you may use nothing" from "everything you may use
                 # is currently broken". The first is a policy answer and stays a
                 # 403; the second is a 503 and must not be reported as a denial,
                 # or an outage looks like a permissions bug to the caller.
-                allowed_any = any(
-                    b.model in principal.allowed_models for b in self.backends
-                )
+                allowed_any = any(b.model in allowed for b in self.backends)
                 if not allowed_any:
                     POLICY_DENIALS.labels(rule="allowed_models").inc()
                     raise PolicyDenied(
@@ -592,7 +658,7 @@ class GatewayService:
         much of the backend's queue one tenant can hold, and a slot taken after
         the request is already queued bounds nothing.
         """
-        limit = self.effective_in_flight_limit(principal)
+        limit = self.effective_in_flight_limit(principal, record)
         if limit is None or self.limiter is None:
             return
         if not await self.limiter.acquire(principal.tenant_id, limit):
@@ -607,10 +673,19 @@ class GatewayService:
             )
         record.held_slot = True
 
-    def effective_in_flight_limit(self, principal: Principal) -> int | None:
-        """Per-principal entitlement, else the service default, else unlimited."""
-        if principal.max_in_flight is not None:
-            return principal.max_in_flight
+    def effective_in_flight_limit(
+        self, principal: Principal, record: DecisionRecord | None = None
+    ) -> int | None:
+        """The tightest of policy, principal entitlement and service default.
+
+        Tightest rather than first-wins: a policy rule may lower a principal's
+        ceiling but must never raise it, which is the same attenuation the
+        constraint intersection enforces inside the engine.
+        """
+        from_policy = record.policy_max_in_flight if record is not None else None
+        explicit = _tightest(principal.max_in_flight, from_policy)
+        if explicit is not None:
+            return explicit
         configured = self.settings.default_max_in_flight
         return configured if configured and configured > 0 else None
 
@@ -620,7 +695,7 @@ class GatewayService:
             return
         record.held_slot = False
         await self.limiter.release(
-            principal.tenant_id, self.effective_in_flight_limit(principal)
+            principal.tenant_id, self.effective_in_flight_limit(principal, record)
         )
 
     def schedule_store(
@@ -739,10 +814,13 @@ class GatewayService:
         """
         stage_started = time.perf_counter()
         try:
+            # The policy ceiling is applied alongside the principal's own and
+            # the service-wide cap. effective_max_tokens takes the smallest, so
+            # a rule can tighten a principal but never widen one.
             cap = effective_max_tokens(
                 payload.get("max_tokens"),
                 self.settings.max_output_tokens_cap,
-                principal.max_output_tokens,
+                _tightest(principal.max_output_tokens, record.policy_max_output_tokens),
             )
             payload["max_tokens"] = cap
 
@@ -1053,6 +1131,34 @@ def _sse_error(message: str) -> bytes:
 
 
 __all__ = ["GatewayService", "GatewayError"]
+
+
+def load_policy(settings: Settings) -> PolicyEngine | None:
+    """Parse the policy file, or return None for the legacy allow-list path.
+
+    Absent and malformed are deliberately different outcomes. Absent is a
+    deployment that has not adopted declarative policy yet, and the
+    per-principal allow-list still works; malformed is a deployment whose rules
+    cannot be trusted, and starting anyway would mean serving traffic under
+    whatever the last valid state happened to be.
+    """
+    path = Path(settings.policy_file)
+    if not path.exists():
+        log.info(
+            "no policy file at %s; using the per-principal allow-list in %s",
+            path, settings.principals_file,
+        )
+        return None
+    engine = PolicyEngine.from_file(path)
+    log.info(
+        "policy loaded from %s: %d rules", path, len(engine.document.rules)
+    )
+    return engine
+
+
+def _tightest(*values: int | None) -> int | None:
+    present = [v for v in values if v is not None]
+    return min(present) if present else None
 
 
 def load_principals(settings: Settings) -> PrincipalStore:
