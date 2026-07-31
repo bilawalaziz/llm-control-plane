@@ -1,21 +1,29 @@
 """The embedding client.
 
-Two things are worth pinning here and they are not "it returns a vector".
+Three things are worth pinning here and none of them is "it returns a vector".
 
-The first is that **every failure is a miss, never an exception**. This call
-crosses a GPU, so it is the most likely thing in the semantic path to be slow or
-absent, and a semantic cache that takes the gateway down when its embedding model
-is not pulled would be worse than no cache at all.
+**Every failure is a miss, never an exception.** This call crosses a GPU, so it
+is the most likely thing in the semantic path to be slow or absent, and a
+semantic cache that takes the gateway down when its embedding model is not
+pulled would be worse than no cache at all.
 
-The second is the **prefix**. ``nomic-embed-text`` is prefix-trained, and a
-mismatched prefix between the two sides of a comparison degrades every similarity
-in the index without failing anything -- the cache would simply stop hitting, and
-it would look like a threshold problem.
+**The prefix.** ``nomic-embed-text`` is prefix-trained, and a mismatched prefix
+between the two sides of a comparison degrades every similarity in the index
+without failing anything -- the cache would simply stop hitting, and it would
+look like a threshold problem.
+
+**The case fold, and the canary that guards it.** Measured on this host: the
+model's GGUF tokeniser collapses every capitalised token to one id, which made
+two different questions embed to byte-identical vectors. That is the only
+failure in this module that produces confident wrong answers instead of no
+answers, which is why it gets an active probe rather than a counter.
 """
 
 from __future__ import annotations
 
 import math
+
+import pytest
 
 from llm_control_plane.embeddings import EmbeddingClient, normalise, render_prompt
 
@@ -110,8 +118,109 @@ async def test_the_configured_prefix_reaches_the_backend(stub: StubBackend):
     """The prefix is not decoration; see the module docstring."""
     client = _client(stub, prefix="search_query: ")
     try:
-        await client.embed("capital of Australia")
-        assert stub.embed_inputs == ["search_query: capital of Australia"]
+        await client.embed("capital of australia")
+        assert stub.embed_inputs == ["search_query: capital of australia"]
+    finally:
+        await client.aclose()
+
+
+# -- the tokeniser defect ----------------------------------------------------
+
+
+async def test_text_is_lower_cased_before_it_is_sent(stub: StubBackend):
+    """Measured, not stylistic.
+
+    This model's GGUF tokeniser does not apply the uncased-BERT normalisation,
+    so every capitalised token collapses to one id: "Cat", "Dog", "Microsoft"
+    and "Zanzibar" all return byte-identical vectors. Two prompts differing only
+    in a capitalised entity are the same string by the time the model sees them,
+    and no threshold can separate identical vectors.
+    """
+    client = _client(stub)
+    try:
+        await client.embed("What is the Capital of AUSTRIA?")
+        assert stub.embed_inputs == ["search_query: what is the capital of austria?"]
+    finally:
+        await client.aclose()
+
+
+async def test_case_folding_can_be_turned_off_for_a_cased_model(stub: StubBackend):
+    """A cased embedding model is trained to use capitalisation.
+
+    Lower-casing for one would destroy signal rather than recover it, so this is
+    a property of the model being spoken to and not a fixed rule.
+    """
+    client = _client(stub, lowercase=False)
+    try:
+        await client.embed("Vienna")
+        assert stub.embed_inputs == ["search_query: Vienna"]
+    finally:
+        await client.aclose()
+
+
+async def test_prepare_is_the_only_place_text_is_transformed(stub: StubBackend):
+    """Both sides of a comparison must be transformed identically.
+
+    Applying the prefix or the case fold to one side only would not fail -- it
+    would quietly stop matching, which presents as a threshold problem.
+    """
+    client = _client(stub)
+    try:
+        assert client.prepare("Hello There") == "search_query: hello there"
+    finally:
+        await client.aclose()
+
+
+async def test_the_canary_catches_a_backend_that_cannot_tell_prompts_apart(
+    stub: StubBackend
+):
+    """The one failure that produces confident wrong answers rather than none.
+
+    Every other failure in this module degrades to "no semantic lookup". A
+    collapsed tokeniser instead makes two different questions identical, and a
+    cache on top of it serves one's answer for the other at any threshold, with
+    a 200 and nothing in the response to say so.
+    """
+    # A backend that returns the same vector for everything -- exactly what the
+    # real one did for capitalised tokens.
+    collapsed = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    stub.vectors[EmbeddingClient.CANARY_A.lower()] = collapsed
+    stub.vectors[EmbeddingClient.CANARY_B.lower()] = collapsed
+
+    client = _client(stub)
+    try:
+        ok, similarity = await client.self_check()
+        assert ok is False
+        assert similarity == pytest.approx(1.0)
+    finally:
+        await client.aclose()
+
+
+async def test_the_canary_passes_when_the_backend_distinguishes_them(
+    stub: StubBackend
+):
+    """The stub's default vectors are per-text, so the two probes differ."""
+    client = _client(stub)
+    try:
+        ok, similarity = await client.self_check()
+        assert ok is True
+        assert similarity < EmbeddingClient.CANARY_CEILING
+    finally:
+        await client.aclose()
+
+
+async def test_the_canary_reports_unavailable_apart_from_failed(stub: StubBackend):
+    """"Could not run" and "ran and failed" call for different responses.
+
+    A gateway whose embedding backend is down should log a missing cache, not a
+    corrupted one.
+    """
+    stub.embed_status_code = 503
+    client = _client(stub)
+    try:
+        ok, similarity = await client.self_check()
+        assert ok is False
+        assert similarity is None
     finally:
         await client.aclose()
 
