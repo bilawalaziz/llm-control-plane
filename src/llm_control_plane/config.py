@@ -96,6 +96,25 @@ class Settings(BaseSettings):
     # made the request slower.
     cache_wait_seconds: float = 2.0
 
+    # --- semantic cache ------------------------------------------------------
+    # Off by default, and for a stronger reason than the exact-match cache is.
+    # An exact hit returns the answer to *this* request. A semantic hit returns
+    # the answer to a request a number judged close enough, so this is the only
+    # layer in the gateway that can be **wrong**. Turning it on is accepting a
+    # measured false-hit rate, not enabling a free optimisation.
+    semantic_cache_enabled: bool = False
+    # Measured, not chosen: see evals/README.md. On 80 labelled pairs, 0.95
+    # serves 37.5% of paraphrases against a 5% false-hit rate on an adversarial
+    # near-miss set. It is the knee, not a safe point -- the lowest threshold
+    # with zero false hits is 0.995, and it serves nothing at all. Raise it if a
+    # wrong answer is expensive in your workload; the table in evals/ is what
+    # that decision needs.
+    semantic_threshold: float = 0.95
+    # Ceiling on vectors held per partition. The search is a dot product against
+    # every entry, so this bounds both lookup cost and the memory each gateway
+    # process holds.
+    semantic_max_entries: int = 512
+
     # --- embeddings ----------------------------------------------------------
     # Prompt embeddings, for the semantic cache. Blank base_url means "the same
     # Ollama the backends use"; it is split out for the case where embeddings

@@ -56,6 +56,13 @@ decision_log = Table(
     Column("latency_ms", Float, nullable=False, default=0.0),
     Column("ttft_ms", Float, nullable=True),
     Column("cache_hit", Boolean, nullable=False, default=False),
+    # Which kind of hit, and how close it was. Nullable because a request that
+    # missed has neither. These exist because a semantic hit is the only answer
+    # this gateway produces that can be *wrong*, and "which requests were served
+    # a neighbour's answer, and how similar was it" is the first question anyone
+    # will ask when one turns out to be. cache_hit alone cannot answer it.
+    Column("cache_kind", String(16), nullable=True),
+    Column("similarity", Float, nullable=True),
     Column("decision", String(32), nullable=False),
     Column("matched_rule", String(128), nullable=True),
     Column("attempts", Integer, nullable=False, default=1),
@@ -86,6 +93,8 @@ class DecisionRecord:
     latency_ms: float = 0.0
     ttft_ms: float | None = None
     cache_hit: bool = False
+    cache_kind: str | None = None
+    similarity: float | None = None
     decision: str = "pending"
     matched_rule: str | None = None
     # How many backends were tried. 1 is the normal case; >1 means failover
@@ -100,6 +109,11 @@ class DecisionRecord:
     # column -- it exists so the release happens exactly once regardless of which
     # terminal path the request takes.
     held_slot: bool = field(default=False, compare=False, repr=False)
+    # Transient: which semantic-index partition this request belongs to. Not a
+    # column because it is derived from fields already on the row (model and the
+    # generation parameters), and storing a hash of columns next to the columns
+    # is a thing to keep in sync for no gain.
+    variant: str = field(default="", compare=False, repr=False)
     status_code: int = 0
     request_hash: str = ""
     error: str | None = None
@@ -111,6 +125,7 @@ class DecisionRecord:
         row = asdict(self)
         # Request-scoped bookkeeping, not audit data.
         row.pop("held_slot", None)
+        row.pop("variant", None)
         # Defensive: an exception message can contain anything, including a
         # fragment of the prompt. Truncate hard and never let it grow the row.
         if row["error"]:
@@ -148,8 +163,54 @@ class Database:
                                            pool_pre_ping=True)
         async with self._engine.begin() as conn:
             await conn.run_sync(metadata.create_all)
+            await self._add_missing_columns(conn)
         self._session = async_sessionmaker(self._engine, expire_on_commit=False)
         self._worker = asyncio.create_task(self._drain(), name="decision-log-writer")
+
+    @staticmethod
+    async def _add_missing_columns(conn) -> None:
+        """Add columns this build declares that the live table does not have.
+
+        ``metadata.create_all`` creates a table and then never touches it again,
+        so on every existing database a new column simply did not exist and every
+        insert failed until somebody ran the ALTER by hand. ``attempts`` cost
+        exactly that once already.
+
+        Deliberately the smallest thing that closes the gap and nothing more:
+
+        * **additive only.** It never drops, renames, retypes or reorders. A
+          column this build no longer declares is left alone -- an old column is
+          harmless, and a migration tool that deletes data because a branch is
+          out of date is not.
+        * **not a migration tool.** It cannot backfill, and it cannot express a
+          change that is not "there is one more column now". Anything beyond that
+          still needs real tooling, and this is not a reason to postpone getting
+          some.
+
+        ``ADD COLUMN IF NOT EXISTS`` makes it safe to run concurrently from
+        several workers starting at once.
+        """
+        from sqlalchemy import text
+
+        for table in metadata.tables.values():
+            existing = {
+                row[0] for row in (await conn.execute(text(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name = :table"
+                ), {"table": table.name})).fetchall()
+            }
+            for column in table.columns:
+                if column.name in existing:
+                    continue
+                ddl = column.type.compile(conn.dialect)
+                log.warning(
+                    "decision log is missing column %r; adding it (%s)",
+                    column.name, ddl,
+                )
+                await conn.execute(text(
+                    f'ALTER TABLE {table.name} '
+                    f'ADD COLUMN IF NOT EXISTS "{column.name}" {ddl}'
+                ))
 
     async def close(self) -> None:
         if self._worker is not None:
