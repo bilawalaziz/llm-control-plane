@@ -13,7 +13,12 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    Response,
+    StreamingResponse,
+)
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from .config import BackendSpec, Settings, get_settings
@@ -28,6 +33,8 @@ from .errors import (
     RequestTooLarge,
     TenantAtCapacity,
 )
+from .ops import BreakerRow, OpsReader
+from .ops_page import PAGE as OPS_PAGE
 from .principals import ANONYMOUS, PrincipalStore
 from .ratelimit import RateDecision
 from .service import CacheLookup, GatewayService
@@ -138,6 +145,7 @@ def create_app(
         app.state.settings = settings
         app.state.db = database
         app.state.service = service
+        app.state.ops = OpsReader(database)
         log.info(
             "gateway ready: backends=%s",
             ",".join(f"{b.name}({b.model})" for b in service.backends),
@@ -167,6 +175,13 @@ def create_app(
     @app.get("/metrics")
     async def metrics() -> Response:
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+    if settings.ops_dashboard_enabled:
+        # Registered only when enabled, rather than always-present and guarded
+        # inside the handler. A route that exists and returns 404 is still a
+        # route: it shows up in the OpenAPI schema and tells an unauthenticated
+        # prober exactly what this deployment could be made to expose.
+        _register_ops(app, settings)
 
     @app.post("/v1/chat/completions")
     async def chat_completions(request: Request):
@@ -317,3 +332,80 @@ def create_app(
         )
 
     return app
+
+
+def _register_ops(app: FastAPI, settings: Settings) -> None:
+    """The operator surface: one page and the JSON it polls.
+
+    **This shows every tenant's spend and volume in one table**, which is the
+    cross-tenant view the rest of the gateway exists to prevent. It carries no
+    authentication of its own -- the tenant JWTs this gateway understands
+    identify callers, not operators, and inventing an operator identity here
+    would be a second auth system with exactly one user. Bind it somewhere
+    callers cannot reach, or put it behind whatever already fronts ops traffic.
+    """
+
+    @app.get("/ops", response_class=HTMLResponse, include_in_schema=False)
+    async def ops_page() -> HTMLResponse:
+        return HTMLResponse(OPS_PAGE)
+
+    @app.get("/ops/api/snapshot", include_in_schema=False)
+    async def ops_snapshot(request: Request, window: int | None = None) -> JSONResponse:
+        service: GatewayService = request.app.state.service
+        reader: OpsReader = request.app.state.ops
+
+        # Breaker state comes from the live objects, never from the log: a row
+        # records what was true when it was written, and for a state light that
+        # is the difference between an alarm and a souvenir.
+        breakers = [
+            BreakerRow(
+                backend=name,
+                state=breaker.state.value,
+                failures=breaker.consecutive_failures,
+            )
+            for name, breaker in service.breakers.items()
+        ]
+        snapshot = await reader.snapshot(
+            window_minutes=_window(window, settings.ops_window_minutes),
+            quotas=_tenant_quotas(service),
+            breakers=breakers,
+            dropped_rows=_dropped_rows(),
+        )
+        return JSONResponse(snapshot.to_dict())
+
+
+def _window(requested: int | None, default: int) -> int:
+    """Clamp the caller-supplied window.
+
+    Unbounded would let a query string turn one page load into a full-table
+    aggregate, which is a denial of service written in a URL.
+    """
+    if requested is None:
+        return default
+    return max(1, min(int(requested), 24 * 60))
+
+
+def _tenant_quotas(service: GatewayService) -> dict[str, float]:
+    """Monthly ceilings per tenant, from the running configuration.
+
+    Several principals can share a tenant and the ledger is per tenant, so the
+    ceiling shown is the largest any of its principals carries. Summing them
+    would invent headroom the quota counter does not honour.
+    """
+    quotas: dict[str, float] = {}
+    for principal in service.principals.principals.values():
+        quota = principal.monthly_usd_quota
+        if quota is None or quota == float("inf"):
+            continue
+        quotas[principal.tenant_id] = max(quotas.get(principal.tenant_id, 0.0), quota)
+    return quotas
+
+
+def _dropped_rows() -> int:
+    """Decision-log rows the writer could not persist, from the live counter."""
+    from .metrics import DECISION_LOG_WRITE_FAILURES
+
+    try:
+        return int(DECISION_LOG_WRITE_FAILURES._value.get())
+    except Exception:  # pragma: no cover - a metrics internal, not a contract
+        return 0

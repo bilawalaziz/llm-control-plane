@@ -237,6 +237,16 @@ class Database:
         if self._engine is not None:
             await self._engine.dispose()
 
+    @property
+    def engine(self) -> AsyncEngine | None:
+        """Read access for the ops aggregations.
+
+        Exposed rather than handing them a session factory: the ops queries are
+        read-only aggregates and have no business in the write path's session or
+        its transaction, and the connection they take is returned immediately.
+        """
+        return self._engine
+
     def enqueue(self, record: DecisionRecord) -> None:
         """Hand a row to the writer. Never blocks, never awaits, never raises."""
         try:
