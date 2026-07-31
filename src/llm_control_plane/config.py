@@ -54,6 +54,11 @@ class Settings(BaseSettings):
     jwt_issuer: str = "llm-control-plane-dev"
     # Entitlements live server-side, not in the token. See principals.py.
     principals_file: str = "config/principals.json"
+    # Declarative rules, versioned in git. Absent means the legacy path: the
+    # per-principal allow-list in principals.json. Present but malformed is
+    # **fatal** -- a gateway that started having silently ignored its rules is
+    # worse than one that refused to start.
+    policy_file: str = "config/policy.yaml"
     # Exists so the step-2 baseline measurement could run without auth in the
     # path. Startup logs a warning when it is off, because an auth-optional
     # gateway that nobody noticed is an incident report waiting to happen.

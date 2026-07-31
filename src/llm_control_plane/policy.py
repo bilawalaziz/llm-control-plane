@@ -64,7 +64,16 @@ class Constraints(BaseModel):
     # value falls back to the service default at use, and is logged there.
     routing_policy: str | None = None
     max_in_flight: int | None = None
-    requests_per_second: float | None = None
+
+    # **There is deliberately no requests_per_second here**, and the reason is a
+    # property of the request path rather than an oversight. The rate limit is
+    # checked immediately after auth and before anything else, because the
+    # resource it bounds is the gateway itself -- see GatewayService.check_rate.
+    # At that point the model is not known, and every rule in this file is
+    # matched on (subject, tenant, model). A per-model rate limit could only be
+    # applied after the stage that enforces it had already run, so it would be a
+    # setting that reads as enforced and is not. It stays a principal
+    # entitlement, where it is looked up before the model matters.
 
     def tighten(self, other: Constraints) -> Constraints:
         """The stricter of the two, field by field."""
@@ -76,9 +85,6 @@ class Constraints(BaseModel):
             # than left to be discovered.
             routing_policy=self.routing_policy or other.routing_policy,
             max_in_flight=_min_or(self.max_in_flight, other.max_in_flight),
-            requests_per_second=_min_or(
-                self.requests_per_second, other.requests_per_second
-            ),
         )
 
 

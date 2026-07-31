@@ -12,6 +12,7 @@ the part an off-the-shelf engine would have hidden. The four that matter:
 from __future__ import annotations
 
 import pytest
+from pydantic import ValidationError
 
 from llm_control_plane.policy import (
     DEFAULT_DENY,
@@ -144,11 +145,23 @@ def test_a_constraint_absent_from_one_rule_is_taken_from_the_other():
 
 
 def test_tighten_is_symmetric_on_numbers():
-    left = Constraints(max_output_tokens=100, requests_per_second=5.0)
-    right = Constraints(max_output_tokens=50, requests_per_second=None)
+    left = Constraints(max_output_tokens=100, max_in_flight=5)
+    right = Constraints(max_output_tokens=50, max_in_flight=None)
     assert left.tighten(right).max_output_tokens == 50
     assert right.tighten(left).max_output_tokens == 50
-    assert left.tighten(right).requests_per_second == 5.0
+    assert left.tighten(right).max_in_flight == 5
+
+
+def test_a_rate_limit_cannot_be_expressed_as_policy():
+    """Not an omission: the rate limit runs before the model is known.
+
+    It is checked immediately after auth, because the resource it bounds is the
+    gateway itself. Every rule here matches on (subject, tenant, model), so a
+    per-model rate limit could only be applied after the stage that enforces it
+    had already run -- a setting that reads as enforced and is not.
+    """
+    with pytest.raises(ValidationError):
+        Constraints(requests_per_second=5.0)
 
 
 def test_a_denied_principal_carries_no_constraints():

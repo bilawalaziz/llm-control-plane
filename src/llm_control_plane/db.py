@@ -64,7 +64,13 @@ decision_log = Table(
     Column("cache_kind", String(16), nullable=True),
     Column("similarity", Float, nullable=True),
     Column("decision", String(32), nullable=False),
+    # The policy rule that allowed or denied this request. The brief asked for
+    # "matched rule" and meant this one: the answer to "why was this permitted".
     Column("matched_rule", String(128), nullable=True),
+    # How the router ordered the backends. A different question from the one
+    # above and it used to overwrite it, which left the log able to explain the
+    # routing and not the authorisation.
+    Column("routing_rule", String(128), nullable=True),
     Column("attempts", Integer, nullable=False, default=1),
     Column("coalesced", Boolean, nullable=False, default=False),
     Column("status_code", Integer, nullable=False, default=0),
@@ -97,6 +103,7 @@ class DecisionRecord:
     similarity: float | None = None
     decision: str = "pending"
     matched_rule: str | None = None
+    routing_rule: str | None = None
     # How many backends were tried. 1 is the normal case; >1 means failover
     # happened, which is worth being able to query for without reconstructing it
     # from the metrics.
@@ -114,6 +121,14 @@ class DecisionRecord:
     # generation parameters), and storing a hash of columns next to the columns
     # is a thing to keep in sync for no gain.
     variant: str = field(default="", compare=False, repr=False)
+    # Transient: ceilings the policy engine imposed on this request. Not columns
+    # because they are properties of the rule that matched, which `matched_rule`
+    # already names -- storing the derived values next to the id that produced
+    # them is two things to keep in sync.
+    policy_max_output_tokens: int | None = field(
+        default=None, compare=False, repr=False
+    )
+    policy_max_in_flight: int | None = field(default=None, compare=False, repr=False)
     status_code: int = 0
     request_hash: str = ""
     error: str | None = None
@@ -126,6 +141,8 @@ class DecisionRecord:
         # Request-scoped bookkeeping, not audit data.
         row.pop("held_slot", None)
         row.pop("variant", None)
+        row.pop("policy_max_output_tokens", None)
+        row.pop("policy_max_in_flight", None)
         # Defensive: an exception message can contain anything, including a
         # fragment of the prompt. Truncate hard and never let it grow the row.
         if row["error"]:
