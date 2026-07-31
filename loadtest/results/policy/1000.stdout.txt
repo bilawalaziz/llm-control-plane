@@ -1,0 +1,23 @@
+[2026-07-31 19:43:32,806] FX507ZV4/INFO/locust.main: Starting Locust 2.46.2
+[2026-07-31 19:43:32,807] FX507ZV4/INFO/locust.main: Run time limit set to 30 seconds
+[warmup] gateway run: gateway=http://127.0.0.1:8080 backend=http://localhost:11434 model=llama3.2:1b
+[warmup] llama3.2:1b: cold=0.11s warm=0.09s..0.09s
+[2026-07-31 19:43:33,097] FX507ZV4/INFO/locust.runners: Ramping to 4 users at a rate of 4.00 per second
+[2026-07-31 19:43:33,097] FX507ZV4/INFO/locust.runners: All users spawned: {"GatewayUser": 4} (4 total users)
+[2026-07-31 19:44:02,714] FX507ZV4/INFO/locust.main: --run-time limit reached, shutting down
+[2026-07-31 19:44:02,726] FX507ZV4/INFO/locust.main: Shutting down (exit code 0)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+POST     gateway total                                                                  17836     0(0.00%) |      6       1     994      6 |  596.14        0.00
+POST     gateway ttft                                                                   17836     0(0.00%) |      5       1     724      5 |  596.14        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                     35672     0(0.00%) |      5       1     994      5 | 1192.28        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+POST     gateway total                                                                           6      6      6      7      7      8      9     10     55    840    990  17836
+POST     gateway ttft                                                                            5      5      5      6      6      7      8      8     54    640    720  17836
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                              5      6      6      6      7      8      9     10     54    770    990  35672
+
