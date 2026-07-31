@@ -60,13 +60,23 @@ the log able to explain the backend choice but not the authorisation.
 checked before the model is known, so a per-model rate rule could only apply
 after the stage that enforces it had already run.
 
+## Step 9 is done — same branch, `ops-dashboard`
+
+`/ops` and `/ops/api/snapshot`, **off by default** because the page shows every
+tenant's spend in one table. When disabled the routes are not registered at all,
+so they do not appear in the schema. Percentiles come from Postgres over
+successful requests only; breaker lights come from the live breakers, not the
+log. A non-zero decision-log drop count marks the snapshot **partial** and puts
+a banner on the page — the writer sheds hardest during the incidents somebody
+opens this page to understand.
+
+**No ramp-load button**, deliberately: it would be a load-generating endpoint
+inside a multi-tenant gateway, and the thing it existed to demonstrate
+(shed-to-cheaper) is step 11 and is not built.
+
 ## Next, in order
 
-1. **Step 9 — the ops dashboard.** Greenfield: three routes, no template, static
-   or frontend anything exists yet. Reads the decision log and the Prometheus
-   counters. The plan's visible surface is tenant spend bars, per-model
-   percentiles, breaker lights and a ramp-load button.
-4. **Step 11 — shed-to-cheaper.** Gated on a measured quality delta, so it needs
+1. **Step 11 — shed-to-cheaper.** Gated on a measured quality delta, so it needs
    the eval scaffolding from step 10 first. Shipping a load-shedder that silently
    downgrades answer quality without having measured the downgrade is the one
    version of this feature that must not ship.

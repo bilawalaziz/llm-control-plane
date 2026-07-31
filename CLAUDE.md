@@ -32,6 +32,7 @@ Everything is under `src/llm_control_plane/`. The request path, in order:
 | in-flight cap | `concurrency.py` | after admission, before dispatch; **fails open** |
 | dispatch | `upstream.py`, `breaker.py` | streaming passthrough, no buffering; per-backend breaker |
 | record | `db.py`, `metrics.py` | exactly one decision-log row per request, on every terminal path |
+| *(read-side)* | `ops.py`, `ops_page.py` | `/ops` dashboard, **off by default** — it shows every tenant's spend |
 
 `service.py` owns the order of the stages, and each placement has a written
 reason in its docstring. Read those before moving anything: the cache sits after

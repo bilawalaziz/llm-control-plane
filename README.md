@@ -622,6 +622,41 @@ Reproduce with `./loadtest/run_policy.sh`. Raw scrapes:
 [`loadtest/results/policy/`](loadtest/results/policy/). Example rules:
 [`config/policy.example.yaml`](config/policy.example.yaml).
 
+### The ops view
+
+`/ops` is a single self-contained page polling `/ops/api/snapshot`: tenant spend
+against quota, per-model p50/p95/p99, breaker state lights, decisions by outcome,
+and the cache split by kind. No template engine, no static directory, nothing
+fetched from a CDN — an ops page that goes blank when the network is unhappy is
+backwards, since the network being unhappy is when you want to look at it.
+
+**It is off by default** (`LCP_OPS_DASHBOARD_ENABLED`). The page shows every
+tenant's spend and volume in one table, which is exactly the cross-tenant view
+the rest of the gateway works to prevent. When disabled the routes are not
+registered at all rather than registered and returning 404 — a route that 404s
+still appears in the schema and tells a prober what this deployment could be made
+to expose. It carries no authentication of its own: the JWTs here identify
+callers, not operators.
+
+**It says when it is looking at a partial sample.** The decision-log writer sheds
+rows under load — 44% in one measured arm — and it sheds hardest during exactly
+the incidents this page exists for. A non-zero drop count puts a banner at the
+top stating that every number below is a floor rather than a total. Rendering a
+floor as a total would produce confident wrong conclusions, which is worse than
+an obvious gap.
+
+Two smaller decisions worth stating: percentiles are computed in Postgres over
+**successful requests only**, because a refusal's latency is the time to refuse
+and mixing those in would make a gateway that is denying everything look like the
+fastest one you have ever run; and a tenant with no ceiling reports a **null**
+quota fraction rather than 0%, because it is not "0% used", it is a tenant the
+question does not apply to.
+
+**There is no ramp-load button**, which the plan sketched. It would be a
+load-generating endpoint inside a multi-tenant gateway, and the thing it existed
+to demonstrate — shedding to a cheaper model under pressure — is step 11 and is
+not built. Drive load with `./loadtest/run_gateway.sh` and watch the page.
+
 ## Honesty of these numbers
 
 - **Hardware is laptop-class and shared.** One RTX 4060 Laptop GPU, 8188 MiB
@@ -675,7 +710,7 @@ second Ollama on 11435 belonging to another project; do not point this at it.
 
 ## Status
 
-**Minimum credible: complete.** 174 tests, ruff clean.
+**Minimum credible: complete.** 185 tests, ruff clean.
 
 - [x] Step 1 — committed baseline load test, no gateway in the path
 - [x] Step 2 — streaming gateway + Postgres decision log
@@ -688,6 +723,7 @@ second Ollama on 11435 belonging to another project; do not point this at it.
 - [x] Per-tenant in-flight concurrency cap
 - [x] Per-tenant request-rate limit
 - [x] Step 8 — declarative policy engine, with delegation that only subtracts
+- [x] Step 9 — ops dashboard, off by default, honest about a partial log
 - [x] Step 10 — semantic cache, with a measured threshold and false-hit rate
 
 **Three limits, three different resources**, and the campaign measures each
@@ -708,7 +744,6 @@ Not done, and deliberately not claimed:
   TTFT. Live chunk relay to followers is not built; see the cache section.
 - **Shed-to-cheaper under load is not built.** It needs a measured quality delta
   first, and without one it should not ship.
-- **No ops dashboard.** Step 9.
 - **Proxy overhead is resolved per stage, not end to end.** The load test cannot
   see 4 ms through a backend with seconds of variance; two campaigns tried. The
   stage histograms answer it directly — see above.
