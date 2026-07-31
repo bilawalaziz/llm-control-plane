@@ -329,7 +329,24 @@ class GatewayService:
         to proceed.
         """
         if self.policy is None:
-            return principal.allowed_models, Constraints()
+            # Legacy path, and delegation still attenuates here. Applying it
+            # only under the policy engine would mean turning policy *off*
+            # silently widened a delegated agent to its own full allow-list.
+            allowed = principal.allowed_models
+            ceiling = Constraints()
+            if principal.acting_for:
+                delegator = self.principals.get(principal.acting_for)
+                if delegator is None:
+                    raise PolicyDenied(
+                        "delegator is not a known principal", rule="unknown-delegator"
+                    )
+                allowed = tuple(m for m in allowed if m in delegator.allowed_models)
+                ceiling = Constraints(
+                    max_output_tokens=delegator.max_output_tokens,
+                    max_in_flight=delegator.max_in_flight,
+                )
+                record.matched_rule = f"legacy-allow-list|via:{principal.acting_for}"
+            return allowed, ceiling
 
         served = tuple(dict.fromkeys(spec.model for spec in self.backends))
         try:
@@ -337,8 +354,9 @@ class GatewayService:
             constraints = Constraints()
             first_rule: str | None = None
             for model in served:
-                decision = self.policy.evaluate(
-                    principal.subject, principal.tenant_id, model
+                decision = self.policy.evaluate_delegated(
+                    principal.subject, principal.tenant_id, model,
+                    principal.acting_for,
                 )
                 if not decision.allowed:
                     continue
@@ -358,8 +376,9 @@ class GatewayService:
             # Name the rule that produced the refusal even when it is the
             # absence of one. A denial nobody can attribute is one nobody can
             # act on.
-            record.matched_rule = self.policy.evaluate(
-                principal.subject, principal.tenant_id, served[0] if served else ""
+            record.matched_rule = self.policy.evaluate_delegated(
+                principal.subject, principal.tenant_id,
+                served[0] if served else "", principal.acting_for,
             ).rule_id
         else:
             record.matched_rule = first_rule
