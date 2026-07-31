@@ -164,6 +164,18 @@ class Settings(BaseSettings):
     # and a full bucket mean the same thing.
     ratelimit_ttl_seconds: int = 300
 
+    # --- ops dashboard -------------------------------------------------------
+    # Off by default, and not because it is unfinished. The page shows **every
+    # tenant's spend and request volume** in one table, which is exactly the
+    # cross-tenant view the rest of this gateway works to prevent. Turning it on
+    # is a deliberate act, and it belongs on an interface operators reach and
+    # callers do not.
+    ops_dashboard_enabled: bool = False
+    # How far back the aggregates look. Bounded because "all time" over a table
+    # that grows forever is a query with unbounded cost and an answer dominated
+    # by history nobody is looking at.
+    ops_window_minutes: int = 15
+
     # --- limits --------------------------------------------------------------
     max_request_bytes: int = 256 * 1024
 
