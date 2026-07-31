@@ -1,0 +1,24 @@
+[2026-07-31 19:03:19,985] FX507ZV4/INFO/locust.main: Starting Locust 2.46.2
+[2026-07-31 19:03:19,985] FX507ZV4/INFO/locust.main: Run time limit set to 45 seconds
+[workload] 40 distinct prompts across 8 families
+[warmup] llama3.2:1b: cold=0.10s warm=0.09s..0.09s
+[warmup] nomic-embed-text: cold=0.01s
+[2026-07-31 19:03:20,278] FX507ZV4/INFO/locust.runners: Ramping to 4 users at a rate of 4.00 per second
+[2026-07-31 19:03:20,278] FX507ZV4/INFO/locust.runners: All users spawned: {"SemanticUser": 4} (4 total users)
+[2026-07-31 19:04:04,892] FX507ZV4/INFO/locust.main: --run-time limit reached, shutting down
+[2026-07-31 19:04:04,907] FX507ZV4/INFO/locust.main: Shutting down (exit code 0)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+POST     semantic total                                                                   547     0(0.00%) |    317       1    3278     20 |   12.26        0.00
+POST     semantic ttft                                                                    547     0(0.00%) |    238       1    2866     20 |   12.26        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                      1094     0(0.00%) |    278       1    3278     20 |   24.52        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+POST     semantic total                                                                         20     22     25    580   1500   1700   2100   2600   3300   3300   3300    547
+POST     semantic ttft                                                                          20     22     25    300   1100   1300   1700   2100   2900   2900   2900    547
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                             20     22     25    400   1300   1600   2100   2500   3000   3300   3300   1094
+
