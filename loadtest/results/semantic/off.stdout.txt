@@ -1,24 +1,24 @@
-[2026-07-31 16:22:17,487] FX507ZV4/INFO/locust.main: Starting Locust 2.46.2
-[2026-07-31 16:22:17,492] FX507ZV4/INFO/locust.main: Run time limit set to 45 seconds
+[2026-07-31 19:00:59,152] FX507ZV4/INFO/locust.main: Starting Locust 2.46.2
+[2026-07-31 19:00:59,153] FX507ZV4/INFO/locust.main: Run time limit set to 45 seconds
 [workload] 40 distinct prompts across 8 families
-[warmup] llama3.2:1b: cold=0.19s warm=0.20s..0.20s
-[warmup] nomic-embed-text: cold=0.04s
-[2026-07-31 16:22:18,124] FX507ZV4/INFO/locust.runners: Ramping to 4 users at a rate of 4.00 per second
-[2026-07-31 16:22:18,125] FX507ZV4/INFO/locust.runners: All users spawned: {"SemanticUser": 4} (4 total users)
-[2026-07-31 16:23:02,298] FX507ZV4/INFO/locust.main: --run-time limit reached, shutting down
-[2026-07-31 16:23:02,321] FX507ZV4/INFO/locust.main: Shutting down (exit code 0)
+[warmup] llama3.2:1b: cold=0.09s warm=0.08s..0.08s
+[warmup] nomic-embed-text: cold=0.03s
+[2026-07-31 19:00:59,438] FX507ZV4/INFO/locust.runners: Ramping to 4 users at a rate of 4.00 per second
+[2026-07-31 19:00:59,438] FX507ZV4/INFO/locust.runners: All users spawned: {"SemanticUser": 4} (4 total users)
+[2026-07-31 19:01:44,057] FX507ZV4/INFO/locust.main: --run-time limit reached, shutting down
+[2026-07-31 19:01:44,069] FX507ZV4/INFO/locust.main: Shutting down (exit code 0)
 Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
 --------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
-POST     semantic total                                                                   520     0(0.00%) |    332       2    3319      5 |   11.68        0.00
-POST     semantic ttft                                                                    520     0(0.00%) |    250       2    2852      5 |   11.68        0.00
+POST     semantic total                                                                   456     0(0.00%) |    381       1    2936      2 |   10.25        0.00
+POST     semantic ttft                                                                    456     0(0.00%) |    286       1    2526      2 |   10.25        0.00
 --------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
-         Aggregated                                                                      1040     0(0.00%) |    291       2    3319      5 |   23.35        0.00
+         Aggregated                                                                       912     0(0.00%) |    334       1    2936      2 |   20.49        0.00
 
 Response time percentiles (approximated)
 Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
 --------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
-POST     semantic total                                                                          5      6      7    610   1500   1900   2400   2800   3300   3300   3300    520
-POST     semantic ttft                                                                           5      5      6    410   1100   1400   1900   2400   2900   2900   2900    520
+POST     semantic total                                                                          2      3    820   1100   1600   1700   2200   2900   2900   2900   2900    456
+POST     semantic ttft                                                                           2      3    610    830   1200   1300   1800   2500   2500   2500   2500    456
 --------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
-         Aggregated                                                                              5      6      7    430   1400   1800   2300   2400   3300   3300   3300   1040
+         Aggregated                                                                              2      3    620    840   1300   1700   2100   2500   2900   2900   2900    912
 
