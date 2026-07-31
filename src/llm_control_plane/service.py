@@ -138,6 +138,7 @@ class GatewayService:
         self.index: SemanticIndex | None = None
         self.limiter: ConcurrencyLimiter | None = None
         self.rate_limiter: RateLimiter | None = None
+        self._pending_stores: set[asyncio.Task] = set()
         self._settlements: asyncio.Queue = asyncio.Queue(maxsize=50_000)
         self._settlement_worker: asyncio.Task | None = None
         self.principals = principals or load_principals(settings)
@@ -266,6 +267,7 @@ class GatewayService:
         )
 
     async def stop(self) -> None:
+        await self.flush_cache_writes()
         if self._settlement_worker is not None:
             await self._settlements.put(None)
             with contextlib.suppress(asyncio.CancelledError):
@@ -621,6 +623,61 @@ class GatewayService:
             principal.tenant_id, self.effective_in_flight_limit(principal)
         )
 
+    def schedule_store(
+        self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome,
+        lock: str | None = None, vector: list[float] | None = None,
+    ) -> None:
+        """Hand the cache write to a task of our own. Performs no awaits.
+
+        **Measured, not defensive.** A streaming response is finalised in the
+        generator's ``finally``, which runs as the request scope is torn down,
+        and an ``await`` there is a cancellation point -- the same hazard
+        ``finish`` and the decision-log writer already avoid. Awaiting the store
+        there had a specific and misleading failure mode:
+
+        * ``cache.put`` issues its Redis SET and is cancelled *on resumption*.
+          Redis has already applied the write, so the exact-match cache looked
+          completely healthy -- 40 keys for 40 distinct prompts.
+        * everything after that await never ran. Across two 4-arm campaigns the
+          store counter read **1** against 40 keys, and ``index.add`` -- the next
+          statement -- executed **once in ~450 opportunities**. Every semantic
+          arm therefore searched a permanently empty index, paid ~32 ms per
+          request for the embedding, and returned zero hits.
+
+        A cache whose writes land and whose bookkeeping does not is worse than
+        one that fails outright: the layer that depended on it was silently inert
+        while every table said the cache was working.
+
+        ``run_complete`` still awaits inline. It returns normally rather than
+        through a teardown, so there is no cancellation to dodge and awaiting
+        gives the stronger ordering guarantee.
+        """
+        task = asyncio.create_task(
+            self._store_and_release(principal, record, outcome, lock, vector),
+            name=f"cache-store-{record.trace_id}",
+        )
+        # Hold a reference: a bare create_task is only weakly referenced by the
+        # loop, and a store that is garbage collected mid-flight would reproduce
+        # the bug this method exists to fix, less predictably.
+        self._pending_stores.add(task)
+        task.add_done_callback(self._pending_stores.discard)
+
+    async def _store_and_release(
+        self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome,
+        lock: str | None, vector: list[float] | None,
+    ) -> None:
+        try:
+            await self.store_in_cache(principal, record, outcome, lock, vector)
+        except Exception:
+            # Detached: nobody is awaiting this, so an exception here would
+            # otherwise surface only as "Task exception was never retrieved".
+            log.exception("cache store failed for trace %s", record.trace_id)
+
+    async def flush_cache_writes(self) -> None:
+        """Wait for scheduled stores to finish. Used by shutdown and by tests."""
+        while self._pending_stores:
+            await asyncio.gather(*tuple(self._pending_stores), return_exceptions=True)
+
     async def store_in_cache(
         self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome,
         lock: str | None = None, vector: list[float] | None = None,
@@ -898,7 +955,9 @@ class GatewayService:
                 record.decision = "client_disconnect"
                 record.status_code = 499
             self._apply_outcome(record, outcome)
-            await self.store_in_cache(principal, record, outcome, lock, vector)
+            # Scheduled, never awaited: this runs during teardown. See
+            # schedule_store for what awaiting here actually cost.
+            self.schedule_store(principal, record, outcome, lock, vector)
             await self.release_slot(principal, record)
             await self.finish(record, started, principal, admission)
 
