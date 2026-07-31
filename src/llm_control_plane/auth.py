@@ -76,11 +76,49 @@ class Authenticator:
             )
             raise AuthError("invalid token")
 
-        return principal
+        return self._apply_delegation(principal, claims)
+
+    def _apply_delegation(self, principal: Principal, claims: dict) -> Principal:
+        """Honour an `act` claim: this call is made on behalf of someone else.
+
+        Shaped after RFC 8693's actor claim, because that is what an agent
+        calling a model on a user's behalf actually is. The delegator must be a
+        principal this gateway knows and must be **on the same tenant** --
+        cross-tenant delegation is indistinguishable from cross-tenant access,
+        and a delegation feature is a poor place to introduce one.
+
+        The claim can only ever reduce what the caller may do. It is safe for a
+        token to assert it for exactly that reason: there is no value of `act`
+        that grants anything, so a forged one is not an escalation. Compare
+        `tenant_id`, which the token may also assert and which is checked
+        against the store rather than trusted -- that one could widen access.
+        """
+        actor = claims.get("act")
+        subject = actor.get("sub") if isinstance(actor, dict) else actor
+        if not subject:
+            return principal
+        subject = str(subject)
+
+        delegator = self.store.get(subject)
+        if delegator is None:
+            AUTH_FAILURES.labels(reason="unknown_delegator").inc()
+            raise AuthError("unknown principal")
+        if delegator.tenant_id != principal.tenant_id:
+            AUTH_FAILURES.labels(reason="cross_tenant_delegation").inc()
+            log.warning(
+                "refusing cross-tenant delegation: %s (%s) acting for %s (%s)",
+                principal.subject, principal.tenant_id, subject, delegator.tenant_id,
+            )
+            raise AuthError("invalid token")
+
+        from dataclasses import replace
+
+        return replace(principal, acting_for=subject)
 
 
 def issue_token(
-    settings: Settings, subject: str, *, tenant_id: str, ttl_seconds: int = 3600
+    settings: Settings, subject: str, *, tenant_id: str, ttl_seconds: int = 3600,
+    on_behalf_of: str | None = None,
 ) -> str:
     """Mint a token. Development and load-test helper, not a production issuer."""
     import datetime as dt
@@ -90,6 +128,7 @@ def issue_token(
         {
             "sub": subject,
             "tenant_id": tenant_id,
+            **({"act": {"sub": on_behalf_of}} if on_behalf_of else {}),
             "aud": settings.jwt_audience,
             "iss": settings.jwt_issuer,
             "iat": now,

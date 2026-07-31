@@ -1,0 +1,87 @@
+# Declarative policy. Copy to config/policy.yaml to enable it.
+#
+# Semantics, in four lines, because they are the whole design:
+#
+#   * an explicit `deny` beats an `allow`, wherever either appears in the file;
+#   * no matching rule is a deny — there is no implicit wildcard;
+#   * a caller matching several allows gets the *tightest* of each constraint,
+#     so adding a rule can narrow access and never widen it;
+#   * a file that does not parse stops the gateway. It never degrades to
+#     "no policy".
+#
+# An omitted `match` field matches everything, so `match: {}` means "everyone,
+# every model". Names are exact, or the literal "*". There is no glob or regex:
+# a policy language whose match expressions need their own test suite has moved
+# the risk rather than removed it.
+#
+# When this file is absent the gateway falls back to the per-principal
+# `allowed_models` list in config/principals.json. When it is present, that list
+# is ignored — two sources of truth for one question is how a caller ends up
+# permitted by one and denied by the other.
+
+version: 1
+description: >
+  Example entitlements for the principals in principals.example.json.
+
+rules:
+  # Production traffic: every tier, generous ceiling.
+  - id: acme-prod-full-access
+    description: acme's production key may use any configured model
+    effect: allow
+    match:
+      subjects: [acme-prod]
+      models: ["*"]
+    constraints:
+      max_output_tokens: 1024
+      routing_policy: cheapest
+
+  # Batch traffic on the same tenant, deliberately narrower. This is the shape
+  # the constraint intersection exists for: acme-batch also matches the tenant
+  # rule below, and gets the smaller of the two ceilings rather than the larger.
+  - id: acme-batch-cheap-tier-only
+    description: batch work is not worth the expensive tier
+    effect: allow
+    match:
+      subjects: [acme-batch]
+      models: ["qwen3.5:0.8b", "llama3.2:1b"]
+    constraints:
+      max_output_tokens: 256
+      max_in_flight: 2
+
+  - id: acme-tenant-baseline
+    description: anything else on the acme tenant gets the cheap tier
+    effect: allow
+    match:
+      tenants: [acme]
+      models: ["qwen3.5:0.8b"]
+    constraints:
+      max_output_tokens: 512
+
+  # A small customer, one model.
+  - id: smallco-single-model
+    effect: allow
+    match:
+      tenants: [smallco]
+      models: ["llama3.2:1b"]
+    constraints:
+      max_output_tokens: 256
+      max_in_flight: 2
+
+  # The noisy-neighbour campaign's two tenants. Kept here so a measurement run
+  # does not need a second policy file.
+  - id: loadtest-tenants
+    description: victim and noisy, for the isolation campaigns
+    effect: allow
+    match:
+      tenants: [victim, noisy]
+      models: ["llama3.2:1b"]
+    constraints:
+      max_output_tokens: 256
+
+  # A revocation, written last but effective everywhere: deny wins regardless of
+  # order, so this cannot be defeated by adding an allow beneath it.
+  - id: revoked-key
+    description: example of a revocation that no later allow can undo
+    effect: deny
+    match:
+      subjects: [compromised-key]

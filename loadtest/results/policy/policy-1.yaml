@@ -1,0 +1,10 @@
+version: 1
+rules:
+  - id: filler-1
+    effect: allow
+    match:
+      subjects: [nobody-1]
+  - id: loadtest-allow
+    effect: allow
+    match:
+      models: ["*"]

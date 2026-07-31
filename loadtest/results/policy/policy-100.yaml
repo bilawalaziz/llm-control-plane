@@ -1,0 +1,406 @@
+version: 1
+rules:
+  - id: filler-1
+    effect: allow
+    match:
+      subjects: [nobody-1]
+  - id: filler-2
+    effect: allow
+    match:
+      subjects: [nobody-2]
+  - id: filler-3
+    effect: allow
+    match:
+      subjects: [nobody-3]
+  - id: filler-4
+    effect: allow
+    match:
+      subjects: [nobody-4]
+  - id: filler-5
+    effect: allow
+    match:
+      subjects: [nobody-5]
+  - id: filler-6
+    effect: allow
+    match:
+      subjects: [nobody-6]
+  - id: filler-7
+    effect: allow
+    match:
+      subjects: [nobody-7]
+  - id: filler-8
+    effect: allow
+    match:
+      subjects: [nobody-8]
+  - id: filler-9
+    effect: allow
+    match:
+      subjects: [nobody-9]
+  - id: filler-10
+    effect: allow
+    match:
+      subjects: [nobody-10]
+  - id: filler-11
+    effect: allow
+    match:
+      subjects: [nobody-11]
+  - id: filler-12
+    effect: allow
+    match:
+      subjects: [nobody-12]
+  - id: filler-13
+    effect: allow
+    match:
+      subjects: [nobody-13]
+  - id: filler-14
+    effect: allow
+    match:
+      subjects: [nobody-14]
+  - id: filler-15
+    effect: allow
+    match:
+      subjects: [nobody-15]
+  - id: filler-16
+    effect: allow
+    match:
+      subjects: [nobody-16]
+  - id: filler-17
+    effect: allow
+    match:
+      subjects: [nobody-17]
+  - id: filler-18
+    effect: allow
+    match:
+      subjects: [nobody-18]
+  - id: filler-19
+    effect: allow
+    match:
+      subjects: [nobody-19]
+  - id: filler-20
+    effect: allow
+    match:
+      subjects: [nobody-20]
+  - id: filler-21
+    effect: allow
+    match:
+      subjects: [nobody-21]
+  - id: filler-22
+    effect: allow
+    match:
+      subjects: [nobody-22]
+  - id: filler-23
+    effect: allow
+    match:
+      subjects: [nobody-23]
+  - id: filler-24
+    effect: allow
+    match:
+      subjects: [nobody-24]
+  - id: filler-25
+    effect: allow
+    match:
+      subjects: [nobody-25]
+  - id: filler-26
+    effect: allow
+    match:
+      subjects: [nobody-26]
+  - id: filler-27
+    effect: allow
+    match:
+      subjects: [nobody-27]
+  - id: filler-28
+    effect: allow
+    match:
+      subjects: [nobody-28]
+  - id: filler-29
+    effect: allow
+    match:
+      subjects: [nobody-29]
+  - id: filler-30
+    effect: allow
+    match:
+      subjects: [nobody-30]
+  - id: filler-31
+    effect: allow
+    match:
+      subjects: [nobody-31]
+  - id: filler-32
+    effect: allow
+    match:
+      subjects: [nobody-32]
+  - id: filler-33
+    effect: allow
+    match:
+      subjects: [nobody-33]
+  - id: filler-34
+    effect: allow
+    match:
+      subjects: [nobody-34]
+  - id: filler-35
+    effect: allow
+    match:
+      subjects: [nobody-35]
+  - id: filler-36
+    effect: allow
+    match:
+      subjects: [nobody-36]
+  - id: filler-37
+    effect: allow
+    match:
+      subjects: [nobody-37]
+  - id: filler-38
+    effect: allow
+    match:
+      subjects: [nobody-38]
+  - id: filler-39
+    effect: allow
+    match:
+      subjects: [nobody-39]
+  - id: filler-40
+    effect: allow
+    match:
+      subjects: [nobody-40]
+  - id: filler-41
+    effect: allow
+    match:
+      subjects: [nobody-41]
+  - id: filler-42
+    effect: allow
+    match:
+      subjects: [nobody-42]
+  - id: filler-43
+    effect: allow
+    match:
+      subjects: [nobody-43]
+  - id: filler-44
+    effect: allow
+    match:
+      subjects: [nobody-44]
+  - id: filler-45
+    effect: allow
+    match:
+      subjects: [nobody-45]
+  - id: filler-46
+    effect: allow
+    match:
+      subjects: [nobody-46]
+  - id: filler-47
+    effect: allow
+    match:
+      subjects: [nobody-47]
+  - id: filler-48
+    effect: allow
+    match:
+      subjects: [nobody-48]
+  - id: filler-49
+    effect: allow
+    match:
+      subjects: [nobody-49]
+  - id: filler-50
+    effect: allow
+    match:
+      subjects: [nobody-50]
+  - id: filler-51
+    effect: allow
+    match:
+      subjects: [nobody-51]
+  - id: filler-52
+    effect: allow
+    match:
+      subjects: [nobody-52]
+  - id: filler-53
+    effect: allow
+    match:
+      subjects: [nobody-53]
+  - id: filler-54
+    effect: allow
+    match:
+      subjects: [nobody-54]
+  - id: filler-55
+    effect: allow
+    match:
+      subjects: [nobody-55]
+  - id: filler-56
+    effect: allow
+    match:
+      subjects: [nobody-56]
+  - id: filler-57
+    effect: allow
+    match:
+      subjects: [nobody-57]
+  - id: filler-58
+    effect: allow
+    match:
+      subjects: [nobody-58]
+  - id: filler-59
+    effect: allow
+    match:
+      subjects: [nobody-59]
+  - id: filler-60
+    effect: allow
+    match:
+      subjects: [nobody-60]
+  - id: filler-61
+    effect: allow
+    match:
+      subjects: [nobody-61]
+  - id: filler-62
+    effect: allow
+    match:
+      subjects: [nobody-62]
+  - id: filler-63
+    effect: allow
+    match:
+      subjects: [nobody-63]
+  - id: filler-64
+    effect: allow
+    match:
+      subjects: [nobody-64]
+  - id: filler-65
+    effect: allow
+    match:
+      subjects: [nobody-65]
+  - id: filler-66
+    effect: allow
+    match:
+      subjects: [nobody-66]
+  - id: filler-67
+    effect: allow
+    match:
+      subjects: [nobody-67]
+  - id: filler-68
+    effect: allow
+    match:
+      subjects: [nobody-68]
+  - id: filler-69
+    effect: allow
+    match:
+      subjects: [nobody-69]
+  - id: filler-70
+    effect: allow
+    match:
+      subjects: [nobody-70]
+  - id: filler-71
+    effect: allow
+    match:
+      subjects: [nobody-71]
+  - id: filler-72
+    effect: allow
+    match:
+      subjects: [nobody-72]
+  - id: filler-73
+    effect: allow
+    match:
+      subjects: [nobody-73]
+  - id: filler-74
+    effect: allow
+    match:
+      subjects: [nobody-74]
+  - id: filler-75
+    effect: allow
+    match:
+      subjects: [nobody-75]
+  - id: filler-76
+    effect: allow
+    match:
+      subjects: [nobody-76]
+  - id: filler-77
+    effect: allow
+    match:
+      subjects: [nobody-77]
+  - id: filler-78
+    effect: allow
+    match:
+      subjects: [nobody-78]
+  - id: filler-79
+    effect: allow
+    match:
+      subjects: [nobody-79]
+  - id: filler-80
+    effect: allow
+    match:
+      subjects: [nobody-80]
+  - id: filler-81
+    effect: allow
+    match:
+      subjects: [nobody-81]
+  - id: filler-82
+    effect: allow
+    match:
+      subjects: [nobody-82]
+  - id: filler-83
+    effect: allow
+    match:
+      subjects: [nobody-83]
+  - id: filler-84
+    effect: allow
+    match:
+      subjects: [nobody-84]
+  - id: filler-85
+    effect: allow
+    match:
+      subjects: [nobody-85]
+  - id: filler-86
+    effect: allow
+    match:
+      subjects: [nobody-86]
+  - id: filler-87
+    effect: allow
+    match:
+      subjects: [nobody-87]
+  - id: filler-88
+    effect: allow
+    match:
+      subjects: [nobody-88]
+  - id: filler-89
+    effect: allow
+    match:
+      subjects: [nobody-89]
+  - id: filler-90
+    effect: allow
+    match:
+      subjects: [nobody-90]
+  - id: filler-91
+    effect: allow
+    match:
+      subjects: [nobody-91]
+  - id: filler-92
+    effect: allow
+    match:
+      subjects: [nobody-92]
+  - id: filler-93
+    effect: allow
+    match:
+      subjects: [nobody-93]
+  - id: filler-94
+    effect: allow
+    match:
+      subjects: [nobody-94]
+  - id: filler-95
+    effect: allow
+    match:
+      subjects: [nobody-95]
+  - id: filler-96
+    effect: allow
+    match:
+      subjects: [nobody-96]
+  - id: filler-97
+    effect: allow
+    match:
+      subjects: [nobody-97]
+  - id: filler-98
+    effect: allow
+    match:
+      subjects: [nobody-98]
+  - id: filler-99
+    effect: allow
+    match:
+      subjects: [nobody-99]
+  - id: filler-100
+    effect: allow
+    match:
+      subjects: [nobody-100]
+  - id: loadtest-allow
+    effect: allow
+    match:
+      models: ["*"]

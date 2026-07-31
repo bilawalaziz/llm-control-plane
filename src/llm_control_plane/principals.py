@@ -58,6 +58,11 @@ class Principal:
     # admission at all.
     requests_per_second: float | None = None
     rate_burst: int | None = None
+    # Set from the token's `act` claim, never from the store: it is a property
+    # of this call ("an agent acting for a user"), not of the identity. The
+    # gateway reduces the caller's entitlements to the intersection with this
+    # subject's -- see PolicyEngine.attenuate. Delegation only ever subtracts.
+    acting_for: str | None = None
 
     def may_use(self, model: str) -> bool:
         # An empty allow-list means "nothing", not "everything". Policy
