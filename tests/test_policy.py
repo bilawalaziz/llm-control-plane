@@ -262,3 +262,68 @@ def test_permitted_models_filters_and_preserves_order():
         "s", "t", ("phi3:mini", "llama3.2:1b", "qwen3.5:0.8b")
     )
     assert permitted == ("llama3.2:1b", "qwen3.5:0.8b")
+
+
+# -- delegation attenuates ---------------------------------------------------
+
+
+def test_a_delegate_gets_the_intersection_not_its_own_grant():
+    """The property the whole feature exists for.
+
+    The agent's own rule permits both models. Its delegator is permitted only
+    one. The agent must end up with one.
+    """
+    policy = engine(
+        {"id": "agent-broad", "effect": "allow", "match": {"subjects": ["agent"]}},
+        {"id": "user-narrow", "effect": "allow",
+         "match": {"subjects": ["user"], "models": ["cheap"]}},
+    )
+    assert policy.evaluate_delegated("agent", "t", "cheap", "user").allowed is True
+    assert policy.evaluate_delegated("agent", "t", "expensive", "user").allowed is False
+    # ...and without the delegation the agent would have had it.
+    assert policy.evaluate("agent", "t", "expensive").allowed is True
+
+
+def test_a_delegate_cannot_escalate_by_adding_rules_to_itself():
+    """No rule written on the delegate can widen the delegator's grant.
+
+    The delegator's decision is evaluated independently and then intersected, so
+    the delegate's rules are an input to one side of an AND, never to both.
+    """
+    policy = engine(
+        {"id": "agent-everything", "effect": "allow", "match": {"models": ["*"]}},
+        {"id": "user-denied", "effect": "deny", "match": {"subjects": ["user"]}},
+    )
+    decision = policy.evaluate_delegated("agent", "t", "anything", "user")
+    assert decision.allowed is False
+    assert "delegator" in decision.reason
+
+
+def test_delegated_constraints_take_the_tighter_ceiling():
+    policy = engine(
+        {"id": "agent", "effect": "allow", "match": {"subjects": ["agent"]},
+         "constraints": {"max_output_tokens": 4096}},
+        {"id": "user", "effect": "allow", "match": {"subjects": ["user"]},
+         "constraints": {"max_output_tokens": 128}},
+    )
+    decision = policy.evaluate_delegated("agent", "t", "m", "user")
+    assert decision.allowed is True
+    assert decision.constraints.max_output_tokens == 128
+
+
+def test_a_delegated_allow_names_both_rules():
+    """"Which rule allowed this" has two answers under delegation."""
+    policy = engine(
+        {"id": "agent-rule", "effect": "allow", "match": {"subjects": ["agent"]}},
+        {"id": "user-rule", "effect": "allow", "match": {"subjects": ["user"]}},
+    )
+    decision = policy.evaluate_delegated("agent", "t", "m", "user")
+    assert decision.rule_id == "agent-rule|via:user-rule"
+
+
+def test_no_delegation_evaluates_exactly_as_a_direct_call():
+    """The delegated path is the direct path intersected, not a second one."""
+    policy = engine({"id": "r", "effect": "allow", "match": {"subjects": ["agent"]}})
+    direct = policy.evaluate("agent", "t", "m")
+    delegated = policy.evaluate_delegated("agent", "t", "m", None)
+    assert (delegated.allowed, delegated.rule_id) == (direct.allowed, direct.rule_id)

@@ -260,3 +260,167 @@ async def test_the_legacy_allow_list_still_works_without_a_policy_file(
     async for client, _ in make_gateway(settings, [spec]):
         response = await client.post("/v1/chat/completions", json=_body())
         assert response.status_code == 200
+
+
+# -- delegation --------------------------------------------------------------
+
+
+def _delegation_principals():
+    from llm_control_plane.principals import Principal, PrincipalStore
+
+    return PrincipalStore({
+        "agent": Principal(
+            subject="agent", tenant_id="acme", monthly_usd_quota=100.0,
+            allowed_models=("stub-model",),
+        ),
+        "user": Principal(
+            subject="user", tenant_id="acme", monthly_usd_quota=100.0,
+            allowed_models=("stub-model",),
+        ),
+        "outsider": Principal(
+            subject="outsider", tenant_id="other-co", monthly_usd_quota=100.0,
+            allowed_models=("stub-model",),
+        ),
+    })
+
+
+async def test_an_agent_acting_for_a_denied_user_is_refused(
+    stub: StubBackend, tmp_path
+):
+    """The agent's own grant is total; the user it acts for has none.
+
+    An agent that can do more on your behalf than you can do yourself is not a
+    delegation model.
+    """
+    from llm_control_plane.auth import issue_token
+
+    policy = _policy(tmp_path, """
+rules:
+  - id: agent-can-do-anything
+    effect: allow
+    match:
+      subjects: [agent]
+      models: ["*"]
+  - id: user-is-revoked
+    effect: deny
+    match:
+      subjects: [user]
+""")
+    spec = spec_for(stub, "only", model="stub-model")
+    settings = _settings(policy, auth_required=True)
+
+    async for client, _ in make_gateway(
+        settings, [spec], principals=_delegation_principals()
+    ):
+        token = issue_token(
+            settings, "agent", tenant_id="acme", on_behalf_of="user"
+        )
+        response = await client.post(
+            "/v1/chat/completions", json=_body(),
+            headers={"authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 403
+        assert stub.call_count == 0
+
+        # The same agent, acting for nobody, is allowed — so the refusal above
+        # is the delegation and not a broken rule.
+        direct = await client.post(
+            "/v1/chat/completions", json=_body(),
+            headers={
+                "authorization": f"Bearer {issue_token(settings, 'agent', tenant_id='acme')}"
+            },
+        )
+        assert direct.status_code == 200
+
+
+async def test_a_delegated_call_takes_the_users_tighter_ceiling(
+    stub: StubBackend, tmp_path
+):
+    from llm_control_plane.auth import issue_token
+
+    policy = _policy(tmp_path, """
+rules:
+  - id: agent-generous
+    effect: allow
+    match:
+      subjects: [agent]
+      models: ["*"]
+    constraints:
+      max_output_tokens: 512
+  - id: user-tight
+    effect: allow
+    match:
+      subjects: [user]
+      models: ["*"]
+    constraints:
+      max_output_tokens: 12
+""")
+    spec = spec_for(stub, "only", model="stub-model")
+    settings = _settings(policy, auth_required=True)
+
+    async for client, _ in make_gateway(
+        settings, [spec], principals=_delegation_principals()
+    ):
+        token = issue_token(settings, "agent", tenant_id="acme", on_behalf_of="user")
+        response = await client.post(
+            "/v1/chat/completions", json=_body(max_tokens=400),
+            headers={"authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 200
+
+    assert stub.calls[0]["body"]["max_tokens"] == 12
+
+
+async def test_cross_tenant_delegation_is_refused(stub: StubBackend, tmp_path):
+    """Indistinguishable from cross-tenant access, and a poor place to add one."""
+    from llm_control_plane.auth import issue_token
+
+    spec = spec_for(stub, "only", model="stub-model")
+    settings = _settings(_policy(tmp_path, ALLOW_ALL), auth_required=True)
+
+    async for client, _ in make_gateway(
+        settings, [spec], principals=_delegation_principals()
+    ):
+        token = issue_token(
+            settings, "agent", tenant_id="acme", on_behalf_of="outsider"
+        )
+        response = await client.post(
+            "/v1/chat/completions", json=_body(),
+            headers={"authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 401
+        assert stub.call_count == 0
+
+
+async def test_delegation_attenuates_without_a_policy_file_too(
+    stub: StubBackend, tmp_path
+):
+    """Turning policy off must not silently widen a delegated agent.
+
+    On the legacy path the delegate's allow-list is intersected with the
+    delegator's, so the agent below loses the model the user cannot use.
+    """
+    from llm_control_plane.auth import issue_token
+    from llm_control_plane.principals import Principal, PrincipalStore
+
+    principals = PrincipalStore({
+        "agent": Principal(
+            subject="agent", tenant_id="acme", monthly_usd_quota=100.0,
+            allowed_models=("stub-model",),
+        ),
+        "user": Principal(
+            subject="user", tenant_id="acme", monthly_usd_quota=100.0,
+            allowed_models=(),                      # entitled to nothing
+        ),
+    })
+    spec = spec_for(stub, "only", model="stub-model")
+    settings = _settings(str(tmp_path / "absent.yaml"), auth_required=True)
+
+    async for client, _ in make_gateway(settings, [spec], principals=principals):
+        token = issue_token(settings, "agent", tenant_id="acme", on_behalf_of="user")
+        response = await client.post(
+            "/v1/chat/completions", json=_body(),
+            headers={"authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 403
+        assert stub.call_count == 0
