@@ -27,6 +27,7 @@ from .concurrency import ConcurrencyLimiter
 from .config import BackendSpec, Settings
 from .cost import rate_for, usd_cost
 from .db import Database, DecisionRecord
+from .embeddings import EmbeddingClient, render_prompt
 from .errors import (
     BadRequest,
     GatewayError,
@@ -39,9 +40,10 @@ from .errors import (
     UpstreamFailure,
 )
 from .estimation import effective_max_tokens, estimate_prompt_tokens
-from .hashing import request_hash
+from .hashing import request_hash, variant_hash
 from .metrics import (
     ALL_BACKENDS_OPEN,
+    CACHE_COST_AVOIDED,
     FAILOVER_EXHAUSTED,
     FAILOVERS,
     MODEL_NOT_AVAILABLE,
@@ -49,6 +51,8 @@ from .metrics import (
     QUOTA_REJECTIONS,
     REQUEST_LATENCY,
     ROUTED,
+    SEMANTIC_EVENTS,
+    SEMANTIC_SIMILARITY,
     STAGE_LATENCY,
     TOKEN_ESTIMATE_ERROR,
     TTFT,
@@ -61,6 +65,7 @@ from .principals import Principal, PrincipalStore
 from .quota import QuotaDecision, QuotaLedger
 from .ratelimit import RateDecision, RateLimiter
 from .router import BackendHealth, Router, RoutingPolicy
+from .semantic import SemanticIndex
 from .upstream import StreamOutcome, build_client, complete_chat, stream_chat
 
 log = logging.getLogger(__name__)
@@ -73,10 +78,18 @@ class CacheLookup:
     Carries the lock as well as the answer because whoever misses *and* wins the
     lock owes a release, and the release has to happen wherever the request
     ends -- which is not where the lookup happened.
+
+    ``vector`` rides along for the same reason: a miss has already paid for the
+    embedding, and the store at the end of the request needs it. Embedding the
+    prompt a second time would double the one cost this layer actually has.
     """
 
     hit: CachedResponse | None
     lock: str | None
+    vector: list[float] | None = None
+    # 'exact' | 'semantic'. None on a miss.
+    kind: str | None = None
+    similarity: float | None = None
 
 
 @dataclass(frozen=True)
@@ -121,8 +134,11 @@ class GatewayService:
         self.redis: Redis | None = None
         self.quota: QuotaLedger | None = None
         self.cache: ResponseCache | None = None
+        self.embedder: EmbeddingClient | None = None
+        self.index: SemanticIndex | None = None
         self.limiter: ConcurrencyLimiter | None = None
         self.rate_limiter: RateLimiter | None = None
+        self._pending_stores: set[asyncio.Task] = set()
         self._settlements: asyncio.Queue = asyncio.Queue(maxsize=50_000)
         self._settlement_worker: asyncio.Task | None = None
         self.principals = principals or load_principals(settings)
@@ -175,17 +191,91 @@ class GatewayService:
         self.rate_limiter = RateLimiter(
             self.redis, ttl_seconds=self.settings.ratelimit_ttl_seconds
         )
+        await self._start_semantic()
         self._settlement_worker = asyncio.create_task(
             self._drain_settlements(), name="quota-settlement"
         )
 
+    async def _start_semantic(self) -> None:
+        """Bring up the semantic layer, or refuse to and say why.
+
+        **The canary gates the feature.** Every other dependency in this gateway
+        fails towards "less service": no Redis means no cache, no limiter means
+        no isolation. This one fails towards *wrong answers* -- an embedding
+        backend that cannot tell two prompts apart makes them the same key, and
+        the cache then serves one's answer for the other with a 200 and nothing
+        to say so. So it is checked at startup and the layer stays off if the
+        check does not pass. Fail closed, for the same reason policy evaluation
+        does.
+
+        Refusing is not an outage: the exact-match cache and everything else
+        carry on. The gateway is simply not allowed to guess.
+        """
+        if not self.settings.semantic_cache_enabled:
+            return
+        if not self.settings.cache_enabled:
+            # The semantic layer stores nothing of its own -- it maps a vector to
+            # a request hash and the answer comes from the exact-match cache. On
+            # its own it is a lookup that can only ever miss.
+            log.error(
+                "LCP_SEMANTIC_CACHE_ENABLED is set but LCP_CACHE_ENABLED is not. "
+                "The semantic index resolves to answers held by the exact-match "
+                "cache, so it can never hit. Semantic layer stays off."
+            )
+            return
+
+        embedder = EmbeddingClient(
+            self.settings.embedding_endpoint,
+            self.settings.embedding_model,
+            timeout_s=self.settings.embedding_timeout_s,
+            prefix=self.settings.embedding_prefix,
+        )
+        if not await embedder.warm():
+            log.error(
+                "embedding model %r is not answering at %s; semantic layer stays off",
+                self.settings.embedding_model, self.settings.embedding_endpoint,
+            )
+            await embedder.aclose()
+            return
+
+        ok, similarity = await embedder.self_check()
+        if not ok:
+            log.error(
+                "EMBEDDING CANARY FAILED (similarity %s). This backend cannot "
+                "distinguish %r from %r, so a semantic cache on it would serve one "
+                "answer for the other at any threshold. Semantic layer stays OFF. "
+                "The usual cause is a tokeniser that drops capitalised tokens; see "
+                "embeddings.py.",
+                similarity, EmbeddingClient.CANARY_A, EmbeddingClient.CANARY_B,
+            )
+            SEMANTIC_EVENTS.labels(event="canary_failed").inc()
+            await embedder.aclose()
+            return
+
+        self.embedder = embedder
+        self.index = SemanticIndex(
+            self.redis,
+            scope=self.settings.cache_scope,
+            ttl_seconds=self.settings.cache_ttl_seconds,
+            max_entries=self.settings.semantic_max_entries,
+        )
+        log.info(
+            "semantic cache on: model=%s threshold=%.3f max_entries=%d "
+            "(canary similarity %.4f)",
+            self.settings.embedding_model, self.settings.semantic_threshold,
+            self.settings.semantic_max_entries, similarity,
+        )
+
     async def stop(self) -> None:
+        await self.flush_cache_writes()
         if self._settlement_worker is not None:
             await self._settlements.put(None)
             with contextlib.suppress(asyncio.CancelledError):
                 await self._settlement_worker
         for client in self._clients.values():
             await client.aclose()
+        if self.embedder is not None:
+            await self.embedder.aclose()
         if self.redis is not None:
             await self.redis.aclose()
 
@@ -284,7 +374,7 @@ class GatewayService:
     # -- cache ----------------------------------------------------------------
 
     async def lookup_cache(
-        self, principal: Principal, record: DecisionRecord
+        self, principal: Principal, record: DecisionRecord, payload: dict | None = None
     ) -> CacheLookup:
         """Look for a previous answer to this exact request.
 
@@ -306,6 +396,9 @@ class GatewayService:
         if self.cache is None:
             return CacheLookup(None, None)
         lock: str | None = None
+        kind: str | None = None
+        vector: list[float] | None = None
+        similarity: float | None = None
         stage_started = time.perf_counter()
         try:
             hit = await self.cache.get(principal.tenant_id, record.request_hash)
@@ -315,6 +408,15 @@ class GatewayService:
             # would silently inflate the histogram behind the published
             # "cache lookup costs 2.452 ms" figure until that number was false.
             STAGE_LATENCY.labels(stage="cache").observe(time.perf_counter() - stage_started)
+
+        if hit is not None:
+            kind = "exact"
+        elif payload is not None:
+            hit, vector, similarity = await self.lookup_semantic(
+                principal, record, payload
+            )
+            if hit is not None:
+                kind = "semantic"
 
         if hit is None and self.cache.single_flight_active:
             wait_started = time.perf_counter()
@@ -340,6 +442,8 @@ class GatewayService:
 
         if hit is not None:
             record.cache_hit = True
+            record.cache_kind = kind or "exact"
+            record.similarity = similarity
             record.backend = hit.backend
             record.decision = "cache_hit"
             record.status_code = 200
@@ -350,7 +454,79 @@ class GatewayService:
             # with "what it would have cost" is how a cache appears to generate
             # money rather than save it.
             record.usd_cost = 0.0
-        return CacheLookup(hit, lock)
+        return CacheLookup(hit, lock, vector=vector, kind=kind, similarity=similarity)
+
+    async def lookup_semantic(
+        self, principal: Principal, record: DecisionRecord, payload: dict
+    ) -> tuple[CachedResponse | None, list[float] | None, float | None]:
+        """Look for an answer to a prompt that *means* the same thing.
+
+        Runs only after an exact miss, and its cost is the honest headline of
+        this whole feature: **every exact miss now pays an embedding round trip**
+        -- ~25 ms on this host, against a gateway whose entire measured stage
+        budget was 4.25 ms. A semantic cache is not a tuning knob. It is an order
+        of magnitude more gateway per request, bought back only if the hit rate
+        is high enough to pay for it.
+
+        Timed under its own stage label. Folding it into ``stage="cache"`` would
+        quietly invalidate the published 2.452 ms exact-lookup figure, and the
+        split between embedding and searching is exactly what a reader needs to
+        know which half is expensive.
+
+        Returns (answer, vector, similarity). The vector is returned even on a
+        miss so the store at the end of the request does not embed twice.
+        """
+        if self.embedder is None or self.index is None:
+            return None, None, None
+
+        stage_started = time.perf_counter()
+        try:
+            text = render_prompt(payload.get("messages") or [])
+            vector = await self.embedder.embed(text)
+            if vector is None:
+                # The embedding backend is down or refused. That is a miss, and
+                # it is counted separately: a hit rate of zero caused by an
+                # absent embedder looks exactly like a threshold set too high.
+                SEMANTIC_EVENTS.labels(event="skipped").inc()
+                return None, None, None
+
+            found = await self.index.nearest(
+                principal.tenant_id, record.variant, vector
+            )
+            if found is None:
+                SEMANTIC_EVENTS.labels(event="miss").inc()
+                return None, vector, None
+
+            request_hash, similarity = found
+            if similarity < self.settings.semantic_threshold:
+                SEMANTIC_EVENTS.labels(event="miss").inc()
+                SEMANTIC_SIMILARITY.labels(outcome="miss").observe(similarity)
+                return None, vector, None
+
+            # Close enough. The answer itself still comes from the exact-match
+            # store, which is what keeps a stale index harmless: it can point at
+            # nothing, and pointing at nothing is a miss.
+            answer = await self.cache.get(
+                principal.tenant_id, request_hash, count=False
+            )
+            if answer is None:
+                # The vector outlived its answer. Drop it, or it stays the
+                # nearest neighbour for every later lookup and each one pays the
+                # full search to find nothing.
+                await self.index.forget(
+                    principal.tenant_id, record.variant, request_hash
+                )
+                SEMANTIC_EVENTS.labels(event="dangling").inc()
+                return None, vector, None
+
+            SEMANTIC_EVENTS.labels(event="hit").inc()
+            SEMANTIC_SIMILARITY.labels(outcome="hit").observe(similarity)
+            CACHE_COST_AVOIDED.inc(answer.usd_avoided)
+            return answer, vector, similarity
+        finally:
+            STAGE_LATENCY.labels(stage="semantic").observe(
+                time.perf_counter() - stage_started
+            )
 
     async def check_rate(self, principal: Principal, record: DecisionRecord) -> RateDecision:
         """Spend one of the tenant's request tokens, or refuse.
@@ -447,9 +623,64 @@ class GatewayService:
             principal.tenant_id, self.effective_in_flight_limit(principal)
         )
 
+    def schedule_store(
+        self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome,
+        lock: str | None = None, vector: list[float] | None = None,
+    ) -> None:
+        """Hand the cache write to a task of our own. Performs no awaits.
+
+        **Measured, not defensive.** A streaming response is finalised in the
+        generator's ``finally``, which runs as the request scope is torn down,
+        and an ``await`` there is a cancellation point -- the same hazard
+        ``finish`` and the decision-log writer already avoid. Awaiting the store
+        there had a specific and misleading failure mode:
+
+        * ``cache.put`` issues its Redis SET and is cancelled *on resumption*.
+          Redis has already applied the write, so the exact-match cache looked
+          completely healthy -- 40 keys for 40 distinct prompts.
+        * everything after that await never ran. Across two 4-arm campaigns the
+          store counter read **1** against 40 keys, and ``index.add`` -- the next
+          statement -- executed **once in ~450 opportunities**. Every semantic
+          arm therefore searched a permanently empty index, paid ~32 ms per
+          request for the embedding, and returned zero hits.
+
+        A cache whose writes land and whose bookkeeping does not is worse than
+        one that fails outright: the layer that depended on it was silently inert
+        while every table said the cache was working.
+
+        ``run_complete`` still awaits inline. It returns normally rather than
+        through a teardown, so there is no cancellation to dodge and awaiting
+        gives the stronger ordering guarantee.
+        """
+        task = asyncio.create_task(
+            self._store_and_release(principal, record, outcome, lock, vector),
+            name=f"cache-store-{record.trace_id}",
+        )
+        # Hold a reference: a bare create_task is only weakly referenced by the
+        # loop, and a store that is garbage collected mid-flight would reproduce
+        # the bug this method exists to fix, less predictably.
+        self._pending_stores.add(task)
+        task.add_done_callback(self._pending_stores.discard)
+
+    async def _store_and_release(
+        self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome,
+        lock: str | None, vector: list[float] | None,
+    ) -> None:
+        try:
+            await self.store_in_cache(principal, record, outcome, lock, vector)
+        except Exception:
+            # Detached: nobody is awaiting this, so an exception here would
+            # otherwise surface only as "Task exception was never retrieved".
+            log.exception("cache store failed for trace %s", record.trace_id)
+
+    async def flush_cache_writes(self) -> None:
+        """Wait for scheduled stores to finish. Used by shutdown and by tests."""
+        while self._pending_stores:
+            await asyncio.gather(*tuple(self._pending_stores), return_exceptions=True)
+
     async def store_in_cache(
         self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome,
-        lock: str | None = None,
+        lock: str | None = None, vector: list[float] | None = None,
     ) -> None:
         """Store a completed answer, then release the single-flight lock.
 
@@ -459,13 +690,14 @@ class GatewayService:
         never coming.
         """
         try:
-            await self._store(principal, record, outcome)
+            await self._store(principal, record, outcome, vector)
         finally:
             if self.cache is not None and lock is not None:
                 await self.cache.release(principal.tenant_id, record.request_hash, lock)
 
     async def _store(
-        self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome
+        self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome,
+        vector: list[float] | None = None,
     ) -> None:
         if self.cache is None or record.backend is None:
             return
@@ -486,6 +718,14 @@ class GatewayService:
                 stored_at=time.time(),
             ),
         )
+        # The vector goes in only after the answer it points at is stored, and
+        # only under the same conditions. An index entry whose answer was never
+        # written is a guaranteed dangling match: every future lookup finds it,
+        # pays the search, resolves nothing, and drops it again.
+        if self.index is not None and vector is not None:
+            await self.index.add(
+                principal.tenant_id, record.variant, record.request_hash, vector
+            )
 
     # -- admission control ----------------------------------------------------
 
@@ -602,6 +842,7 @@ class GatewayService:
             trace_id=trace_id,
             model=str(payload.get("model") or ""),
             request_hash=request_hash(payload),
+            variant=variant_hash(payload),
         )
 
     async def finish(
@@ -633,6 +874,7 @@ class GatewayService:
         self, candidates: list[BackendSpec], payload: dict, record: DecisionRecord,
         *, forward_usage: bool, started: float, headers: dict[str, str],
         principal: Principal, admission: Admission | None, lock: str | None = None,
+        vector: list[float] | None = None,
     ) -> AsyncIterator[bytes]:
         """Proxy a streaming completion, forwarding every chunk as it lands.
 
@@ -713,7 +955,9 @@ class GatewayService:
                 record.decision = "client_disconnect"
                 record.status_code = 499
             self._apply_outcome(record, outcome)
-            await self.store_in_cache(principal, record, outcome, lock)
+            # Scheduled, never awaited: this runs during teardown. See
+            # schedule_store for what awaiting here actually cost.
+            self.schedule_store(principal, record, outcome, lock, vector)
             await self.release_slot(principal, record)
             await self.finish(record, started, principal, admission)
 
@@ -736,6 +980,7 @@ class GatewayService:
     async def run_complete(
         self, candidates: list[BackendSpec], payload: dict, record: DecisionRecord,
         *, headers: dict[str, str], principal: Principal, lock: str | None = None,
+        vector: list[float] | None = None,
     ) -> dict:
         """Try each candidate in order until one answers.
 
@@ -769,7 +1014,7 @@ class GatewayService:
                 record.decision = "allow"
                 record.status_code = 200
                 self._apply_outcome(record, outcome)
-                await self.store_in_cache(principal, record, outcome, lock)
+                await self.store_in_cache(principal, record, outcome, lock, vector)
                 return body
 
             # A 429 is the backend saying it is out of capacity. Moving that load

@@ -1,0 +1,3 @@
+cache_keys=15
+semantic_partitions=1
+semantic_vectors=15

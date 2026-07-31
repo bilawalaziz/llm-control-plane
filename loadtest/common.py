@@ -48,6 +48,91 @@ PROMPTS: list[str] = [
 UNIQUE_PROMPTS = int(os.environ.get("LOADTEST_UNIQUE_PROMPTS", "0"))
 
 
+# Paraphrase families, for the semantic-cache campaign. Each entry is one
+# information need written five ways, so an exact-match cache sees five distinct
+# keys and a semantic cache should see one.
+#
+# This is the only workload in the repo where the *wording* is the variable
+# rather than the volume, and it has to be built rather than generated: the
+# "(variant N)" suffix that widens the pool above produces strings that are
+# ~0.99 similar to each other, so a semantic cache would collapse them all and
+# report a hit rate that measured the suffix rather than the feature.
+PARAPHRASE_FAMILIES: list[list[str]] = [
+    [
+        "In one sentence, what is a load balancer?",
+        "In one sentence, what does a load balancer do?",
+        "Briefly, what is a load balancer?",
+        "In one sentence, explain what load balancers are for.",
+        "What is a load balancer? Answer in one sentence.",
+    ],
+    [
+        "In one sentence, what is a circuit breaker in distributed systems?",
+        "In one sentence, what does a circuit breaker do in a distributed system?",
+        "Briefly, what is a distributed-systems circuit breaker?",
+        "In one sentence, explain the circuit breaker pattern.",
+        "What is a circuit breaker in distributed systems? One sentence please.",
+    ],
+    [
+        "In one sentence, what does a reverse proxy do?",
+        "In one sentence, what is a reverse proxy?",
+        "Briefly, what is the job of a reverse proxy?",
+        "In one sentence, explain what a reverse proxy is for.",
+        "What does a reverse proxy do? Answer in a single sentence.",
+    ],
+    [
+        "In one sentence, what is exponential backoff?",
+        "In one sentence, what does exponential backoff mean?",
+        "Briefly, what is exponential backoff?",
+        "In one sentence, explain the exponential backoff strategy.",
+        "What is exponential backoff? One sentence.",
+    ],
+    [
+        "In one sentence, what is a token bucket rate limiter?",
+        "In one sentence, how does a token bucket rate limiter work?",
+        "Briefly, what is a token bucket rate limiter?",
+        "In one sentence, explain token bucket rate limiting.",
+        "What is a token bucket rate limiter? Answer in one sentence.",
+    ],
+    [
+        "In one sentence, what is a read replica?",
+        "In one sentence, what does a read replica do?",
+        "Briefly, what is a read replica?",
+        "In one sentence, explain what read replicas are for.",
+        "What is a read replica? One sentence please.",
+    ],
+    [
+        "In one sentence, what is idempotency?",
+        "In one sentence, what does idempotent mean?",
+        "Briefly, what is idempotency?",
+        "In one sentence, explain the idea of idempotency.",
+        "What is idempotency? Answer in a single sentence.",
+    ],
+    [
+        "In one sentence, what is a bloom filter?",
+        "In one sentence, what does a bloom filter do?",
+        "Briefly, what is a bloom filter?",
+        "In one sentence, explain what bloom filters are for.",
+        "What is a bloom filter? One sentence.",
+    ],
+]
+
+# How many families the workload draws from, and how many wordings of each. The
+# product is the number of distinct cache keys; the first number alone is the
+# number of distinct *questions*, and the gap between them is exactly what the
+# semantic layer is being asked to close.
+PARAPHRASE_FAMILY_COUNT = int(os.environ.get("LOADTEST_FAMILIES", "8"))
+PARAPHRASE_PER_FAMILY = int(os.environ.get("LOADTEST_PARAPHRASES", "5"))
+
+
+def paraphrase_pool() -> list[str]:
+    families = PARAPHRASE_FAMILIES[:PARAPHRASE_FAMILY_COUNT]
+    return [
+        wording
+        for family in families
+        for wording in family[:PARAPHRASE_PER_FAMILY]
+    ]
+
+
 def prompt_pool() -> list[str]:
     """The corpus, widened to UNIQUE_PROMPTS distinct entries if asked.
 

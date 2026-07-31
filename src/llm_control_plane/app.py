@@ -38,7 +38,15 @@ TRACE_HEADER = "x-trace-id"
 # Whether this answer came from the cache. Stated on the response rather than
 # left to be inferred from latency, because a caller measuring the gateway needs
 # to be able to separate the two populations.
+#
+# Three values, not two: 'miss', 'hit' and 'semantic'. A semantic hit is not the
+# same promise as an exact one -- it is the answer to a question somebody judged
+# equivalent, and at the measured threshold roughly one in twenty of those
+# judgements is wrong on an adversarial set. A caller that cannot tell the two
+# apart cannot decide when to distrust an answer, so the distinction is on the
+# wire rather than in a metric only the operator can see.
 CACHE_HEADER = "x-lcp-cache"
+SIMILARITY_HEADER = "x-lcp-cache-similarity"
 
 
 class TraceMiddleware:
@@ -201,7 +209,7 @@ def create_app(
             rate = await service.check_rate(principal, record)
             service.validate(payload)
             candidates = service.select_candidates(payload, principal, record)
-            lookup = await service.lookup_cache(principal, record)
+            lookup = await service.lookup_cache(principal, record, payload)
             cached = lookup.hit
             admission = None
             if cached is None:
@@ -236,8 +244,13 @@ def create_app(
         forward_usage = bool((payload.get("stream_options") or {}).get("include_usage"))
 
         if cached is not None:
-            # Replayed in whichever shape the caller asked for. A hit is not a
-            # different kind of response, it is the same response sooner.
+            # Replayed in whichever shape the caller asked for. An exact hit is
+            # not a different kind of response, it is the same response sooner --
+            # but a semantic hit is a different promise, and says so.
+            cache_headers = {CACHE_HEADER: "semantic" if lookup.kind == "semantic"
+                             else "hit"}
+            if lookup.similarity is not None:
+                cache_headers[SIMILARITY_HEADER] = f"{lookup.similarity:.4f}"
             await service.release_slot(principal, record)
             await service.finish(record, started, principal, None)
             if wants_stream:
@@ -248,13 +261,13 @@ def create_app(
                         TRACE_HEADER: trace_id,
                         "cache-control": "no-cache",
                         "x-accel-buffering": "no",
-                        CACHE_HEADER: "hit",
+                        **cache_headers,
                         **rate.headers(),
                     },
                 )
             return JSONResponse(
                 cached.as_completion_body(request_id=f"chatcmpl-{trace_id}"),
-                headers={TRACE_HEADER: trace_id, CACHE_HEADER: "hit", **rate.headers()},
+                headers={TRACE_HEADER: trace_id, **cache_headers, **rate.headers()},
             )
         # Propagated upstream so a backend that also traces can be correlated
         # with the gateway's own decision-log row.
@@ -266,6 +279,7 @@ def create_app(
                     candidates, payload, record,
                     forward_usage=forward_usage, started=started, headers=upstream_headers,
                     principal=principal, admission=admission, lock=lookup.lock,
+                    vector=lookup.vector,
                 ),
                 media_type="text/event-stream",
                 headers={
@@ -282,6 +296,7 @@ def create_app(
             body = await service.run_complete(
                 candidates, payload, record,
                 headers=upstream_headers, principal=principal, lock=lookup.lock,
+                vector=lookup.vector,
             )
         except GatewayError as exc:
             record.decision = "upstream_error"
