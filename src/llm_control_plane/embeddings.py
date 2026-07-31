@@ -26,6 +26,24 @@ applied everywhere rather than a per-call argument.
 dot product, which is what makes an in-process search over the index affordable.
 Ollama already normalises, but relying on that would make the search silently
 wrong against any other embedding endpoint.
+
+**Text is lower-cased before it is sent, and that is not cosmetic.** Measured on
+this host against ``nomic-embed-text`` (nomic-bert, F16, Ollama 0.23.2): the
+GGUF tokeniser does not apply the uncased-BERT lowercasing normalisation, so
+**every capitalised token collapses to the same id**. ``"Cat"``, ``"Dog"``,
+``"Microsoft"`` and ``"Zanzibar"`` all return *byte-identical* vectors. Two
+prompts differing only in a capitalised entity are therefore the same string by
+the time the model sees them:
+
+    "What is the capital of Austria?"  vs  "What is the capital of Australia?"
+        as written   -> cosine 1.000000   (identical vectors)
+        lower-cased  -> cosine 0.779
+
+A semantic cache built on the raw text would serve the answer for Australia to a
+question about Austria **at any threshold**, because no threshold can separate
+two identical vectors. ``self_check`` exists so that this cannot come back
+silently: it is the one failure in this module that produces confident, wrong
+answers rather than no answers.
 """
 
 from __future__ import annotations
@@ -102,11 +120,16 @@ class EmbeddingClient:
 
     def __init__(
         self, base_url: str, model: str, *, timeout_s: float = 5.0,
-        prefix: str = "search_query: ", client: httpx.AsyncClient | None = None,
+        prefix: str = "search_query: ", lowercase: bool = True,
+        client: httpx.AsyncClient | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.prefix = prefix
+        # Required for this model; see the module docstring. Configurable because
+        # it is wrong for a *cased* embedding model, where capitalisation carries
+        # meaning the model was trained to use.
+        self.lowercase = lowercase
         self.timeout_s = timeout_s
         self._client = client or httpx.AsyncClient(
             base_url=self.base_url,
@@ -117,6 +140,15 @@ class EmbeddingClient:
 
     async def aclose(self) -> None:
         await self._client.aclose()
+
+    def prepare(self, text: str) -> str:
+        """The exact string the model will see.
+
+        One place, so the prefix and the case normalisation cannot be applied to
+        one side of a comparison and not the other -- which would not fail, it
+        would just quietly stop matching.
+        """
+        return self.prefix + (text.lower() if self.lowercase else text)
 
     async def embed(self, text: str) -> list[float] | None:
         """Unit-normalised embedding of ``text``, or ``None`` if unavailable.
@@ -129,7 +161,7 @@ class EmbeddingClient:
         started = time.perf_counter()
         try:
             response = await self._client.post(
-                "/api/embed", json={"model": self.model, "input": self.prefix + text}
+                "/api/embed", json={"model": self.model, "input": self.prepare(text)}
             )
             if response.status_code >= 400:
                 # A 404 here almost always means the model was never pulled, and
@@ -175,3 +207,34 @@ class EmbeddingClient:
         short arm reports the model load as the semantic cache's cost.
         """
         return await self.embed("warm") is not None
+
+    # Two prompts a working embedding model must tell apart. Deliberately the
+    # shape the tokeniser defect destroys: identical but for one capitalised
+    # entity, which is also the shape a cache confuses most expensively.
+    CANARY_A = "What is the capital of Austria?"
+    CANARY_B = "What is the capital of Australia?"
+    # Comfortably above the 0.779 the working configuration measures for this
+    # pair, and far below the 1.000000 the broken one returns. It is a
+    # smoke test for a collapsed tokeniser, not a quality bar.
+    CANARY_CEILING = 0.99
+
+    async def self_check(self) -> tuple[bool, float | None]:
+        """Does this backend actually distinguish two near-identical prompts?
+
+        Returns (ok, similarity). ``None`` similarity means the check could not
+        run at all, which is a different thing from failing it.
+
+        This exists because the failure it detects is **silent and confident**.
+        On this host the tokeniser maps every capitalised token to one id, so
+        "capital of Austria" and "capital of Australia" embed identically -- and
+        a cache would then serve one answer for the other at *any* threshold,
+        with a 200 and nothing in the response to say so. Every other failure in
+        this module degrades to "no semantic lookup"; only this one produces
+        wrong answers, so only this one needs a probe rather than a metric.
+        """
+        first = await self.embed(self.CANARY_A)
+        second = await self.embed(self.CANARY_B)
+        if first is None or second is None:
+            return False, None
+        similarity = sum(x * y for x, y in zip(first, second, strict=True))
+        return similarity < self.CANARY_CEILING, similarity

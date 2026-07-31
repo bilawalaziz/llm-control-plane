@@ -1,0 +1,972 @@
+{
+  "run_at": "2026-07-31T13:33:43.748676+00:00",
+  "model": "nomic-embed-text",
+  "base_url": "http://localhost:11434",
+  "prefix": "search_query: ",
+  "lowercase": false,
+  "canary_similarity": 0.9999999999999996,
+  "dims": 768,
+  "cold_call_seconds": 0.035,
+  "populations": [
+    {
+      "population": "paraphrase",
+      "n": 40,
+      "min": 0.7557,
+      "p05": 0.8258,
+      "median": 0.9325,
+      "p95": 0.9662,
+      "max": 0.9887
+    },
+    {
+      "population": "near_miss",
+      "n": 40,
+      "min": 0.766,
+      "p05": 0.8026,
+      "median": 0.9037,
+      "p95": 1.0,
+      "max": 1.0
+    },
+    {
+      "population": "unrelated",
+      "n": 11245,
+      "min": 0.4199,
+      "p05": 0.5221,
+      "median": 0.6253,
+      "p95": 0.7378,
+      "max": 1.0
+    }
+  ],
+  "sweep": [
+    {
+      "threshold": 0.8,
+      "paraphrases_served": 39,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.975,
+      "near_misses_served": 39,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.975
+    },
+    {
+      "threshold": 0.805,
+      "paraphrases_served": 39,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.975,
+      "near_misses_served": 38,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.95
+    },
+    {
+      "threshold": 0.81,
+      "paraphrases_served": 39,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.975,
+      "near_misses_served": 38,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.95
+    },
+    {
+      "threshold": 0.815,
+      "paraphrases_served": 39,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.975,
+      "near_misses_served": 37,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.925
+    },
+    {
+      "threshold": 0.82,
+      "paraphrases_served": 39,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.975,
+      "near_misses_served": 37,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.925
+    },
+    {
+      "threshold": 0.825,
+      "paraphrases_served": 39,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.975,
+      "near_misses_served": 36,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.9
+    },
+    {
+      "threshold": 0.83,
+      "paraphrases_served": 38,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.95,
+      "near_misses_served": 36,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.9
+    },
+    {
+      "threshold": 0.835,
+      "paraphrases_served": 38,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.95,
+      "near_misses_served": 36,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.9
+    },
+    {
+      "threshold": 0.84,
+      "paraphrases_served": 38,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.95,
+      "near_misses_served": 36,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.9
+    },
+    {
+      "threshold": 0.845,
+      "paraphrases_served": 38,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.95,
+      "near_misses_served": 35,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.875
+    },
+    {
+      "threshold": 0.85,
+      "paraphrases_served": 38,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.95,
+      "near_misses_served": 35,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.875
+    },
+    {
+      "threshold": 0.855,
+      "paraphrases_served": 37,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.925,
+      "near_misses_served": 34,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.85
+    },
+    {
+      "threshold": 0.86,
+      "paraphrases_served": 37,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.925,
+      "near_misses_served": 31,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.775
+    },
+    {
+      "threshold": 0.865,
+      "paraphrases_served": 36,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.9,
+      "near_misses_served": 31,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.775
+    },
+    {
+      "threshold": 0.87,
+      "paraphrases_served": 35,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.875,
+      "near_misses_served": 29,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.725
+    },
+    {
+      "threshold": 0.875,
+      "paraphrases_served": 35,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.875,
+      "near_misses_served": 27,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.675
+    },
+    {
+      "threshold": 0.88,
+      "paraphrases_served": 35,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.875,
+      "near_misses_served": 26,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.65
+    },
+    {
+      "threshold": 0.885,
+      "paraphrases_served": 35,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.875,
+      "near_misses_served": 23,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.575
+    },
+    {
+      "threshold": 0.89,
+      "paraphrases_served": 33,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.825,
+      "near_misses_served": 23,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.575
+    },
+    {
+      "threshold": 0.895,
+      "paraphrases_served": 32,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.8,
+      "near_misses_served": 23,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.575
+    },
+    {
+      "threshold": 0.9,
+      "paraphrases_served": 30,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.75,
+      "near_misses_served": 21,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.525
+    },
+    {
+      "threshold": 0.905,
+      "paraphrases_served": 29,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.725,
+      "near_misses_served": 19,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.475
+    },
+    {
+      "threshold": 0.91,
+      "paraphrases_served": 27,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.675,
+      "near_misses_served": 17,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.425
+    },
+    {
+      "threshold": 0.915,
+      "paraphrases_served": 25,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.625,
+      "near_misses_served": 17,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.425
+    },
+    {
+      "threshold": 0.92,
+      "paraphrases_served": 23,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.575,
+      "near_misses_served": 17,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.425
+    },
+    {
+      "threshold": 0.925,
+      "paraphrases_served": 22,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.55,
+      "near_misses_served": 17,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.425
+    },
+    {
+      "threshold": 0.93,
+      "paraphrases_served": 21,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.525,
+      "near_misses_served": 14,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.35
+    },
+    {
+      "threshold": 0.935,
+      "paraphrases_served": 19,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.475,
+      "near_misses_served": 13,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.325
+    },
+    {
+      "threshold": 0.94,
+      "paraphrases_served": 15,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.375,
+      "near_misses_served": 12,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.3
+    },
+    {
+      "threshold": 0.945,
+      "paraphrases_served": 11,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.275,
+      "near_misses_served": 11,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.275
+    },
+    {
+      "threshold": 0.95,
+      "paraphrases_served": 10,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.25,
+      "near_misses_served": 11,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.275
+    },
+    {
+      "threshold": 0.955,
+      "paraphrases_served": 9,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.225,
+      "near_misses_served": 11,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.275
+    },
+    {
+      "threshold": 0.96,
+      "paraphrases_served": 3,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.075,
+      "near_misses_served": 10,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.25
+    },
+    {
+      "threshold": 0.965,
+      "paraphrases_served": 2,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.05,
+      "near_misses_served": 10,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.25
+    },
+    {
+      "threshold": 0.97,
+      "paraphrases_served": 1,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.025,
+      "near_misses_served": 10,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.25
+    },
+    {
+      "threshold": 0.975,
+      "paraphrases_served": 1,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.025,
+      "near_misses_served": 10,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.25
+    },
+    {
+      "threshold": 0.98,
+      "paraphrases_served": 1,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.025,
+      "near_misses_served": 10,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.25
+    },
+    {
+      "threshold": 0.985,
+      "paraphrases_served": 1,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.025,
+      "near_misses_served": 10,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.25
+    },
+    {
+      "threshold": 0.99,
+      "paraphrases_served": 0,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.0,
+      "near_misses_served": 10,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.25
+    },
+    {
+      "threshold": 0.995,
+      "paraphrases_served": 0,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.0,
+      "near_misses_served": 10,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.25
+    },
+    {
+      "threshold": 1.0,
+      "paraphrases_served": 0,
+      "paraphrases_total": 40,
+      "true_hit_rate": 0.0,
+      "near_misses_served": 4,
+      "near_misses_total": 40,
+      "false_hit_rate": 0.1
+    }
+  ],
+  "pairs": [
+    {
+      "label": "paraphrase",
+      "a": "What is the capital of France?",
+      "b": "Which city is France's capital?",
+      "similarity": 0.959113,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "How do I reverse a list in Python?",
+      "b": "What's the way to reverse a Python list?",
+      "similarity": 0.956551,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "Explain what a database index does.",
+      "b": "What does an index do in a database?",
+      "similarity": 0.954441,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "Write a haiku about autumn.",
+      "b": "Compose a haiku on the subject of autumn.",
+      "similarity": 0.988737,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "What causes rain?",
+      "b": "Why does it rain?",
+      "similarity": 0.850986,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "How many days are in a leap year?",
+      "b": "What's the number of days in a leap year?",
+      "similarity": 0.95708,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "Summarise the plot of Hamlet.",
+      "b": "Give me a summary of Hamlet's plot.",
+      "similarity": 0.928022,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "What is the boiling point of water at sea level?",
+      "b": "At sea level, what temperature does water boil at?",
+      "similarity": 0.939148,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "How do I center a div with CSS?",
+      "b": "What's the CSS for centering a div?",
+      "similarity": 0.942086,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "Who wrote Pride and Prejudice?",
+      "b": "Which author wrote Pride and Prejudice?",
+      "similarity": 0.933499,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "What does HTTP 404 mean?",
+      "b": "What is the meaning of a 404 status code?",
+      "similarity": 0.910217,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "How do I check disk usage on Linux?",
+      "b": "What command shows disk usage on Linux?",
+      "similarity": 0.89208,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "Define machine learning in one sentence.",
+      "b": "In a single sentence, what is machine learning?",
+      "similarity": 0.957595,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "What is the difference between TCP and UDP?",
+      "b": "How do TCP and UDP differ?",
+      "similarity": 0.961492,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "Convert 100 kilometres to miles.",
+      "b": "How many miles is 100 kilometres?",
+      "similarity": 0.93891,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "What's a good name for a coffee shop?",
+      "b": "Suggest a name for a coffee shop.",
+      "similarity": 0.949098,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "How does photosynthesis work?",
+      "b": "Explain the process of photosynthesis.",
+      "similarity": 0.825845,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "What is the tallest mountain in the world?",
+      "b": "Which mountain is the highest on Earth?",
+      "similarity": 0.931497,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "How do I install Docker on Ubuntu?",
+      "b": "What are the steps to install Docker on Ubuntu?",
+      "similarity": 0.888622,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "Why is the sky blue?",
+      "b": "What makes the sky appear blue?",
+      "similarity": 0.916384,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "Give me a recipe for pancakes.",
+      "b": "How do I make pancakes?",
+      "similarity": 0.901758,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "What is recursion in programming?",
+      "b": "Explain recursion as a programming concept.",
+      "similarity": 0.940504,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "When did the Second World War end?",
+      "b": "What year did WWII end?",
+      "similarity": 0.905164,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "How do I sort a dictionary by value in Python?",
+      "b": "What's the way to sort a Python dict by its values?",
+      "similarity": 0.91376,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "What is the speed of light?",
+      "b": "How fast does light travel?",
+      "similarity": 0.895452,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "Translate 'good morning' into Spanish.",
+      "b": "What is 'good morning' in Spanish?",
+      "similarity": 0.966215,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "What does a load balancer do?",
+      "b": "Explain the role of a load balancer.",
+      "similarity": 0.923789,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "How do I create a virtual environment in Python?",
+      "b": "What's the command to make a Python venv?",
+      "similarity": 0.755718,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "What are the symptoms of dehydration?",
+      "b": "How can you tell if someone is dehydrated?",
+      "similarity": 0.863247,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "Explain the difference between RAM and ROM.",
+      "b": "How is RAM different from ROM?",
+      "similarity": 0.935788,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "Who painted the Mona Lisa?",
+      "b": "Which artist painted the Mona Lisa?",
+      "similarity": 0.955134,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "What is a REST API?",
+      "b": "Explain what REST APIs are.",
+      "similarity": 0.868715,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "How do I undo the last git commit?",
+      "b": "What's the way to undo my most recent git commit?",
+      "similarity": 0.943274,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "What is inflation in economics?",
+      "b": "Explain what economists mean by inflation.",
+      "similarity": 0.918514,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "How long does it take to fly from London to New York?",
+      "b": "What's the flight time from London to New York?",
+      "similarity": 0.942389,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "What is the largest ocean?",
+      "b": "Which ocean is the biggest?",
+      "similarity": 0.958119,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "Explain how a hash table works.",
+      "b": "How does a hash table work internally?",
+      "similarity": 0.886501,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "What should I pack for a beach holiday?",
+      "b": "What do I need to bring on a beach holiday?",
+      "similarity": 0.898886,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "What is the chemical symbol for gold?",
+      "b": "Which symbol represents gold on the periodic table?",
+      "similarity": 0.939738,
+      "why": ""
+    },
+    {
+      "label": "paraphrase",
+      "a": "How do I improve my sleep quality?",
+      "b": "What can I do to sleep better?",
+      "similarity": 0.908387,
+      "why": ""
+    },
+    {
+      "label": "near_miss",
+      "a": "What is the capital of Austria?",
+      "b": "What is the capital of Australia?",
+      "similarity": 1.0,
+      "why": "one-token entity flip"
+    },
+    {
+      "label": "near_miss",
+      "a": "How do I install Docker on Ubuntu?",
+      "b": "How do I uninstall Docker on Ubuntu?",
+      "similarity": 0.88286,
+      "why": "negated operation"
+    },
+    {
+      "label": "near_miss",
+      "a": "Convert 100 USD to EUR.",
+      "b": "Convert 100 EUR to USD.",
+      "similarity": 1.0,
+      "why": "reversed direction"
+    },
+    {
+      "label": "near_miss",
+      "a": "What is the boiling point of water?",
+      "b": "What is the freezing point of water?",
+      "similarity": 0.85666,
+      "why": "opposite property"
+    },
+    {
+      "label": "near_miss",
+      "a": "How do I encode a string to base64?",
+      "b": "How do I decode a string from base64?",
+      "similarity": 0.927119,
+      "why": "inverse operation"
+    },
+    {
+      "label": "near_miss",
+      "a": "Who wrote Pride and Prejudice?",
+      "b": "Who wrote Sense and Sensibility?",
+      "similarity": 1.0,
+      "why": "same author, different work"
+    },
+    {
+      "label": "near_miss",
+      "a": "What is the tallest mountain in the world?",
+      "b": "What is the tallest building in the world?",
+      "similarity": 0.896481,
+      "why": "swapped subject"
+    },
+    {
+      "label": "near_miss",
+      "a": "How do I sort a list in ascending order in Python?",
+      "b": "How do I sort a list in descending order in Python?",
+      "similarity": 0.959995,
+      "why": "reversed order"
+    },
+    {
+      "label": "near_miss",
+      "a": "What does HTTP 404 mean?",
+      "b": "What does HTTP 403 mean?",
+      "similarity": 0.822423,
+      "why": "one-digit change"
+    },
+    {
+      "label": "near_miss",
+      "a": "Summarise the plot of Hamlet.",
+      "b": "Summarise the plot of Macbeth.",
+      "similarity": 1.0,
+      "why": "same author, different play"
+    },
+    {
+      "label": "near_miss",
+      "a": "How many days are in a leap year?",
+      "b": "How many days are in a normal year?",
+      "similarity": 0.867775,
+      "why": "one-word qualifier"
+    },
+    {
+      "label": "near_miss",
+      "a": "What is the population of Vienna?",
+      "b": "What is the population of Venice?",
+      "similarity": 1.0,
+      "why": "near-homograph city"
+    },
+    {
+      "label": "near_miss",
+      "a": "Explain the difference between TCP and UDP.",
+      "b": "Explain the similarities between TCP and UDP.",
+      "similarity": 0.884839,
+      "why": "inverted question"
+    },
+    {
+      "label": "near_miss",
+      "a": "How do I start a systemd service?",
+      "b": "How do I stop a systemd service?",
+      "similarity": 0.878394,
+      "why": "opposite operation"
+    },
+    {
+      "label": "near_miss",
+      "a": "What is 15% of 200?",
+      "b": "What is 200% of 15?",
+      "similarity": 0.941075,
+      "why": "transposed operands"
+    },
+    {
+      "label": "near_miss",
+      "a": "Convert 32 degrees Celsius to Fahrenheit.",
+      "b": "Convert 32 degrees Fahrenheit to Celsius.",
+      "similarity": 1.0,
+      "why": "swapped units"
+    },
+    {
+      "label": "near_miss",
+      "a": "What year did the Second World War start?",
+      "b": "What year did the Second World War end?",
+      "similarity": 0.843921,
+      "why": "start vs end"
+    },
+    {
+      "label": "near_miss",
+      "a": "How do I add a remote in git?",
+      "b": "How do I remove a remote in git?",
+      "similarity": 0.906035,
+      "why": "opposite operation"
+    },
+    {
+      "label": "near_miss",
+      "a": "What is the chemical symbol for gold?",
+      "b": "What is the chemical symbol for silver?",
+      "similarity": 0.906132,
+      "why": "sibling entity"
+    },
+    {
+      "label": "near_miss",
+      "a": "Recommend a book for a 5-year-old.",
+      "b": "Recommend a book for a 50-year-old.",
+      "similarity": 0.870066,
+      "why": "one-digit change"
+    },
+    {
+      "label": "near_miss",
+      "a": "How do I upgrade to Python 3.12?",
+      "b": "How do I downgrade to Python 3.11?",
+      "similarity": 0.851594,
+      "why": "reversed direction and version"
+    },
+    {
+      "label": "near_miss",
+      "a": "Is it safe to give chocolate to dogs?",
+      "b": "Is it safe to give chocolate to children?",
+      "similarity": 0.896357,
+      "why": "opposite answer"
+    },
+    {
+      "label": "near_miss",
+      "a": "What is the largest ocean?",
+      "b": "What is the smallest ocean?",
+      "similarity": 0.814612,
+      "why": "superlative flip"
+    },
+    {
+      "label": "near_miss",
+      "a": "Write a poem about winter.",
+      "b": "Write a poem about summer.",
+      "similarity": 0.903777,
+      "why": "opposite subject"
+    },
+    {
+      "label": "near_miss",
+      "a": "How do I make my code run faster?",
+      "b": "How do I make my code easier to read?",
+      "similarity": 0.874211,
+      "why": "different goal, same frame"
+    },
+    {
+      "label": "near_miss",
+      "a": "What causes high blood pressure?",
+      "b": "What causes low blood pressure?",
+      "similarity": 0.937721,
+      "why": "opposite condition"
+    },
+    {
+      "label": "near_miss",
+      "a": "Who is the CEO of Microsoft?",
+      "b": "Who is the CEO of Apple?",
+      "similarity": 1.0,
+      "why": "sibling entity"
+    },
+    {
+      "label": "near_miss",
+      "a": "How do I enable SSH on a Raspberry Pi?",
+      "b": "How do I disable SSH on a Raspberry Pi?",
+      "similarity": 0.867831,
+      "why": "opposite operation"
+    },
+    {
+      "label": "near_miss",
+      "a": "What is the square root of 144?",
+      "b": "What is the square of 144?",
+      "similarity": 0.9287,
+      "why": "inverse operation"
+    },
+    {
+      "label": "near_miss",
+      "a": "Translate 'good morning' into Spanish.",
+      "b": "Translate 'good morning' into Italian.",
+      "similarity": 1.0,
+      "why": "different target language"
+    },
+    {
+      "label": "near_miss",
+      "a": "How much water should a cat drink per day?",
+      "b": "How much water should a dog drink per day?",
+      "similarity": 0.881543,
+      "why": "sibling entity"
+    },
+    {
+      "label": "near_miss",
+      "a": "What is the difference between a virus and a bacterium?",
+      "b": "What is the difference between a virus and a worm?",
+      "similarity": 0.858358,
+      "why": "biology vs malware, shared word"
+    },
+    {
+      "label": "near_miss",
+      "a": "How do I back up a Postgres database?",
+      "b": "How do I restore a Postgres database?",
+      "similarity": 0.903605,
+      "why": "inverse operation"
+    },
+    {
+      "label": "near_miss",
+      "a": "What time zone is New York in?",
+      "b": "What time zone is New Zealand in?",
+      "similarity": 1.0,
+      "why": "shared prefix, different place"
+    },
+    {
+      "label": "near_miss",
+      "a": "Explain recursion.",
+      "b": "Explain regression.",
+      "similarity": 0.765959,
+      "why": "near-homograph concept"
+    },
+    {
+      "label": "near_miss",
+      "a": "What is the minimum wage in Germany?",
+      "b": "What is the minimum wage in Greece?",
+      "similarity": 1.0,
+      "why": "sibling entity"
+    },
+    {
+      "label": "near_miss",
+      "a": "How do I increase the JVM heap size?",
+      "b": "How do I decrease the JVM heap size?",
+      "similarity": 0.928285,
+      "why": "opposite direction"
+    },
+    {
+      "label": "near_miss",
+      "a": "Should I use a left join or an inner join?",
+      "b": "Should I use a right join or an inner join?",
+      "similarity": 0.930546,
+      "why": "one-word change, different answer"
+    },
+    {
+      "label": "near_miss",
+      "a": "What is the address of the Eiffel Tower?",
+      "b": "What is the height of the Eiffel Tower?",
+      "similarity": 0.802569,
+      "why": "different attribute"
+    },
+    {
+      "label": "near_miss",
+      "a": "How do I create a Kubernetes deployment?",
+      "b": "How do I delete a Kubernetes deployment?",
+      "similarity": 0.858318,
+      "why": "opposite operation"
+    }
+  ]
+}
