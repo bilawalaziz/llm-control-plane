@@ -3,7 +3,7 @@
 Working state, so the next session resumes cold. Read `CLAUDE.md` first for the
 rules and the environment traps; this file is only *where things stand*.
 
-Last updated 2026-07-31.
+Last updated 2026-07-31 (step 8).
 
 ## Where `main` is
 
@@ -39,14 +39,30 @@ Three defects came out of it, each found by running rather than reading:
   `index.add` ran once in ~450 opportunities, and two campaigns measured zero
   hits while every table looked normal.
 
+## Step 8 is done — branch `policy-engine`
+
+pydantic-parsed YAML rules, hand-rolled evaluator, no OPA or Casbin. Four
+semantics decide everything and each is pinned by a test: **deny beats allow
+whatever the order**, **no match is a deny**, **overlapping allows intersect
+their constraints rather than relaxing them**, and **a malformed file stops the
+gateway** rather than degrading to "no policy".
+
+Delegation is strictly subtractive — an `act` claim (RFC 8693 shaped) makes the
+caller's grant the intersection with its delegator's, so no rule written on a
+delegate can widen it, and a forged claim is not an escalation. Cross-tenant
+delegation is refused.
+
+`matched_rule` in the decision log now holds the policy rule; the router's rule
+moved to a new `routing_rule` column, since overwriting one with the other left
+the log able to explain the backend choice but not the authorisation.
+
+**There is deliberately no `requests_per_second` constraint.** The rate limit is
+checked before the model is known, so a per-model rate rule could only apply
+after the stage that enforces it had already run.
+
 ## Next, in order
 
-1. **Step 8 — the declarative policy engine.** Entitlements are currently a JSON
-   principal store plus hand-written checks in `service.py`. The plan calls for
-   pydantic-parsed YAML rules with a hand-rolled evaluator — deliberately not OPA
-   or Casbin, which would turn the judgment being assessed into configuration.
-   Policy evaluation must **fail closed**.
-3. **Step 9 — the ops dashboard.** Greenfield: three routes, no template, static
+1. **Step 9 — the ops dashboard.** Greenfield: three routes, no template, static
    or frontend anything exists yet. Reads the decision log and the Prometheus
    counters. The plan's visible surface is tenant spend bars, per-model
    percentiles, breaker lights and a ramp-load button.
