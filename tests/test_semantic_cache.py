@@ -69,6 +69,31 @@ def _teach(stub: StubBackend, **texts: list[float]) -> None:
         stub.vectors[f"user: {text}".lower()] = vector
 
 
+async def _await_indexed_vectors(timeout: float = 5.0) -> int:
+    """Vectors visible in Redis, polled until they appear or time runs out.
+
+    The store is scheduled rather than awaited, so "not there yet" is a normal
+    transient state -- the same reason ``db_reader`` polls for decision rows.
+    """
+    import asyncio
+    import time
+
+    from redis.asyncio import Redis
+
+    probe = Redis.from_url(REDIS_URL, decode_responses=True)
+    try:
+        deadline = time.monotonic() + timeout
+        while True:
+            total = 0
+            async for key in probe.scan_iter(match="lcp:semantic:*:vec"):
+                total += await probe.hlen(key)
+            if total or time.monotonic() > deadline:
+                return total
+            await asyncio.sleep(0.05)
+    finally:
+        await probe.aclose()
+
+
 @pytest.fixture(autouse=True)
 def _clear_semantic_index():
     """The index outlives the process, like the response cache does.
@@ -170,6 +195,51 @@ async def test_an_exact_hit_is_still_labelled_exact(stub: StubBackend, db_reader
     rows = await db_reader(trace_id)
     assert rows[0]["cache_kind"] == "exact"
     assert rows[0]["similarity"] is None
+
+
+async def test_a_streaming_answer_reaches_the_index(stub: StubBackend):
+    """A streamed answer must end up in the index, not only in the answer store.
+
+    **This test does not reproduce the failure it guards against, and saying so
+    is the point.** Under load, awaiting the store in the streaming generator's
+    ``finally`` meant ``cache.put`` issued its Redis SET and then went no
+    further: the exact cache filled up and looked perfectly healthy while
+    ``index.add``, the next statement, ran once in roughly 450 opportunities.
+    Two full campaigns measured zero semantic hits because of it.
+
+    Run here, with one request and a client that reads the stream to completion,
+    the teardown is never interrupted and the old code passes too -- verified by
+    restoring it. So this pins the *property* (a streamed answer is indexed) and
+    the campaign's key counts are the evidence for the fix. A test that passes
+    on the broken code is worth having only if it is honest about that.
+    """
+    _teach(stub, **{ASKED: NEAR_A, PARAPHRASE: NEAR_B})
+    spec = spec_for(stub, "only", model="stub-model")
+
+    async for client, _app in make_gateway(_settings(stub), [spec]):
+        async with client.stream(
+            "POST", "/v1/chat/completions", json={**_body(ASKED), "stream": True}
+        ) as response:
+            assert response.headers["x-lcp-cache"] == "miss"
+            async for _ in response.aiter_bytes():
+                pass
+
+        # Read Redis on the test's own connection rather than the service's.
+        # The gateway's client belongs to the server thread's event loop, and
+        # the store is now a task on that loop -- so this polls for the effect
+        # instead of awaiting the task, which is also exactly how the campaign
+        # caught the bug: by counting keys from outside the process.
+        indexed = await _await_indexed_vectors(timeout=5.0)
+        assert indexed > 0, (
+            "a streamed answer was cached but never indexed -- the store was "
+            "cancelled with the request scope"
+        )
+
+        # And the paraphrase is served from it, which is the behaviour the
+        # index existing is supposed to buy.
+        second = await client.post("/v1/chat/completions", json=_body(PARAPHRASE))
+        assert second.headers["x-lcp-cache"] == "semantic"
+        assert stub.call_count == 1
 
 
 # -- what must not be served -------------------------------------------------
