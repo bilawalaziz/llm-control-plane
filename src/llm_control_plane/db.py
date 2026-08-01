@@ -46,7 +46,18 @@ decision_log = Table(
     Column("ts", DateTime(timezone=True), nullable=False),
     Column("principal", String(128), nullable=False),
     Column("tenant_id", String(128), nullable=False),
+    # What actually generated the tokens. Set from the backend that answered,
+    # not from the request, because every number derived from this row -- cost,
+    # quota settlement, per-model percentiles -- is a property of the model that
+    # did the work. A request can reach a different model than it named by
+    # failing over, by being shed, or by not naming one at all.
     Column("model", String(128), nullable=False),
+    # What the caller asked for, or NULL if it asked for nothing and left the
+    # choice to the routing policy. Its own column rather than something to be
+    # parsed back out of `routing_rule`: that string does carry
+    # "explicit-model:phi3:mini", but recovering the name means splitting on a
+    # colon the name itself contains.
+    Column("requested_model", String(128), nullable=True),
     Column("backend", String(64), nullable=True),
     Column("tokens_in", Integer, nullable=False, default=0),
     Column("tokens_out", Integer, nullable=False, default=0),
@@ -100,6 +111,7 @@ class DecisionRecord:
     principal: str = "anonymous"
     tenant_id: str = "anonymous"
     model: str = ""
+    requested_model: str | None = None
     backend: str | None = None
     tokens_in: int = 0
     tokens_out: int = 0
