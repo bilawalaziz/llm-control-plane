@@ -64,7 +64,7 @@ from .metrics import (
     UPSTREAM_LATENCY,
     USD_SPEND,
 )
-from .policy import Constraints, PolicyEngine
+from .policy import Constraints, PolicyEngine, PolicyError
 from .principals import Principal, PrincipalStore
 from .quota import QuotaDecision, QuotaLedger
 from .ratelimit import RateDecision, RateLimiter
@@ -1411,8 +1411,28 @@ def load_policy(settings: Settings) -> PolicyEngine | None:
     per-principal allow-list still works; malformed is a deployment whose rules
     cannot be trusted, and starting anyway would mean serving traffic under
     whatever the last valid state happened to be.
+
+    An unset setting is a third case and belongs with *absent*, but it does not
+    arrive that way: ``Path("")`` is ``Path(".")``, which exists, so a blank
+    ``LCP_POLICY_FILE`` sent the loader off to parse the working directory and
+    the gateway died on ``IsADirectoryError``. Blank is normalised here. A path
+    that is set but is not a file stays fatal -- someone meant to point this at
+    rules, and quietly falling back to the allow-list would grant exactly the
+    silent degradation ``from_file`` refuses.
     """
-    path = Path(settings.policy_file)
+    configured = (settings.policy_file or "").strip()
+    if not configured:
+        log.info(
+            "no policy file configured; using the per-principal allow-list in %s",
+            settings.principals_file,
+        )
+        return None
+    path = Path(configured)
+    if path.exists() and not path.is_file():
+        raise PolicyError(
+            f"policy file {path} is a directory, not a file. Set LCP_POLICY_FILE "
+            f"to a policy document or leave it empty to use the allow-list."
+        )
     if not path.exists():
         log.info(
             "no policy file at %s; using the per-principal allow-list in %s",
