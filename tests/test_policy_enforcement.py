@@ -252,6 +252,32 @@ def test_an_absent_policy_file_falls_back_rather_than_denying(tmp_path):
     assert load_policy(settings) is None
 
 
+def test_an_unset_policy_file_is_absent_rather_than_the_working_directory():
+    """``Path("")`` is ``Path(".")``, and the working directory exists.
+
+    So a blank ``LCP_POLICY_FILE`` passed the "does it exist" check, went on to
+    read the current directory as a policy document, and killed the gateway at
+    startup with ``IsADirectoryError``. The note telling operators to use a
+    named-but-absent path was a workaround for this line.
+    """
+    from llm_control_plane.service import load_policy
+
+    for blank in ("", "   "):
+        assert load_policy(_settings(blank)) is None
+
+
+def test_a_policy_path_that_is_a_directory_stops_the_gateway(tmp_path):
+    """Set-but-unusable is a misconfiguration, not a deployment without policy.
+
+    Falling back to the allow-list here would be the silent degradation that
+    ``from_file`` refuses for a malformed file, reached by a different route.
+    """
+    from llm_control_plane.service import load_policy
+
+    with pytest.raises(PolicyError, match="is a directory"):
+        load_policy(_settings(str(tmp_path)))
+
+
 async def test_the_legacy_allow_list_still_works_without_a_policy_file(
     stub: StubBackend, tmp_path
 ):

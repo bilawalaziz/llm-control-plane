@@ -180,13 +180,37 @@ Use `--rebuild` on an archive to replay a report without spending GPU time.
    that passes, and per the section above that is a hardware question rather
    than a search problem.
 
+## Open defects
+
+One line each, written when found and ticked when fixed. A finding that lives
+only in a session's context is lost when the session ends.
+
+- [x] `release_slot` awaits Redis inside the streaming teardown, so a client
+      disconnect cancels it and **`finish` never runs**: no decision row, no
+      latency metric, and no quota settlement — `service.py:1222`
+- [x] A disconnected request's quota reservation is therefore never returned;
+      `schedule_settlement` is cancellation-proof but is called from the code
+      that gets skipped
+- [x] The in-flight counter's TTL is refreshed on every acquire, so an abandoned
+      slot drains only for an *idle* tenant; `concurrency.py`'s docstring and
+      `test_an_abandoned_counter_drains_rather_than_leaking` both claim it always
+      drains — documented and pinned by a test, the behaviour itself is
+      deliberate
+- [x] `Path("")` is `Path(".")`, so a blank `LCP_POLICY_FILE` parses the working
+      directory instead of falling back to the allow-list — `service.py:1366`
+- [x] `config/principals.example.json` grants `mistral:latest`, which is no
+      longer a backend
+- [x] Nothing checks a principal's `allowed_models` against the models the
+      backends actually serve, so a stale grant surfaces as a 404 at request
+      time — which is how the example above stayed wrong
+
 ## Known gaps carried forward
 
 - **Cost attribution is fixed as of 2026-08-01** — see the section below. The
   gap recorded here (failover pricing) turned out to be one of three.
-- **`Path("")` is `Path(".")`, which exists.** A blank `LCP_POLICY_FILE` makes
-  the loader try to parse the working directory instead of falling back to the
-  allow-list. Use a named-but-absent path until this is guarded.
+- **~~`Path("")` is `Path(".")`~~ — guarded as of 2026-08-01.** Blank is
+  normalised to absent; a path that is set but is not a file is fatal. The
+  workaround (use a named-but-absent path) is no longer needed.
 
 - **`decision_log` has no migration tooling.** A new column needs a manual
   `ALTER TABLE … ADD COLUMN IF NOT EXISTS` on any existing database; `attempts`

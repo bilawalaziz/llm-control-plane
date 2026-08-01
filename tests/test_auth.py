@@ -8,6 +8,7 @@ not refused anything -- it has paid for the request and then hidden the answer.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 
 import jwt
 import pytest
@@ -16,7 +17,7 @@ from llm_control_plane.auth import issue_token
 from llm_control_plane.config import Settings
 from llm_control_plane.principals import PrincipalStore
 
-from .conftest import TEST_DATABASE_URL, make_gateway
+from .conftest import TEST_DATABASE_URL, make_gateway, spec_for
 
 PRINCIPALS = [
     {
@@ -179,3 +180,49 @@ async def test_empty_allow_list_denies_rather_than_wildcards(
     )
     assert response.status_code == 403
     assert stub.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_a_grant_for_a_model_nothing_serves_is_named_at_startup(
+    stub, auth_settings, caplog
+):
+    """A stale entitlement is invisible until a tenant asks for it and gets a 404.
+
+    ``config/principals.example.json`` granted ``mistral:latest`` for however
+    long that stopped being a backend, and nothing anywhere said so. It is a
+    warning rather than a refusal: which tiers are enabled is a deployment
+    choice, so a file written for several deployments will legitimately name a
+    model this process is not running.
+    """
+    from llm_control_plane.principals import Principal, PrincipalStore
+
+    principals = PrincipalStore({
+        "stale": Principal(
+            subject="stale", tenant_id="t", monthly_usd_quota=1.0,
+            allowed_models=("stub-model", "mistral:latest"),
+        )
+    })
+    spec = spec_for(stub, "only", model="stub-model")
+
+    with caplog.at_level(logging.WARNING, logger="llm_control_plane.service"):
+        async for _client, _app in make_gateway(
+            auth_settings, [spec], principals=principals
+        ):
+            pass
+
+    warned = [r.getMessage() for r in caplog.records if "no enabled backend" in r.getMessage()]
+    assert warned, "a grant for an absent model started up silently"
+    assert "mistral:latest" in warned[0]
+    assert "stub-model" not in warned[0].split("is granted")[1].split(",")[0]
+
+
+def test_the_shipped_example_only_grants_models_this_repo_declares():
+    """The example is the first thing anyone copies, so it has to be current."""
+    from llm_control_plane.config import Settings
+    from llm_control_plane.principals import PrincipalStore
+
+    store = PrincipalStore.from_file("config/principals.example.json")
+    declared = {spec.model for spec in Settings(database_url="x").backends}
+    granted = {m for p in store.principals.values() for m in p.allowed_models}
+
+    assert granted <= declared, f"example grants models nothing declares: {granted - declared}"
