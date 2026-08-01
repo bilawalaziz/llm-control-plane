@@ -38,6 +38,29 @@ log = logging.getLogger(__name__)
 
 metadata = MetaData()
 
+def _literal_default(column) -> str | None:
+    """The column's default as SQL, or None if there isn't one that can be.
+
+    Two sources, in order: an explicit ``server_default``, which is already SQL,
+    and a Python-side ``default``, which is what every column in this schema
+    actually uses. Only a *scalar* Python default can be rendered -- a callable
+    one (``default=utcnow``) produces a different value per row and is a fact
+    about the writer, not about the table.
+    """
+    if column.server_default is not None:
+        arg = column.server_default.arg
+        return str(getattr(arg, "text", arg))
+    default = column.default
+    if default is None or default.is_callable or not default.is_scalar:
+        return None
+    value = default.arg
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return repr(value)
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 decision_log = Table(
     "decision_log",
     metadata,
@@ -209,7 +232,7 @@ class Database:
         self._worker = asyncio.create_task(self._drain(), name="decision-log-writer")
 
     @staticmethod
-    async def _add_missing_columns(conn) -> None:
+    async def _add_missing_columns(conn, tables=None) -> None:
         """Add columns this build declares that the live table does not have.
 
         ``metadata.create_all`` creates a table and then never touches it again,
@@ -223,17 +246,42 @@ class Database:
           column this build no longer declares is left alone -- an old column is
           harmless, and a migration tool that deletes data because a branch is
           out of date is not.
-        * **not a migration tool.** It cannot backfill, and it cannot express a
-          change that is not "there is one more column now". Anything beyond that
-          still needs real tooling, and this is not a reason to postpone getting
-          some.
+        * **not a migration tool.** It cannot express a change that is not "there
+          is one more column now" -- no renames, no retypes, no data migrations.
+          Anything beyond that still needs real tooling, and this is not a reason
+          to postpone getting some.
+
+        **The upgraded table has to end up shaped like a fresh one**, and that is
+        more than having the same column names. A bare ``ADD COLUMN x INTEGER``
+        leaves a *nullable* column with no default where ``create_all`` would have
+        written ``NOT NULL``. Both accept today's inserts, because the writer
+        supplies every value from Python, so the difference stays silent until a
+        column arrives whose non-nullness is doing real work -- and then the
+        constraint holds on new deployments and not on the old ones that have all
+        the data. Nothing in the suite could see it either: every other test
+        builds a fresh database, which has never been through this path.
+
+        A ``NOT NULL`` column cannot be added to a populated table without a
+        default, so the declared default is applied as a *server* default for the
+        one statement that needs it and then dropped, leaving exactly what
+        ``create_all`` produces. Postgres 11+ backfills in that statement and
+        without a table rewrite.
+
+        A ``NOT NULL`` column with no usable default is the one case this cannot
+        close: there is no value to give the existing rows. It adds the column
+        nullable and says so, loudly, rather than failing the startup of a
+        gateway whose logging is otherwise fine.
 
         ``ADD COLUMN IF NOT EXISTS`` makes it safe to run concurrently from
         several workers starting at once.
+
+        ``tables`` exists so this can be tested against a scratch table of the
+        test's own, since the drift is invisible on the fresh databases the rest
+        of the suite builds.
         """
         from sqlalchemy import text
 
-        for table in metadata.tables.values():
+        for table in (metadata.tables.values() if tables is None else tables):
             existing = {
                 row[0] for row in (await conn.execute(text(
                     "SELECT column_name FROM information_schema.columns "
@@ -244,14 +292,35 @@ class Database:
                 if column.name in existing:
                     continue
                 ddl = column.type.compile(conn.dialect)
-                log.warning(
-                    "decision log is missing column %r; adding it (%s)",
-                    column.name, ddl,
+                backfill = _literal_default(column)
+                clauses = [f'ADD COLUMN IF NOT EXISTS "{column.name}" {ddl}']
+                if not column.nullable and backfill is None:
+                    log.error(
+                        "%s is missing column %r, which is declared NOT NULL with no "
+                        "default. Adding it nullable: there is no value to give the "
+                        "rows already there. A fresh database will constrain this "
+                        "column and this one will not.",
+                        table.name, column.name,
+                    )
+                else:
+                    if backfill is not None:
+                        clauses.append(f"DEFAULT {backfill}")
+                    if not column.nullable:
+                        clauses.append("NOT NULL")
+                    log.warning(
+                        "%s is missing column %r; adding it (%s)",
+                        table.name, column.name, " ".join(clauses[1:]) or ddl,
+                    )
+                await conn.execute(
+                    text(f"ALTER TABLE {table.name} {' '.join(clauses)}")
                 )
-                await conn.execute(text(
-                    f'ALTER TABLE {table.name} '
-                    f'ADD COLUMN IF NOT EXISTS "{column.name}" {ddl}'
-                ))
+                # `create_all` writes no server default for a Python-side one, so
+                # keeping it here would be drift in the other direction.
+                if backfill is not None and column.server_default is None:
+                    await conn.execute(text(
+                        f'ALTER TABLE {table.name} '
+                        f'ALTER COLUMN "{column.name}" DROP DEFAULT'
+                    ))
 
     async def close(self) -> None:
         if self._worker is not None:
