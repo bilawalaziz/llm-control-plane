@@ -21,6 +21,7 @@ answers, which is why it gets an active probe rather than a counter.
 
 from __future__ import annotations
 
+import asyncio
 import math
 
 import pytest
@@ -291,4 +292,91 @@ async def test_warm_reports_whether_the_model_is_actually_there(stub: StubBacken
         stub.embed_status_code = 500
         assert await client.warm() is False
     finally:
+        await client.aclose()
+
+
+# -- one call per prepared text ----------------------------------------------
+
+
+async def test_concurrent_callers_share_one_round_trip(stub: StubBackend):
+    """The gateway embeds *before* it takes the cache's single-flight lock.
+
+    So the lock coalesced the upstream generation and did nothing about the
+    embedding. Measured through a live gateway before this existed: 8 concurrent
+    identical misses produced one generation and **eight** embedding round trips,
+    and the embedding is ~95% of what the semantic layer costs.
+    """
+    client = _client(stub)
+    stub.embed_delay = 0.05          # a real call is ~25 ms; widen the window
+    try:
+        vectors = await asyncio.gather(*[client.embed("same question") for _ in range(8)])
+
+        assert len(stub.embed_inputs) == 1, (
+            f"8 concurrent callers made {len(stub.embed_inputs)} round trips"
+        )
+        assert all(v == vectors[0] for v in vectors), "waiters got different answers"
+        assert vectors[0] is not None
+    finally:
+        stub.embed_delay = 0.0
+        await client.aclose()
+
+
+async def test_prompts_differing_only_in_case_coalesce(stub: StubBackend):
+    """Not an approximation: they are the same string by the time the model sees them.
+
+    Which is the reason ``prepare`` exists in one place, and the reason this
+    keys on its output rather than on the caller's raw text.
+    """
+    client = _client(stub)
+    stub.embed_delay = 0.05
+    try:
+        first, second = await asyncio.gather(
+            client.embed("Reverse A List"), client.embed("reverse a list")
+        )
+        assert stub.embed_inputs == ["search_query: reverse a list"]
+        assert first == second
+    finally:
+        stub.embed_delay = 0.0
+        await client.aclose()
+
+
+async def test_a_second_call_after_the_first_finishes_is_a_fresh_round_trip(
+    stub: StubBackend
+):
+    """Single-flight, not a cache. Nothing here holds a vector after the call ends.
+
+    Caching vectors is a different decision with a different failure mode
+    (unbounded memory, and staleness if the model changes under it), and the
+    exact-match cache already covers a repeated identical prompt.
+    """
+    client = _client(stub)
+    try:
+        await client.embed("asked twice")
+        await client.embed("asked twice")
+        assert len(stub.embed_inputs) == 2
+    finally:
+        await client.aclose()
+
+
+async def test_one_waiter_giving_up_does_not_cancel_the_others(stub: StubBackend):
+    """The in-flight call is not the first caller's to abandon.
+
+    A client disconnect cancels the request that happened to start the embedding.
+    Without the shield that cancellation would propagate into the shared task and
+    every other waiter would get None -- a semantic miss caused by an unrelated
+    caller hanging up.
+    """
+    client = _client(stub)
+    stub.embed_delay = 0.2
+    try:
+        leader = asyncio.create_task(client.embed("shared question"))
+        await asyncio.sleep(0.05)                       # leader owns the call
+        follower = asyncio.create_task(client.embed("shared question"))
+        await asyncio.sleep(0.05)                       # follower has joined it
+        leader.cancel()
+
+        assert await follower is not None, "the follower lost the call it was sharing"
+        assert len(stub.embed_inputs) == 1
+    finally:
+        stub.embed_delay = 0.0
         await client.aclose()
