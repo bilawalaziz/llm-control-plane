@@ -3,22 +3,22 @@
 Working state, so the next session resumes cold. Read `CLAUDE.md` first for the
 rules and the environment traps; this file is only *where things stand*.
 
-Last updated 2026-07-31 (step 8).
+Last updated 2026-08-01 (step 11).
 
 ## Where `main` is
 
-Steps 1–7 plus 12, single-flight, the per-tenant in-flight cap and the
-per-tenant request-rate limit. Three PRs merged (#1 minimum-credible, #2
-concurrency cap, #3 rate limit). Nothing open.
+Steps 1–10 and 12. Seven PRs merged (#1 minimum-credible, #2 concurrency cap,
+#3 rate limit, #4 repo tooling, #5 semantic cache, #6 policy engine, #7 ops
+dashboard). Nothing open at time of writing.
 
 The gate is `make check` — `ruff check .` and the suite. **Never `ruff format`**;
 see `CLAUDE.md`.
 
 ## In progress
 
-**`semantic-cache` (local branch, not pushed at time of writing).** See the next
-section — the work is complete; the branch is off `repo-tooling`, so
-[PR #4](https://github.com/bilawalaziz/llm-control-plane/pull/4) merges first.
+**`shed-to-cheaper`.** Step 11, complete. See its section below — the headline is
+that the feature is built, tested, and **correctly refuses to arm** on this
+hardware's measured quality delta.
 
 ## Step 10 is done
 
@@ -71,17 +71,81 @@ a banner on the page — the writer sheds hardest during the incidents somebody
 opens this page to understand.
 
 **No ramp-load button**, deliberately: it would be a load-generating endpoint
-inside a multi-tenant gateway, and the thing it existed to demonstrate
-(shed-to-cheaper) is step 11 and is not built.
+inside a multi-tenant gateway. One of the two original reasons has since expired
+— shedding is built — and the footer now says which one still stands.
+
+## Step 11 is done — branch `shed-to-cheaper`
+
+**The feature is built, tested, and off, and that is the result rather than an
+unfinished edge.** The plan said do not ship shedding without measuring the
+answer-quality delta; the delta was measured and it refuses the substitution.
+
+    phi3:mini    106/115  0.922
+    llama3.2:1b   85/115  0.739
+    delta +0.183, 95% CI [+0.091, +0.274], McNemar p = 0.0001
+    gate: upper bound +0.274 vs a +0.100 tolerance -> will not arm
+
+115 machine-graded tasks, no LLM judge, greedy decoding (the run reproduces
+exactly). The tolerance was fixed before the first run. The gate compares the
+**upper bound** of the interval, so an under-powered eval fails on width alone —
+measuring less must not make shedding easier to turn on.
+
+The loss is not evenly spread and the report breaks it out: factual recall gives
+up 11 points, instruction-following *gains* 4, and arithmetic collapses from
+0.920 to 0.520. An average would have hidden the one population that is actually
+harmed.
+
+**The declared cheap tier is not a shed target and this is worth remembering.**
+`qwen3.5:0.8b` is a reasoning model: 134 tokens to answer "Paris", 496 to answer
+"156", and at a 2048-token ceiling 57 of 115 responses still returned no content
+at all. Under the gateway's own 512-token cap it answers roughly half of a
+trivial set with an empty string. It is cheaper per 1000 tokens and far more
+expensive per answer, which the rate card cannot see — hence the gate's
+`cheaper_per_answer` condition.
+
+Design notes that will not be obvious from the diff:
+
+- **The report decides which pair may be shed**, not a setting. There is no
+  `LCP_SHED_FROM_MODEL`, because it would let an operator point shedding at a
+  model nobody measured — the gate defeated by an environment variable.
+- **Two watermarks, not one threshold.** Shedding suppresses the signal that
+  caused it, so a single threshold oscillates at the request rate.
+- **And a release timer**, because the fix above creates the opposite trap: a
+  backend with no traffic produces no observations, its rolling p95 freezes
+  above the low watermark, and the latch would be permanent.
+- **`model` in the decision log now holds what actually answered**, with
+  `shed_from` holding what was asked for. Not tidiness: leaving the requested
+  model there would price a shed request at the rate of the model it was shed
+  away from, so spend shedding would save nothing in the one place anyone checks.
+- **A named model needs `x-lcp-allow-downgrade`.** The router already treats a
+  named model as a correctness statement rather than a preference.
+- **Shedding runs on `enabled_backends=mid,expensive`**, not the default
+  `cheap,mid`, because that is the pair with a quality report. Both fit in VRAM
+  at 3814 + 2052 MiB against a ~6.0 GB budget, with little to spare.
+
+`loadtest/run_shed.sh` deliberately raises the tolerance to 0.30 to exercise the
+mechanism under load. **That value must not reach a deployment**; it exists so
+the campaign can observe a code path the evidence otherwise keeps closed, and
+the script says so at the top and in its output.
 
 ## Next, in order
 
-1. **Step 11 — shed-to-cheaper.** Gated on a measured quality delta, so it needs
-   the eval scaffolding from step 10 first. Shipping a load-shedder that silently
-   downgrades answer quality without having measured the downgrade is the one
-   version of this feature that must not ship.
+1. **The noisy-neighbour re-run with shedding available** is the obvious follow
+   on, but only once a shed target passes the gate on this hardware. Nothing
+   currently does.
+2. **A shed target worth having.** Both candidates failed for different reasons.
+   A non-reasoning model between 1B and 3.8B would be the thing to measure next;
+   the eval takes one command and about fifteen minutes.
 
 ## Known gaps carried forward
+
+- **Failover across tiers still prices at the requested model's rate.** Shedding
+  fixed this for itself by rewriting `record.model`, but a request that fails
+  over from an expensive backend to a cheap one is still costed at the expensive
+  rate. Pre-existing, out of step 11's scope, and now the only path with the bug.
+- **`Path("")` is `Path(".")`, which exists.** A blank `LCP_POLICY_FILE` makes
+  the loader try to parse the working directory instead of falling back to the
+  allow-list. Use a named-but-absent path until this is guarded.
 
 - **`decision_log` has no migration tooling.** A new column needs a manual
   `ALTER TABLE … ADD COLUMN IF NOT EXISTS` on any existing database; `attempts`
