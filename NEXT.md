@@ -35,8 +35,10 @@ only in a session's context is lost when the session ends.
       a superseded arm; the committed metrics say 65%.
 - [x] `docs/shedding.md` and `docs/semantic.md` carried modelled-cost figures
       from before the 2026-08-01 pricing fix without saying so.
-- [ ] The within-family similarity check quoted as 74% / 61% / 35% has **no
-      committed script**. Numbers removed from the rules pending a real one.
+- [x] The within-family similarity check quoted as 74% / 61% / 35% had **no
+      committed script**. `evals/family_similarity.py` now reproduces it —
+      73.8% / 61.3% / 35.0%, with the cross-family population the original never
+      reported.
 
 ## Known limits
 
@@ -61,5 +63,7 @@ so a fourth candidate will not change it.
 3. **A campaign for semantic coalescing.** The published semantic table is one
    user per prompt, so it can neither show nor refute the feature; measuring it
    needs a workload with concurrent paraphrases.
-4. **Commit the within-family similarity check** the semantic campaign says was
-   run. Its numbers are not quotable until a script in `evals/` reproduces them.
+4. **Re-run `evals.family_similarity` against a cased embedding model.** The
+   same-family and cross-family populations overlap at the bottom (0.7855 against
+   0.7929) on `nomic-embed-text`; whether that is the corpus or the model is
+   unanswered, and it takes ~40 s to find out.
