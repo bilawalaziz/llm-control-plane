@@ -16,8 +16,17 @@ working the moment the gateway is scaled.
 **A slot that is never released is the failure that matters.** A crash between
 acquire and release would permanently consume capacity that nothing can recover,
 and the tenant would degrade until a human noticed. Every counter therefore
-carries a TTL that is refreshed on acquire, so an abandoned counter drains rather
-than leaking, and the release is written to be safe to call twice.
+carries a TTL, and the release is written to be safe to call twice.
+
+**The TTL is a weaker backstop than it looks, and the reason is worth stating.**
+It is refreshed on every acquire, so it expires only after a tenant has been
+*entirely* idle for its duration. A tenant sending steady traffic refreshes its
+own leak indefinitely: each leaked slot is permanent, they accumulate, and the
+tenant converges on sitting at its ceiling forever. That is the busy tenant --
+the one with enough traffic for the leak to happen at all. Draining is therefore
+real but only for the abandoned-and-then-quiet case, and it is not a substitute
+for releasing the slot. See ``GatewayService.schedule_release_slot`` for the
+path where that nearly went wrong.
 """
 
 from __future__ import annotations
