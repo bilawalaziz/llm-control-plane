@@ -215,6 +215,26 @@ class ModelRun:
     def median_latency(self) -> float:
         return statistics.median(a.latency_s for a in self.answers)
 
+    def median_answer_usd(self) -> float:
+        """Modelled cost of a typical answer from this model.
+
+        Tokens alone are the wrong comparison and the gate used to make it. Two
+        models can bill the same number of tokens at very different rates -- on
+        this rate card llama3.2:1b and llama3.2:3b both answer a short question
+        in three tokens while the larger one charges 64% more for each -- so a
+        token count on its own says nothing about whether shedding saves money.
+
+        Output only. The prompt is identical across both arms of a paired run, so
+        the input side very nearly cancels, and output dominates chat spend
+        anyway -- the router's own cost ordering weights it 0.75 for the same
+        reason.
+        """
+        from llm_control_plane.cost import usd_cost
+
+        return statistics.median(
+            usd_cost(self.model, 0, a.completion_tokens) for a in self.answers
+        )
+
     def by_category(self) -> dict[str, tuple[int, int]]:
         """(correct, total) per task family.
 
@@ -262,14 +282,6 @@ def sanity_check(run: ModelRun, max_tokens: int = MAX_TOKENS) -> None:
             f"{max_tokens} tokens. Whatever this measures, it is the budget and "
             "not the model."
         )
-
-    def by_category(self) -> dict[str, tuple[int, int]]:
-        out: dict[str, list[int]] = {}
-        for a in self.answers:
-            bucket = out.setdefault(a.category, [0, 0])
-            bucket[0] += int(a.correct)
-            bucket[1] += 1
-        return {k: (v[0], v[1]) for k, v in out.items()}
 
 
 async def ask(
@@ -444,7 +456,11 @@ def build_report(expensive: ModelRun, cheap: ModelRun, delta: Delta, tolerance: 
             expensive.model: expensive.median_tokens(),
             cheap.model: cheap.median_tokens(),
         },
-        "cheaper_per_answer": cheap.median_tokens() < expensive.median_tokens(),
+        "cheaper_per_answer": cheap.median_answer_usd() < expensive.median_answer_usd(),
+        "median_answer_usd": {
+            expensive.model: round(expensive.median_answer_usd(), 10),
+            cheap.model: round(cheap.median_answer_usd(), 10),
+        },
         # Recorded, not gated on: at a few output tokens on an idle GPU this is
         # fixed overhead rather than generation speed, and shedding runs under
         # concurrency where a smaller model wins on throughput instead.
@@ -484,28 +500,69 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=None,
                         help="run only the first N tasks (for a smoke check; a report "
                              "written from a truncated run is marked as such)")
+    parser.add_argument("--rebuild", default=None, metavar="ARCHIVE",
+                        help="recompute the report from a previous run's archive "
+                             "instead of calling any model. The archive stores "
+                             "every field the report derives from, so a change to "
+                             "the reporting does not cost another GPU run.")
     parser.add_argument("--write", action="store_true",
                         help=f"write {REPORT_FILE.relative_to(HERE.parent)}, which is "
                              "what LCP_SHED_ENABLED reads before arming")
     args = parser.parse_args()
 
-    tasks = json.loads(TASKS_FILE.read_text())["tasks"]
-    if args.limit:
-        tasks = tasks[:args.limit]
-    print(f"{len(tasks)} tasks · expensive={args.expensive} · cheap={args.cheap}")
+    if args.rebuild:
+        expensive, cheap = load_archive(Path(args.rebuild))
+        print(f"rebuilt from {args.rebuild} · expensive={expensive.model} "
+              f"· cheap={cheap.model} (no model was called)")
+    else:
+        tasks = json.loads(TASKS_FILE.read_text())["tasks"]
+        if args.limit:
+            tasks = tasks[:args.limit]
+        print(f"{len(tasks)} tasks · expensive={args.expensive} · cheap={args.cheap}")
+        expensive, cheap = _measure(args, tasks)
 
+    delta = compare(expensive, cheap)
+    report = build_report(expensive, cheap, delta, args.tolerance)
+    report["max_tokens"] = args.max_tokens
+    if args.rebuild:
+        report["rebuilt_from"] = Path(args.rebuild).name
+    if args.limit:
+        report["limited_to"] = args.limit
+    _print_and_write(args, expensive, cheap, delta, report)
+
+
+def load_archive(path: Path) -> tuple[ModelRun, ModelRun]:
+    """Reconstruct both runs from an archive written by an earlier --write.
+
+    Archives written before the archive carried token counts and latencies will
+    rebuild with zeros in those fields rather than silently inventing them, so a
+    rebuilt report says so where it cannot know.
+    """
+    raw = json.loads(path.read_text())
+    order = [raw["report"]["expensive_model"], raw["report"]["cheap_model"]]
+    runs = []
+    for model in order:
+        runs.append(ModelRun(model, [
+            Answer(task_id=a["task_id"], category=a["category"], output=a["output"],
+                   correct=a["correct"], latency_s=a.get("latency_s", 0.0),
+                   completion_tokens=a.get("completion_tokens", 0),
+                   finish_reason=a.get("finish_reason", ""))
+            for a in raw["answers"][model]
+        ]))
+    return runs[0], runs[1]
+
+
+def _measure(args, tasks: list[dict]) -> tuple[ModelRun, ModelRun]:
     expensive = asyncio.run(
         run_model(args.base_url, args.expensive, tasks, args.timeout, args.max_tokens)
     )
     cheap = asyncio.run(
         run_model(args.base_url, args.cheap, tasks, args.timeout, args.max_tokens)
     )
-    delta = compare(expensive, cheap)
-    report = build_report(expensive, cheap, delta, args.tolerance)
-    report["max_tokens"] = args.max_tokens
-    if args.limit:
-        report["limited_to"] = args.limit
+    return expensive, cheap
 
+
+def _print_and_write(args, expensive, cheap, delta, report) -> None:
     print("\n## Accuracy\n")
     print("| model | correct | n | accuracy |")
     print("|---|---|---|---|")
@@ -534,16 +591,19 @@ def main() -> None:
     # answer relocates spend and adds latency, which is the opposite of both
     # reasons to shed -- and the rate card cannot see it.
     print("\n## What shedding to it would actually buy\n")
-    print("| model | median completion tokens | median latency | truncated |")
-    print("|---|---|---|---|")
+    print("| model | median completion tokens | modelled cost per answer "
+          "| median latency | truncated |")
+    print("|---|---|---|---|---|")
     for run in (expensive, cheap):
-        print(f"| {run.model} | {run.median_tokens():.0f} | {run.median_latency():.2f} s "
+        print(f"| {run.model} | {run.median_tokens():.0f} "
+              f"| ${run.median_answer_usd():.8f} | {run.median_latency():.2f} s "
               f"| {run.truncated} |")
     if not report["cheaper_per_answer"]:
-        print(f"\n  !! {cheap.model} bills more tokens per answer than {cheap.model} "
-              f"({cheap.median_tokens():.0f} vs {expensive.median_tokens():.0f}). "
-              "Shedding to it would relocate spend rather than reduce it, whatever "
-              "the quality delta says, so the gate refuses it.")
+        print(f"\n  !! {cheap.model} does not cost less per answer than "
+              f"{expensive.model}: ${cheap.median_answer_usd():.8f} vs "
+              f"${expensive.median_answer_usd():.8f}. Shedding to it would "
+              "relocate spend rather than reduce it, whatever the quality delta "
+              "says, so the gate refuses it.")
     # Reported, deliberately not gated on. These answers are a few tokens long,
     # so their latency is almost entirely fixed overhead rather than generation,
     # and they are measured one at a time on an idle GPU -- which is the opposite

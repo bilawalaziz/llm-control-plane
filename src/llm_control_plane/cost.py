@@ -58,6 +58,20 @@ RATE_CARD: dict[str, ModelRate] = {
         usd_per_1k_output=0.000201,
         exact_match=True,
     ),
+    "llama3.2:3b": ModelRate(
+        local_model="llama3.2:3b",
+        hosted_equivalent="meta-llama/llama-3.2-3b-instruct",
+        usd_per_1k_input=0.000050,
+        usd_per_1k_output=0.000330,
+        exact_match=True,
+        note=(
+            "Same hosted listing that phi3:mini is *substituted* onto, so the two "
+            "carry identical modelled prices for different reasons — this one is "
+            "the model, that one is the nearest listing to it. A pair of them is "
+            "therefore not a cost tier, and shedding between them would model a "
+            "saving of exactly zero."
+        ),
+    ),
     "phi3:mini": ModelRate(
         local_model="phi3:mini",
         hosted_equivalent="meta-llama/llama-3.2-3b-instruct",
