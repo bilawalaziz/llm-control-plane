@@ -28,7 +28,7 @@ def scrape(path: Path) -> dict[str, float]:
     for line in path.read_text().splitlines():
         if line.startswith("#") or not line.strip():
             continue
-        match = re.match(r'^(\w+)(?:\{(.*)\})?\s+(\S+)$', line)
+        match = re.match(r"^(\w+)(?:\{(.*)\})?\s+(\S+)$", line)
         if not match:
             continue
         name, labels, raw = match.group(1), match.group(2) or "", match.group(3)
@@ -147,33 +147,37 @@ def main(root: Path) -> int:
         row = arms.get(arm)
         if not row:
             continue
-        print(f"| {arm} | {row.get('requests', 0):.0f} | {row.get('failures', 0):.0f} "
-              f"| {row.get('p50', 0):.0f} | {row.get('p95', 0):.0f} "
-              f"| {row.get('p99', 0):.0f} |")
+        print(
+            f"| {arm} | {row.get('requests', 0):.0f} | {row.get('failures', 0):.0f} "
+            f"| {row.get('p50', 0):.0f} | {row.get('p95', 0):.0f} "
+            f"| {row.get('p99', 0):.0f} |"
+        )
 
-    backends = sorted({
-        k.removeprefix("routed_") for row in arms.values() for k in row
-        if k.startswith("routed_")
-    })
+    backends = sorted(
+        {k.removeprefix("routed_") for row in arms.values() for k in row if k.startswith("routed_")}
+    )
     print("\n## Where the requests went, from the gateway's own counters\n")
-    print("| arm | " + " | ".join(f"-> {b}" for b in backends)
-          + " | shed | modelled spend |")
+    print("| arm | " + " | ".join(f"-> {b}" for b in backends) + " | shed | modelled spend |")
     print("|---" * (len(backends) + 3) + "|")
     for arm in ARMS:
         row = arms.get(arm)
         if not row:
             continue
         cells = " | ".join(f"{row.get('routed_' + b, 0):.0f}" for b in backends)
-        print(f"| {arm} | {cells} | {row.get('shed_total', 0):.0f} "
-              f"| ${row.get('spend_usd', 0):.6f} |")
+        print(
+            f"| {arm} | {cells} | {row.get('shed_total', 0):.0f} | ${row.get('spend_usd', 0):.6f} |"
+        )
 
     off_spend, on_spend = (arms.get(a, {}).get("spend_usd", 0.0) for a in ARMS)
     if off_spend:
-        print(f"\nmodelled spend: {(on_spend - off_spend) / off_spend * 100:+.1f}% "
-              "on the shedding arm, over the same ramp")
+        print(
+            f"\nmodelled spend: {(on_spend - off_spend) / off_spend * 100:+.1f}% "
+            "on the shedding arm, over the same ramp"
+        )
 
-    reasons = {k: v for k, v in arms.get("on", {}).items() if k.startswith("shed_")
-               and k != "shed_total"}
+    reasons = {
+        k: v for k, v in arms.get("on", {}).items() if k.startswith("shed_") and k != "shed_total"
+    }
     if reasons:
         print("\n## Why the ON arm shed\n")
         for name, value in sorted(reasons.items()):
@@ -181,8 +185,10 @@ def main(root: Path) -> int:
 
     dropped = max(row.get("dropped_rows", 0.0) for row in arms.values())
     if dropped:
-        print(f"\n!! {dropped:.0f} decision-log rows were dropped across these arms. "
-              "Any per-request table built from the log is a floor, not a total.")
+        print(
+            f"\n!! {dropped:.0f} decision-log rows were dropped across these arms. "
+            "Any per-request table built from the log is a floor, not a total."
+        )
 
     problems = check(arms)
     if problems:
@@ -191,8 +197,10 @@ def main(root: Path) -> int:
             print(f"  !! {problem}")
         return 1
 
-    print("\nsanity checks passed: the off arm shed nothing, the on arm shed, "
-          "and neither arm had failures.")
+    print(
+        "\nsanity checks passed: the off arm shed nothing, the on arm shed, "
+        "and neither arm had failures."
+    )
     return 0
 
 

@@ -39,9 +39,13 @@ CHEAP = "llama3.2:1b"
 
 def _report(tmp_path, **kwargs) -> str:
     body = {
-        "expensive_model": EXPENSIVE, "cheap_model": CHEAP, "n": 115,
-        "delta": 0.04, "delta_ci95_high": 0.08,
-        "cheaper_per_answer": True, "faster_per_answer": True,
+        "expensive_model": EXPENSIVE,
+        "cheap_model": CHEAP,
+        "n": 115,
+        "delta": 0.04,
+        "delta_ci95_high": 0.08,
+        "cheaper_per_answer": True,
+        "faster_per_answer": True,
         "generated_at": "2026-08-01T00:00:00+00:00",
     }
     body.update(kwargs)
@@ -67,10 +71,24 @@ def _settings(**kwargs) -> Settings:
 def _backends(stub: StubBackend, stub_b: StubBackend) -> list[BackendSpec]:
     """Two tiers on two stubs. `cheapest` ordering puts CHEAP ahead of EXPENSIVE."""
     return [
-        BackendSpec(name="expensive", base_url=stub.base_url, model=EXPENSIVE,
-                    tier="expensive", quality=3, timeout_s=10.0, connect_timeout_s=2.0),
-        BackendSpec(name="cheap", base_url=stub_b.base_url, model=CHEAP,
-                    tier="mid", quality=2, timeout_s=10.0, connect_timeout_s=2.0),
+        BackendSpec(
+            name="expensive",
+            base_url=stub.base_url,
+            model=EXPENSIVE,
+            tier="expensive",
+            quality=3,
+            timeout_s=10.0,
+            connect_timeout_s=2.0,
+        ),
+        BackendSpec(
+            name="cheap",
+            base_url=stub_b.base_url,
+            model=CHEAP,
+            tier="mid",
+            quality=2,
+            timeout_s=10.0,
+            connect_timeout_s=2.0,
+        ),
     ]
 
 
@@ -103,7 +121,8 @@ async def test_no_report_means_no_shedding(stub: StubBackend, stub_b: StubBacken
 
         _apply_pressure(app)
         response = await client.post(
-            "/v1/chat/completions", json=_body(),
+            "/v1/chat/completions",
+            json=_body(),
             headers={"x-lcp-allow-downgrade": "1"},
         )
 
@@ -115,9 +134,11 @@ async def test_a_report_for_models_this_gateway_does_not_serve_does_not_arm(
     stub: StubBackend, stub_b: StubBackend, tmp_path
 ):
     """Measuring two other models must not license shedding between these two."""
-    settings = _settings(shed_quality_report=_report(
-        tmp_path, expensive_model="mistral:latest", cheap_model="qwen3.5:0.8b"
-    ))
+    settings = _settings(
+        shed_quality_report=_report(
+            tmp_path, expensive_model="mistral:latest", cheap_model="qwen3.5:0.8b"
+        )
+    )
     async for _, app in make_gateway(settings, _backends(stub, stub_b)):
         assert app.state.service.shed_pair is None
 
@@ -142,9 +163,7 @@ async def test_a_target_that_costs_more_per_answer_does_not_arm(
     than the larger model it would be shed from. Quality inside tolerance is not
     sufficient when the substitution costs more than the thing it replaces.
     """
-    settings = _settings(
-        shed_quality_report=_report(tmp_path, cheaper_per_answer=False)
-    )
+    settings = _settings(shed_quality_report=_report(tmp_path, cheaper_per_answer=False))
     async for _, app in make_gateway(settings, _backends(stub, stub_b)):
         assert app.state.service.shed_pair is None
 
@@ -180,14 +199,13 @@ async def test_a_named_model_is_not_downgraded_without_consent(
     assert "x-lcp-shed" not in response.headers
 
 
-async def test_consent_permits_the_downgrade(
-    stub: StubBackend, stub_b: StubBackend, tmp_path
-):
+async def test_consent_permits_the_downgrade(stub: StubBackend, stub_b: StubBackend, tmp_path):
     settings = _settings(shed_quality_report=_report(tmp_path))
     async for client, app in make_gateway(settings, _backends(stub, stub_b)):
         _apply_pressure(app)
         response = await client.post(
-            "/v1/chat/completions", json=_body(),
+            "/v1/chat/completions",
+            json=_body(),
             headers={"x-lcp-allow-downgrade": "true"},
         )
 
@@ -196,13 +214,9 @@ async def test_consent_permits_the_downgrade(
     assert response.headers["x-lcp-shed-reason"] == "latency"
 
 
-async def test_consent_can_be_waived_fleet_wide(
-    stub: StubBackend, stub_b: StubBackend, tmp_path
-):
+async def test_consent_can_be_waived_fleet_wide(stub: StubBackend, stub_b: StubBackend, tmp_path):
     """For an operator whose callers agreed out of band. Off by default."""
-    settings = _settings(
-        shed_quality_report=_report(tmp_path), shed_require_consent=False
-    )
+    settings = _settings(shed_quality_report=_report(tmp_path), shed_require_consent=False)
     async for client, app in make_gateway(settings, _backends(stub, stub_b)):
         _apply_pressure(app)
         response = await client.post("/v1/chat/completions", json=_body())
@@ -221,7 +235,8 @@ async def test_an_unpressured_gateway_serves_what_was_asked_for(
     async for client, app in make_gateway(settings, _backends(stub, stub_b)):
         assert app.state.service.shed_pair == (EXPENSIVE, CHEAP)
         response = await client.post(
-            "/v1/chat/completions", json=_body(),
+            "/v1/chat/completions",
+            json=_body(),
             headers={"x-lcp-allow-downgrade": "1"},
         )
 
@@ -248,7 +263,8 @@ async def test_the_log_records_the_model_that_answered_and_the_one_asked_for(
     async for client, app in make_gateway(settings, _backends(stub, stub_b)):
         _apply_pressure(app)
         await client.post(
-            "/v1/chat/completions", json=_body(),
+            "/v1/chat/completions",
+            json=_body(),
             headers={"x-lcp-allow-downgrade": "1", "x-trace-id": trace},
         )
 
@@ -276,7 +292,8 @@ async def test_an_unshed_request_leaves_the_columns_null(
     trace = f"shed-log-{uuid.uuid4().hex}"
     async for client, _ in make_gateway(settings, _backends(stub, stub_b)):
         await client.post(
-            "/v1/chat/completions", json=_body(),
+            "/v1/chat/completions",
+            json=_body(),
             headers={"x-lcp-allow-downgrade": "1", "x-trace-id": trace},
         )
 
@@ -299,11 +316,10 @@ async def test_a_tenant_near_its_ceiling_is_downgraded_rather_than_refused(
     settings = _settings(shed_quality_report=_report(tmp_path))
     async for client, app in make_gateway(settings, _backends(stub, stub_b)):
         # No latency pressure at all; the backend is quiet and fast.
-        app.state.service.shedder.observe_quota(
-            "auth-disabled", used_usd=9.5, limit_usd=10.0
-        )
+        app.state.service.shedder.observe_quota("auth-disabled", used_usd=9.5, limit_usd=10.0)
         response = await client.post(
-            "/v1/chat/completions", json=_body(),
+            "/v1/chat/completions",
+            json=_body(),
             headers={"x-lcp-allow-downgrade": "1"},
         )
 
@@ -327,10 +343,16 @@ async def test_shedding_cannot_reach_a_model_the_caller_may_not_use(
     from llm_control_plane.auth import issue_token
     from llm_control_plane.principals import Principal, PrincipalStore
 
-    only_expensive = PrincipalStore({
-        "narrow": Principal(subject="narrow", tenant_id="narrow",
-                            monthly_usd_quota=1000.0, allowed_models=(EXPENSIVE,)),
-    })
+    only_expensive = PrincipalStore(
+        {
+            "narrow": Principal(
+                subject="narrow",
+                tenant_id="narrow",
+                monthly_usd_quota=1000.0,
+                allowed_models=(EXPENSIVE,),
+            ),
+        }
+    )
     settings = _settings(
         shed_quality_report=_report(tmp_path),
         auth_required=True,
@@ -347,9 +369,9 @@ async def test_shedding_cannot_reach_a_model_the_caller_may_not_use(
     ):
         _apply_pressure(app)
         response = await client.post(
-            "/v1/chat/completions", json=_body(),
-            headers={"authorization": f"Bearer {token}",
-                     "x-lcp-allow-downgrade": "1"},
+            "/v1/chat/completions",
+            json=_body(),
+            headers={"authorization": f"Bearer {token}", "x-lcp-allow-downgrade": "1"},
         )
 
     assert response.status_code == 200
@@ -369,7 +391,8 @@ async def test_the_displaced_backend_stays_available_for_failover(
         _apply_pressure(app)
         stub_b.status_code = 503  # the shed target is broken
         response = await client.post(
-            "/v1/chat/completions", json=_body(),
+            "/v1/chat/completions",
+            json=_body(),
             headers={"x-lcp-allow-downgrade": "1"},
         )
 

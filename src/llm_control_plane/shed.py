@@ -226,8 +226,13 @@ class ShedController:
     # -- what it decides ------------------------------------------------------
 
     def pressure(
-        self, backend: str, p95_s: float | None, samples: int, observations: int,
-        tenant_id: str | None = None, now: float | None = None,
+        self,
+        backend: str,
+        p95_s: float | None,
+        samples: int,
+        observations: int,
+        tenant_id: str | None = None,
+        now: float | None = None,
     ) -> ShedReason | None:
         """The reason to shed, or None. Both reasons are reported when both hold."""
         now = now if now is not None else time.monotonic()
@@ -242,8 +247,12 @@ class ShedController:
         return None
 
     def _latency_pressure(
-        self, backend: str, p95_s: float | None, samples: int,
-        observations: int, now: float,
+        self,
+        backend: str,
+        p95_s: float | None,
+        samples: int,
+        observations: int,
+        now: float,
     ) -> bool:
         latch = self._backends.setdefault(backend, _Latch(changed_at=now))
 
@@ -257,7 +266,8 @@ class ShedController:
             log.info(
                 "backend %s produced no observations for %.0fs while shed; "
                 "releasing to see whether it recovered",
-                backend, now - latch.changed_at,
+                backend,
+                now - latch.changed_at,
             )
             latch.shedding = False
             latch.changed_at = now
@@ -280,7 +290,10 @@ class ShedController:
             log.info(
                 "backend %s p95 %.3fs at or above the %.3fs watermark; shedding "
                 "to a cheaper backend until it falls below %.3fs",
-                backend, p95_s, self.latency_high_s, self.latency_low_s,
+                backend,
+                p95_s,
+                self.latency_high_s,
+                self.latency_low_s,
             )
         return latch.shedding
 
@@ -301,7 +314,8 @@ class ShedController:
             log.info(
                 "tenant %s is at %.1f%% of its quota; shedding to a cheaper "
                 "backend rather than waiting to refuse it at the ceiling",
-                tenant_id, fraction * 100,
+                tenant_id,
+                fraction * 100,
             )
         return latch.shedding
 

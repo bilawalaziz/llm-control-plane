@@ -25,7 +25,8 @@ def _state(backend: StubBackend) -> dict:
     describing its behaviour; ``reset()`` must not rename a backend.
     """
     return {
-        key: value for key, value in vars(backend).items()
+        key: value
+        for key, value in vars(backend).items()
         if not key.startswith("_") and key != "name"
     }
 

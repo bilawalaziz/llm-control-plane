@@ -99,10 +99,7 @@ def _phrase_in(tokens: list[str], phrase: str) -> bool:
     wanted = normalise(phrase)
     if not wanted:
         return False
-    return any(
-        tokens[i:i + len(wanted)] == wanted
-        for i in range(len(tokens) - len(wanted) + 1)
-    )
+    return any(tokens[i : i + len(wanted)] == wanted for i in range(len(tokens) - len(wanted) + 1))
 
 
 def strip_fence(text: str) -> str:
@@ -231,9 +228,7 @@ class ModelRun:
         """
         from llm_control_plane.cost import usd_cost
 
-        return statistics.median(
-            usd_cost(self.model, 0, a.completion_tokens) for a in self.answers
-        )
+        return statistics.median(usd_cost(self.model, 0, a.completion_tokens) for a in self.answers)
 
     def by_category(self) -> dict[str, tuple[int, int]]:
         """(correct, total) per task family.
@@ -284,17 +279,18 @@ def sanity_check(run: ModelRun, max_tokens: int = MAX_TOKENS) -> None:
         )
 
 
-async def ask(
-    client: httpx.AsyncClient, model: str, task: dict, max_tokens: int
-) -> Answer:
+async def ask(client: httpx.AsyncClient, model: str, task: dict, max_tokens: int) -> Answer:
     started = time.perf_counter()
-    response = await client.post("/v1/chat/completions", json={
-        "model": model,
-        "messages": [{"role": "user", "content": task["prompt"]}],
-        "temperature": TEMPERATURE,
-        "max_tokens": max_tokens,
-        "stream": False,
-    })
+    response = await client.post(
+        "/v1/chat/completions",
+        json={
+            "model": model,
+            "messages": [{"role": "user", "content": task["prompt"]}],
+            "temperature": TEMPERATURE,
+            "max_tokens": max_tokens,
+            "stream": False,
+        },
+    )
     response.raise_for_status()
     body = response.json()
     choice = body["choices"][0]
@@ -303,15 +299,21 @@ async def ask(
     # text no client ever sees.
     output = choice["message"].get("content") or ""
     return Answer(
-        task_id=task["id"], category=task["category"], output=output,
-        correct=grade(task, output), latency_s=time.perf_counter() - started,
+        task_id=task["id"],
+        category=task["category"],
+        output=output,
+        correct=grade(task, output),
+        latency_s=time.perf_counter() - started,
         completion_tokens=(body.get("usage") or {}).get("completion_tokens", 0),
         finish_reason=choice.get("finish_reason") or "",
     )
 
 
 async def run_model(
-    base_url: str, model: str, tasks: list[dict], timeout: float,
+    base_url: str,
+    model: str,
+    tasks: list[dict],
+    timeout: float,
     max_tokens: int = MAX_TOKENS,
 ) -> ModelRun:
     """One task at a time.
@@ -324,10 +326,15 @@ async def run_model(
     async with httpx.AsyncClient(base_url=base_url, timeout=timeout) as client:
         # Warm: the first call pays the load, which on this host is tens of
         # seconds and belongs to nothing being measured here.
-        await client.post("/v1/chat/completions", json={
-            "model": model, "messages": [{"role": "user", "content": "hello"}],
-            "max_tokens": 1, "stream": False,
-        })
+        await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": model,
+                "messages": [{"role": "user", "content": "hello"}],
+                "max_tokens": 1,
+                "stream": False,
+            },
+        )
         for index, task in enumerate(tasks, 1):
             run.answers.append(await ask(client, model, task, max_tokens))
             if index % 20 == 0:
@@ -347,7 +354,7 @@ class Delta:
     both_right: int
     both_wrong: int
     only_expensive: int  # b: shedding this task would have lost the answer
-    only_cheap: int      # c: shedding this task would have gained one
+    only_cheap: int  # c: shedding this task would have gained one
 
     @property
     def point(self) -> float:
@@ -386,7 +393,7 @@ class Delta:
         if total == 0:
             return 1.0
         observed = min(b, c)
-        tail = sum(math.comb(total, k) for k in range(observed + 1)) / (2 ** total)
+        tail = sum(math.comb(total, k) for k in range(observed + 1)) / (2**total)
         return min(1.0, 2 * tail)
 
 
@@ -485,39 +492,62 @@ def build_report(expensive: ModelRun, cheap: ModelRun, delta: Delta, tolerance: 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://localhost:11434")
-    parser.add_argument("--expensive", default="llama3.2:1b",
-                        help="the model traffic would normally reach")
-    parser.add_argument("--cheap", default="qwen3.5:0.8b",
-                        help="the model shedding would send it to instead")
-    parser.add_argument("--tolerance", type=float, default=0.10,
-                        help="accuracy the gate is willing to give up (default 0.10, "
-                             "chosen before the first run rather than after seeing one)")
+    parser.add_argument(
+        "--expensive", default="llama3.2:1b", help="the model traffic would normally reach"
+    )
+    parser.add_argument(
+        "--cheap", default="qwen3.5:0.8b", help="the model shedding would send it to instead"
+    )
+    parser.add_argument(
+        "--tolerance",
+        type=float,
+        default=0.10,
+        help="accuracy the gate is willing to give up (default 0.10, "
+        "chosen before the first run rather than after seeing one)",
+    )
     parser.add_argument("--timeout", type=float, default=120.0)
-    parser.add_argument("--max-tokens", type=int, default=MAX_TOKENS,
-                        help="output ceiling, defaulting to the gateway's own cap. "
-                             "Too small does not degrade a reasoning model's answer, "
-                             "it removes it — see MAX_TOKENS.")
-    parser.add_argument("--limit", type=int, default=None,
-                        help="run only the first N tasks (for a smoke check; a report "
-                             "written from a truncated run is marked as such)")
-    parser.add_argument("--rebuild", default=None, metavar="ARCHIVE",
-                        help="recompute the report from a previous run's archive "
-                             "instead of calling any model. The archive stores "
-                             "every field the report derives from, so a change to "
-                             "the reporting does not cost another GPU run.")
-    parser.add_argument("--write", action="store_true",
-                        help=f"write {REPORT_FILE.relative_to(HERE.parent)}, which is "
-                             "what LCP_SHED_ENABLED reads before arming")
+    parser.add_argument(
+        "--max-tokens",
+        type=int,
+        default=MAX_TOKENS,
+        help="output ceiling, defaulting to the gateway's own cap. "
+        "Too small does not degrade a reasoning model's answer, "
+        "it removes it — see MAX_TOKENS.",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="run only the first N tasks (for a smoke check; a report "
+        "written from a truncated run is marked as such)",
+    )
+    parser.add_argument(
+        "--rebuild",
+        default=None,
+        metavar="ARCHIVE",
+        help="recompute the report from a previous run's archive "
+        "instead of calling any model. The archive stores "
+        "every field the report derives from, so a change to "
+        "the reporting does not cost another GPU run.",
+    )
+    parser.add_argument(
+        "--write",
+        action="store_true",
+        help=f"write {REPORT_FILE.relative_to(HERE.parent)}, which is "
+        "what LCP_SHED_ENABLED reads before arming",
+    )
     args = parser.parse_args()
 
     if args.rebuild:
         expensive, cheap = load_archive(Path(args.rebuild))
-        print(f"rebuilt from {args.rebuild} · expensive={expensive.model} "
-              f"· cheap={cheap.model} (no model was called)")
+        print(
+            f"rebuilt from {args.rebuild} · expensive={expensive.model} "
+            f"· cheap={cheap.model} (no model was called)"
+        )
     else:
         tasks = json.loads(TASKS_FILE.read_text())["tasks"]
         if args.limit:
-            tasks = tasks[:args.limit]
+            tasks = tasks[: args.limit]
         print(f"{len(tasks)} tasks · expensive={args.expensive} · cheap={args.cheap}")
         expensive, cheap = _measure(args, tasks)
 
@@ -542,13 +572,23 @@ def load_archive(path: Path) -> tuple[ModelRun, ModelRun]:
     order = [raw["report"]["expensive_model"], raw["report"]["cheap_model"]]
     runs = []
     for model in order:
-        runs.append(ModelRun(model, [
-            Answer(task_id=a["task_id"], category=a["category"], output=a["output"],
-                   correct=a["correct"], latency_s=a.get("latency_s", 0.0),
-                   completion_tokens=a.get("completion_tokens", 0),
-                   finish_reason=a.get("finish_reason", ""))
-            for a in raw["answers"][model]
-        ]))
+        runs.append(
+            ModelRun(
+                model,
+                [
+                    Answer(
+                        task_id=a["task_id"],
+                        category=a["category"],
+                        output=a["output"],
+                        correct=a["correct"],
+                        latency_s=a.get("latency_s", 0.0),
+                        completion_tokens=a.get("completion_tokens", 0),
+                        finish_reason=a.get("finish_reason", ""),
+                    )
+                    for a in raw["answers"][model]
+                ],
+            )
+        )
     return runs[0], runs[1]
 
 
@@ -556,9 +596,7 @@ def _measure(args, tasks: list[dict]) -> tuple[ModelRun, ModelRun]:
     expensive = asyncio.run(
         run_model(args.base_url, args.expensive, tasks, args.timeout, args.max_tokens)
     )
-    cheap = asyncio.run(
-        run_model(args.base_url, args.cheap, tasks, args.timeout, args.max_tokens)
-    )
+    cheap = asyncio.run(run_model(args.base_url, args.cheap, tasks, args.timeout, args.max_tokens))
     return expensive, cheap
 
 
@@ -573,17 +611,26 @@ def _print_and_write(args, expensive, cheap, delta, report) -> None:
     print("| category | n | expensive | cheap | delta |")
     print("|---|---|---|---|---|")
     for name, row in sorted(report["categories"].items()):
-        print(f"| {name} | {row['n']} | {row['expensive_accuracy']:.3f} "
-              f"| {row['cheap_accuracy']:.3f} | {row['delta']:+.3f} |")
+        print(
+            f"| {name} | {row['n']} | {row['expensive_accuracy']:.3f} "
+            f"| {row['cheap_accuracy']:.3f} | {row['delta']:+.3f} |"
+        )
 
     low, high = delta.ci95
-    print(f"\ndelta (expensive - cheap) = {delta.point:+.4f}  "
-          f"95% CI [{low:+.4f}, {high:+.4f}]  McNemar p = {delta.mcnemar_p():.4f}")
-    print(f"discordant pairs: expensive-only {delta.only_expensive}, "
-          f"cheap-only {delta.only_cheap} "
-          f"(both right {delta.both_right}, both wrong {delta.both_wrong})")
-    verdict = ("WITHIN — shedding may arm" if report["within_tolerance"]
-               else "OVER — shedding will not arm")
+    print(
+        f"\ndelta (expensive - cheap) = {delta.point:+.4f}  "
+        f"95% CI [{low:+.4f}, {high:+.4f}]  McNemar p = {delta.mcnemar_p():.4f}"
+    )
+    print(
+        f"discordant pairs: expensive-only {delta.only_expensive}, "
+        f"cheap-only {delta.only_cheap} "
+        f"(both right {delta.both_right}, both wrong {delta.both_wrong})"
+    )
+    verdict = (
+        "WITHIN — shedding may arm"
+        if report["within_tolerance"]
+        else "OVER — shedding will not arm"
+    )
     print(f"\ngate: upper bound {high:+.4f} vs tolerance {args.tolerance:+.4f} -> {verdict}")
 
     # Quality is the gate, but it is not the only way a shed target can be the
@@ -591,39 +638,49 @@ def _print_and_write(args, expensive, cheap, delta, report) -> None:
     # answer relocates spend and adds latency, which is the opposite of both
     # reasons to shed -- and the rate card cannot see it.
     print("\n## What shedding to it would actually buy\n")
-    print("| model | median completion tokens | modelled cost per answer "
-          "| median latency | truncated |")
+    print(
+        "| model | median completion tokens | modelled cost per answer "
+        "| median latency | truncated |"
+    )
     print("|---|---|---|---|---|")
     for run in (expensive, cheap):
-        print(f"| {run.model} | {run.median_tokens():.0f} "
-              f"| ${run.median_answer_usd():.8f} | {run.median_latency():.2f} s "
-              f"| {run.truncated} |")
+        print(
+            f"| {run.model} | {run.median_tokens():.0f} "
+            f"| ${run.median_answer_usd():.8f} | {run.median_latency():.2f} s "
+            f"| {run.truncated} |"
+        )
     if not report["cheaper_per_answer"]:
-        print(f"\n  !! {cheap.model} does not cost less per answer than "
-              f"{expensive.model}: ${cheap.median_answer_usd():.8f} vs "
-              f"${expensive.median_answer_usd():.8f}. Shedding to it would "
-              "relocate spend rather than reduce it, whatever the quality delta "
-              "says, so the gate refuses it.")
+        print(
+            f"\n  !! {cheap.model} does not cost less per answer than "
+            f"{expensive.model}: ${cheap.median_answer_usd():.8f} vs "
+            f"${expensive.median_answer_usd():.8f}. Shedding to it would "
+            "relocate spend rather than reduce it, whatever the quality delta "
+            "says, so the gate refuses it."
+        )
     # Reported, deliberately not gated on. These answers are a few tokens long,
     # so their latency is almost entirely fixed overhead rather than generation,
     # and they are measured one at a time on an idle GPU -- which is the opposite
     # of the regime shedding runs in. A smaller model's advantage is throughput
     # under concurrency, and that belongs to the load campaign, not here.
-    print("\n  Latency above is single-request on an idle GPU at a few output "
-          "tokens.\n  It measures overhead, not generation, and is not evidence "
-          "either way\n  about behaviour under load. See loadtest/run_shed.sh.")
+    print(
+        "\n  Latency above is single-request on an idle GPU at a few output "
+        "tokens.\n  It measures overhead, not generation, and is not evidence "
+        "either way\n  about behaviour under load. See loadtest/run_shed.sh."
+    )
 
     # The tasks where shedding would have cost the answer. The single most useful
     # output here: "how much do you lose" is a number, but "what do you lose" is
     # what tells you whether your workload looks like this set.
-    lost = [a for a in expensive.answers
-            if a.correct and not next(x.correct for x in cheap.answers if x.task_id == a.task_id)]
+    lost = [
+        a
+        for a in expensive.answers
+        if a.correct and not next(x.correct for x in cheap.answers if x.task_id == a.task_id)
+    ]
     if lost:
         print(f"\n## Tasks shedding would have got wrong ({len(lost)})\n")
         for answer in lost[:15]:
             cheap_out = next(x for x in cheap.answers if x.task_id == answer.task_id).output
-            print(f"  {answer.task_id} [{answer.category}] cheap said: "
-                  f"{cheap_out.strip()[:90]!r}")
+            print(f"  {answer.task_id} [{answer.category}] cheap said: {cheap_out.strip()[:90]!r}")
 
     if args.write:
         RESULTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -632,11 +689,15 @@ def _print_and_write(args, expensive, cheap, delta, report) -> None:
             "report": report,
             "answers": {
                 run.model: [
-                    {"task_id": a.task_id, "category": a.category,
-                     "correct": a.correct, "output": a.output,
-                     "completion_tokens": a.completion_tokens,
-                     "finish_reason": a.finish_reason,
-                     "latency_s": round(a.latency_s, 4)}
+                    {
+                        "task_id": a.task_id,
+                        "category": a.category,
+                        "correct": a.correct,
+                        "output": a.output,
+                        "completion_tokens": a.completion_tokens,
+                        "finish_reason": a.finish_reason,
+                        "latency_s": round(a.latency_s, 4),
+                    }
                     for a in run.answers
                 ]
                 for run in (expensive, cheap)

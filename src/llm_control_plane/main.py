@@ -1,7 +1,7 @@
 """Entry point.
 
-    .venv/bin/python -m llm_control_plane.main
-    .venv/bin/uvicorn llm_control_plane.main:app
+.venv/bin/python -m llm_control_plane.main
+.venv/bin/uvicorn llm_control_plane.main:app
 """
 
 from __future__ import annotations

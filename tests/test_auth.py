@@ -73,7 +73,8 @@ BODY = {"model": "stub-model", "messages": [{"role": "user", "content": "hi"}]}
 async def test_valid_token_is_accepted_and_attributed(auth_gateway, auth_settings, db_reader):
     client, _ = auth_gateway
     response = await client.post(
-        "/v1/chat/completions", json=BODY,
+        "/v1/chat/completions",
+        json=BODY,
         headers=bearer(auth_settings, "allowed", "tenant-a"),
     )
     assert response.status_code == 200
@@ -96,11 +97,14 @@ async def test_missing_token_is_401_and_never_reaches_the_backend(auth_gateway, 
 async def test_token_signed_with_the_wrong_key_is_rejected(auth_gateway, auth_settings, stub):
     client, _ = auth_gateway
     forged = Settings(
-        database_url=TEST_DATABASE_URL, jwt_secret="not-the-real-secret",
-        jwt_audience=auth_settings.jwt_audience, jwt_issuer=auth_settings.jwt_issuer,
+        database_url=TEST_DATABASE_URL,
+        jwt_secret="not-the-real-secret",
+        jwt_audience=auth_settings.jwt_audience,
+        jwt_issuer=auth_settings.jwt_issuer,
     )
     response = await client.post(
-        "/v1/chat/completions", json=BODY,
+        "/v1/chat/completions",
+        json=BODY,
         headers=bearer(forged, "allowed", "tenant-a"),
     )
     assert response.status_code == 401
@@ -113,11 +117,15 @@ async def test_expired_token_is_rejected(auth_gateway, auth_settings, stub):
     now = dt.datetime.now(dt.UTC)
     expired = jwt.encode(
         {
-            "sub": "allowed", "tenant_id": "tenant-a",
-            "aud": auth_settings.jwt_audience, "iss": auth_settings.jwt_issuer,
-            "iat": now - dt.timedelta(hours=2), "exp": now - dt.timedelta(hours=1),
+            "sub": "allowed",
+            "tenant_id": "tenant-a",
+            "aud": auth_settings.jwt_audience,
+            "iss": auth_settings.jwt_issuer,
+            "iat": now - dt.timedelta(hours=2),
+            "exp": now - dt.timedelta(hours=1),
         },
-        auth_settings.jwt_secret, algorithm="HS256",
+        auth_settings.jwt_secret,
+        algorithm="HS256",
     )
     response = await client.post(
         "/v1/chat/completions", json=BODY, headers={"Authorization": f"Bearer {expired}"}
@@ -133,7 +141,8 @@ async def test_unknown_subject_is_rejected_even_with_a_valid_signature(
     """A correctly signed token for a principal we have no record of gets nothing."""
     client, _ = auth_gateway
     response = await client.post(
-        "/v1/chat/completions", json=BODY,
+        "/v1/chat/completions",
+        json=BODY,
         headers=bearer(auth_settings, "ghost", "tenant-z"),
     )
     assert response.status_code == 401
@@ -145,7 +154,8 @@ async def test_token_cannot_assert_a_different_tenant(auth_gateway, auth_setting
     """The token claims tenant-a's model access while the store says tenant-b."""
     client, _ = auth_gateway
     response = await client.post(
-        "/v1/chat/completions", json=BODY,
+        "/v1/chat/completions",
+        json=BODY,
         headers=bearer(auth_settings, "wrong-model", "tenant-a"),  # store says tenant-b
     )
     assert response.status_code == 401
@@ -158,7 +168,8 @@ async def test_disallowed_model_is_403_with_no_upstream_call(
 ):
     client, _ = auth_gateway
     response = await client.post(
-        "/v1/chat/completions", json=BODY,
+        "/v1/chat/completions",
+        json=BODY,
         headers=bearer(auth_settings, "wrong-model", "tenant-b"),
     )
     assert response.status_code == 403
@@ -169,13 +180,12 @@ async def test_disallowed_model_is_403_with_no_upstream_call(
 
 
 @pytest.mark.asyncio
-async def test_empty_allow_list_denies_rather_than_wildcards(
-    auth_gateway, auth_settings, stub
-):
+async def test_empty_allow_list_denies_rather_than_wildcards(auth_gateway, auth_settings, stub):
     """The fail-closed case: no configured models means no models, not all models."""
     client, _ = auth_gateway
     response = await client.post(
-        "/v1/chat/completions", json=BODY,
+        "/v1/chat/completions",
+        json=BODY,
         headers=bearer(auth_settings, "no-models", "tenant-c"),
     )
     assert response.status_code == 403
@@ -183,9 +193,7 @@ async def test_empty_allow_list_denies_rather_than_wildcards(
 
 
 @pytest.mark.asyncio
-async def test_a_grant_for_a_model_nothing_serves_is_named_at_startup(
-    stub, auth_settings, caplog
-):
+async def test_a_grant_for_a_model_nothing_serves_is_named_at_startup(stub, auth_settings, caplog):
     """A stale entitlement is invisible until a tenant asks for it and gets a 404.
 
     ``config/principals.example.json`` granted ``mistral:latest`` for however
@@ -196,18 +204,20 @@ async def test_a_grant_for_a_model_nothing_serves_is_named_at_startup(
     """
     from llm_control_plane.principals import Principal, PrincipalStore
 
-    principals = PrincipalStore({
-        "stale": Principal(
-            subject="stale", tenant_id="t", monthly_usd_quota=1.0,
-            allowed_models=("stub-model", "mistral:latest"),
-        )
-    })
+    principals = PrincipalStore(
+        {
+            "stale": Principal(
+                subject="stale",
+                tenant_id="t",
+                monthly_usd_quota=1.0,
+                allowed_models=("stub-model", "mistral:latest"),
+            )
+        }
+    )
     spec = spec_for(stub, "only", model="stub-model")
 
     with caplog.at_level(logging.WARNING, logger="llm_control_plane.service"):
-        async for _client, _app in make_gateway(
-            auth_settings, [spec], principals=principals
-        ):
+        async for _client, _app in make_gateway(auth_settings, [spec], principals=principals):
             pass
 
     warned = [r.getMessage() for r in caplog.records if "no enabled backend" in r.getMessage()]

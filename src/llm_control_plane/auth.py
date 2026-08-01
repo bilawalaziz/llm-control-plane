@@ -72,7 +72,9 @@ class Authenticator:
             AUTH_FAILURES.labels(reason="tenant_mismatch").inc()
             log.warning(
                 "tenant mismatch for %s: token says %s, store says %s",
-                subject, claimed_tenant, principal.tenant_id,
+                subject,
+                claimed_tenant,
+                principal.tenant_id,
             )
             raise AuthError("invalid token")
 
@@ -107,7 +109,10 @@ class Authenticator:
             AUTH_FAILURES.labels(reason="cross_tenant_delegation").inc()
             log.warning(
                 "refusing cross-tenant delegation: %s (%s) acting for %s (%s)",
-                principal.subject, principal.tenant_id, subject, delegator.tenant_id,
+                principal.subject,
+                principal.tenant_id,
+                subject,
+                delegator.tenant_id,
             )
             raise AuthError("invalid token")
 
@@ -117,7 +122,11 @@ class Authenticator:
 
 
 def issue_token(
-    settings: Settings, subject: str, *, tenant_id: str, ttl_seconds: int = 3600,
+    settings: Settings,
+    subject: str,
+    *,
+    tenant_id: str,
+    ttl_seconds: int = 3600,
     on_behalf_of: str | None = None,
 ) -> str:
     """Mint a token. Development and load-test helper, not a production issuer."""

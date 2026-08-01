@@ -111,7 +111,9 @@ class GatewayService:
     """Owns the upstream clients and the request lifecycle."""
 
     def __init__(
-        self, settings: Settings, database: Database,
+        self,
+        settings: Settings,
+        database: Database,
         backends: list[BackendSpec] | None = None,
         principals: PrincipalStore | None = None,
     ) -> None:
@@ -132,9 +134,7 @@ class GatewayService:
         self.default_routing_policy = RoutingPolicy.parse(
             settings.routing_policy, RoutingPolicy.CHEAPEST
         )
-        self.router = Router(
-            self.backends, self.breakers, self.health, self.default_routing_policy
-        )
+        self.router = Router(self.backends, self.breakers, self.health, self.default_routing_policy)
         self._clients: dict[str, httpx.AsyncClient] = {}
         self.redis: Redis | None = None
         self.quota: QuotaLedger | None = None
@@ -165,7 +165,8 @@ class GatewayService:
         # also turn routing off, and it carries a name that will be obvious in
         # the decision log if it ever appears in a real deployment.
         self.dev_principal = Principal(
-            subject="auth-disabled", tenant_id="auth-disabled",
+            subject="auth-disabled",
+            tenant_id="auth-disabled",
             monthly_usd_quota=float("inf"),
             allowed_models=tuple(b.model for b in self.backends),
         )
@@ -188,7 +189,8 @@ class GatewayService:
                     "backend %s serves model %r which has no rate-card entry. Its "
                     "modelled cost is zero, so it will not consume tenant quota. "
                     "Add it to cost.RATE_CARD.",
-                    spec.name, spec.model,
+                    spec.name,
+                    spec.model,
                 )
         self._warn_about_unservable_grants()
         self.redis = Redis.from_url(self.settings.redis_url, decode_responses=True)
@@ -206,9 +208,7 @@ class GatewayService:
         self.limiter = ConcurrencyLimiter(
             self.redis, ttl_seconds=self.settings.inflight_ttl_seconds
         )
-        self.rate_limiter = RateLimiter(
-            self.redis, ttl_seconds=self.settings.ratelimit_ttl_seconds
-        )
+        self.rate_limiter = RateLimiter(self.redis, ttl_seconds=self.settings.ratelimit_ttl_seconds)
         await self._start_semantic()
         self._start_shedding()
         self._settlement_worker = asyncio.create_task(
@@ -252,7 +252,8 @@ class GatewayService:
         if not await embedder.warm():
             log.error(
                 "embedding model %r is not answering at %s; semantic layer stays off",
-                self.settings.embedding_model, self.settings.embedding_endpoint,
+                self.settings.embedding_model,
+                self.settings.embedding_endpoint,
             )
             await embedder.aclose()
             return
@@ -265,7 +266,9 @@ class GatewayService:
                 "answer for the other at any threshold. Semantic layer stays OFF. "
                 "The usual cause is a tokeniser that drops capitalised tokens; see "
                 "embeddings.py.",
-                similarity, EmbeddingClient.CANARY_A, EmbeddingClient.CANARY_B,
+                similarity,
+                EmbeddingClient.CANARY_A,
+                EmbeddingClient.CANARY_B,
             )
             SEMANTIC_EVENTS.labels(event="canary_failed").inc()
             await embedder.aclose()
@@ -301,10 +304,11 @@ class GatewayService:
                 self.settings.semantic_threshold,
             )
         log.info(
-            "semantic cache on: model=%s threshold=%.3f max_entries=%d "
-            "(canary similarity %.4f)",
-            self.settings.embedding_model, self.settings.semantic_threshold,
-            self.settings.semantic_max_entries, similarity,
+            "semantic cache on: model=%s threshold=%.3f max_entries=%d (canary similarity %.4f)",
+            self.settings.embedding_model,
+            self.settings.semantic_threshold,
+            self.settings.semantic_max_entries,
+            similarity,
         )
 
     def _start_shedding(self) -> None:
@@ -341,7 +345,9 @@ class GatewayService:
             log.warning(
                 "quality report covers %s -> %s, but this gateway serves %s. "
                 "Shedding stays OFF -- measure the models that are configured.",
-                pair[0], pair[1], ", ".join(sorted(served)),
+                pair[0],
+                pair[1],
+                ", ".join(sorted(served)),
             )
             return
 
@@ -363,9 +369,13 @@ class GatewayService:
         log.info(
             "load shedding ON: %s -> %s under pressure (%s). Latency watermarks "
             "%.1fs/%.1fs, spend watermarks %.0f%%/%.0f%%, consent %s.",
-            pair[0], pair[1], why,
-            self.settings.shed_latency_high_s, self.settings.shed_latency_low_s,
-            self.settings.shed_spend_high * 100, self.settings.shed_spend_low * 100,
+            pair[0],
+            pair[1],
+            why,
+            self.settings.shed_latency_high_s,
+            self.settings.shed_latency_low_s,
+            self.settings.shed_spend_high * 100,
+            self.settings.shed_spend_low * 100,
             "required" if self.settings.shed_require_consent else "not required",
         )
 
@@ -456,7 +466,9 @@ class GatewayService:
             first_rule: str | None = None
             for model in served:
                 decision = self.policy.evaluate_delegated(
-                    principal.subject, principal.tenant_id, model,
+                    principal.subject,
+                    principal.tenant_id,
+                    model,
                     principal.acting_for,
                 )
                 if not decision.allowed:
@@ -465,21 +477,19 @@ class GatewayService:
                 constraints = constraints.tighten(decision.constraints)
                 first_rule = first_rule or decision.rule_id
         except Exception as exc:
-            log.exception(
-                "policy evaluation failed for %s; denying", principal.subject
-            )
+            log.exception("policy evaluation failed for %s; denying", principal.subject)
             POLICY_DENIALS.labels(rule="evaluation-error").inc()
-            raise PolicyDenied(
-                "policy could not be evaluated", rule="evaluation-error"
-            ) from exc
+            raise PolicyDenied("policy could not be evaluated", rule="evaluation-error") from exc
 
         if not permitted:
             # Name the rule that produced the refusal even when it is the
             # absence of one. A denial nobody can attribute is one nobody can
             # act on.
             record.matched_rule = self.policy.evaluate_delegated(
-                principal.subject, principal.tenant_id,
-                served[0] if served else "", principal.acting_for,
+                principal.subject,
+                principal.tenant_id,
+                served[0] if served else "",
+                principal.acting_for,
             ).rule_id
         else:
             record.matched_rule = first_rule
@@ -488,8 +498,12 @@ class GatewayService:
         return tuple(permitted), constraints
 
     def select_candidates(
-        self, payload: dict, principal: Principal, record: DecisionRecord,
-        *, allow_downgrade: bool = False,
+        self,
+        payload: dict,
+        principal: Principal,
+        record: DecisionRecord,
+        *,
+        allow_downgrade: bool = False,
     ) -> list[BackendSpec]:
         """Ordered failover list for this request.
 
@@ -551,18 +565,18 @@ class GatewayService:
                         rule="allowed_models",
                     )
                 ALL_BACKENDS_OPEN.inc()
-                raise NoBackendAvailable(
-                    "every backend available to this principal is unavailable"
-                )
-            return self._maybe_shed(
-                candidates, model, principal, record, allow_downgrade
-            )
+                raise NoBackendAvailable("every backend available to this principal is unavailable")
+            return self._maybe_shed(candidates, model, principal, record, allow_downgrade)
         finally:
             STAGE_LATENCY.labels(stage="policy").observe(time.perf_counter() - stage_started)
 
     def _maybe_shed(
-        self, candidates: list[BackendSpec], requested_model: str,
-        principal: Principal, record: DecisionRecord, allow_downgrade: bool,
+        self,
+        candidates: list[BackendSpec],
+        requested_model: str,
+        principal: Principal,
+        record: DecisionRecord,
+        allow_downgrade: bool,
     ) -> list[BackendSpec]:
         """Put the cheaper backend first when the expensive one is under pressure.
 
@@ -581,9 +595,7 @@ class GatewayService:
         head = candidates[0]
         if head.model != self.shed_pair[0]:
             return candidates
-        target = next(
-            (spec for spec in candidates[1:] if spec.model == self.shed_pair[1]), None
-        )
+        target = next((spec for spec in candidates[1:] if spec.model == self.shed_pair[1]), None)
         if target is None:
             return candidates
 
@@ -596,12 +608,13 @@ class GatewayService:
 
         health = self.health[head.name]
         reason = self.shedder.pressure(
-            head.name, health.p95(), health.samples, health.observations,
+            head.name,
+            health.p95(),
+            health.samples,
+            health.observations,
             principal.tenant_id,
         )
-        SHEDDING_BACKENDS.labels(backend=head.name).set(
-            int(self.shedder.is_shedding(head.name))
-        )
+        SHEDDING_BACKENDS.labels(backend=head.name).set(int(self.shedder.is_shedding(head.name)))
         if reason is None:
             return candidates
 
@@ -612,9 +625,7 @@ class GatewayService:
         # runs, and `x-lcp-shed` names both ends of the substitution.
         record.model = target.model
         record.routing_rule = f"{record.routing_rule}|shed:{reason.value}"[:128]
-        SHED_EVENTS.labels(
-            reason=reason.value, from_model=head.model, to_model=target.model
-        ).inc()
+        SHED_EVENTS.labels(reason=reason.value, from_model=head.model, to_model=target.model).inc()
         return [target] + [spec for spec in candidates if spec is not target]
 
     # -- cache ----------------------------------------------------------------
@@ -658,9 +669,7 @@ class GatewayService:
         if hit is not None:
             kind = "exact"
         elif payload is not None:
-            hit, vector, similarity = await self.lookup_semantic(
-                principal, record, payload
-            )
+            hit, vector, similarity = await self.lookup_semantic(principal, record, payload)
             if hit is not None:
                 kind = "semantic"
 
@@ -687,9 +696,7 @@ class GatewayService:
                         principal.tenant_id, record.request_hash
                     )
                     if outcome is LockOutcome.FOLLOWER:
-                        hit = await self.cache.await_value(
-                            principal.tenant_id, record.request_hash
-                        )
+                        hit = await self.cache.await_value(principal.tenant_id, record.request_hash)
                         if hit is not None:
                             record.coalesced = True
                     elif outcome is LockOutcome.LEADER and vector is not None:
@@ -698,9 +705,7 @@ class GatewayService:
                         # start a second generation of the same thing.
                         await self._announce_inflight(principal, record, vector)
             finally:
-                STAGE_LATENCY.labels(stage="cache_wait").observe(
-                    time.perf_counter() - wait_started
-                )
+                STAGE_LATENCY.labels(stage="cache_wait").observe(time.perf_counter() - wait_started)
 
         if hit is not None:
             record.cache_hit = True
@@ -736,9 +741,7 @@ class GatewayService:
         """
         if self.inflight is None:
             return
-        await self.inflight.add(
-            principal.tenant_id, record.variant, record.request_hash, vector
-        )
+        await self.inflight.add(principal.tenant_id, record.variant, record.request_hash, vector)
 
     async def _await_near_inflight(
         self, principal: Principal, record: DecisionRecord, vector: list[float] | None
@@ -767,9 +770,7 @@ class GatewayService:
         """
         if self.inflight is None or vector is None or self.cache is None:
             return None
-        found = await self.inflight.nearest(
-            principal.tenant_id, record.variant, vector
-        )
+        found = await self.inflight.nearest(principal.tenant_id, record.variant, vector)
         if found is None:
             return None
         leader_hash, similarity = found
@@ -827,9 +828,7 @@ class GatewayService:
                 SEMANTIC_EVENTS.labels(event="skipped").inc()
                 return None, None, None
 
-            found = await self.index.nearest(
-                principal.tenant_id, record.variant, vector
-            )
+            found = await self.index.nearest(principal.tenant_id, record.variant, vector)
             if found is None:
                 SEMANTIC_EVENTS.labels(event="miss").inc()
                 return None, vector, None
@@ -843,16 +842,12 @@ class GatewayService:
             # Close enough. The answer itself still comes from the exact-match
             # store, which is what keeps a stale index harmless: it can point at
             # nothing, and pointing at nothing is a miss.
-            answer = await self.cache.get(
-                principal.tenant_id, request_hash, count=False
-            )
+            answer = await self.cache.get(principal.tenant_id, request_hash, count=False)
             if answer is None:
                 # The vector outlived its answer. Drop it, or it stays the
                 # nearest neighbour for every later lookup and each one pays the
                 # full search to find nothing.
-                await self.index.forget(
-                    principal.tenant_id, record.variant, request_hash
-                )
+                await self.index.forget(principal.tenant_id, record.variant, request_hash)
                 SEMANTIC_EVENTS.labels(event="dangling").inc()
                 return None, vector, None
 
@@ -861,9 +856,7 @@ class GatewayService:
             CACHE_COST_AVOIDED.inc(answer.usd_avoided)
             return answer, vector, similarity
         finally:
-            STAGE_LATENCY.labels(stage="semantic").observe(
-                time.perf_counter() - stage_started
-            )
+            STAGE_LATENCY.labels(stage="semantic").observe(time.perf_counter() - stage_started)
 
     async def check_rate(self, principal: Principal, record: DecisionRecord) -> RateDecision:
         """Spend one of the tenant's request tokens, or refuse.
@@ -897,9 +890,7 @@ class GatewayService:
         try:
             decision = await self.rate_limiter.acquire(principal.tenant_id, rate, burst)
         finally:
-            STAGE_LATENCY.labels(stage="ratelimit").observe(
-                time.perf_counter() - stage_started
-            )
+            STAGE_LATENCY.labels(stage="ratelimit").observe(time.perf_counter() - stage_started)
         if not decision.allowed:
             raise RateLimited(
                 f"tenant '{principal.tenant_id}' is over its rate limit of "
@@ -983,7 +974,9 @@ class GatewayService:
                 log.warning(
                     "principal %r is granted %s, which no enabled backend serves "
                     "(serving: %s). Requests naming those models will be refused.",
-                    principal.subject, ", ".join(unservable), ", ".join(sorted(served)),
+                    principal.subject,
+                    ", ".join(unservable),
+                    ", ".join(sorted(served)),
                 )
 
     async def release_slot(self, principal: Principal, record: DecisionRecord) -> None:
@@ -1032,8 +1025,12 @@ class GatewayService:
         )
 
     def schedule_store(
-        self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome,
-        lock: str | None = None, vector: list[float] | None = None,
+        self,
+        principal: Principal,
+        record: DecisionRecord,
+        outcome: StreamOutcome,
+        lock: str | None = None,
+        vector: list[float] | None = None,
     ) -> None:
         """Hand the cache write to a task of our own. Performs no awaits.
 
@@ -1077,8 +1074,12 @@ class GatewayService:
         task.add_done_callback(self._pending_teardown.discard)
 
     async def _store_and_release(
-        self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome,
-        lock: str | None, vector: list[float] | None,
+        self,
+        principal: Principal,
+        record: DecisionRecord,
+        outcome: StreamOutcome,
+        lock: str | None,
+        vector: list[float] | None,
     ) -> None:
         try:
             await self.store_in_cache(principal, record, outcome, lock, vector)
@@ -1093,8 +1094,12 @@ class GatewayService:
             await asyncio.gather(*tuple(self._pending_teardown), return_exceptions=True)
 
     async def store_in_cache(
-        self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome,
-        lock: str | None = None, vector: list[float] | None = None,
+        self,
+        principal: Principal,
+        record: DecisionRecord,
+        outcome: StreamOutcome,
+        lock: str | None = None,
+        vector: list[float] | None = None,
     ) -> None:
         """Store a completed answer, then release the single-flight lock.
 
@@ -1110,7 +1115,10 @@ class GatewayService:
                 await self.cache.release(principal.tenant_id, record.request_hash, lock)
 
     async def _store(
-        self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome,
+        self,
+        principal: Principal,
+        record: DecisionRecord,
+        outcome: StreamOutcome,
         vector: list[float] | None = None,
     ) -> None:
         if self.cache is None or record.backend is None:
@@ -1124,10 +1132,14 @@ class GatewayService:
         if not outcome.text:
             return
         await self.cache.put(
-            principal.tenant_id, record.request_hash,
+            principal.tenant_id,
+            record.request_hash,
             CachedResponse(
-                model=record.model, backend=record.backend, text=outcome.text,
-                tokens_in=outcome.tokens_in, tokens_out=outcome.tokens_out,
+                model=record.model,
+                backend=record.backend,
+                text=outcome.text,
+                tokens_in=outcome.tokens_in,
+                tokens_out=outcome.tokens_out,
                 finish_reason=outcome.finish_reason or "stop",
                 stored_at=time.time(),
             ),
@@ -1137,9 +1149,7 @@ class GatewayService:
         # written is a guaranteed dangling match: every future lookup finds it,
         # pays the search, resolves nothing, and drops it again.
         if self.index is not None and vector is not None:
-            await self.index.add(
-                principal.tenant_id, record.variant, record.request_hash, vector
-            )
+            await self.index.add(principal.tenant_id, record.variant, record.request_hash, vector)
 
     # -- admission control ----------------------------------------------------
 
@@ -1200,8 +1210,10 @@ class GatewayService:
                     headers=headers,
                 )
             return Admission(
-                reserved_usd=worst_case, est_tokens_in=est_tokens_in,
-                max_tokens=cap, quota=decision,
+                reserved_usd=worst_case,
+                est_tokens_in=est_tokens_in,
+                max_tokens=cap,
+                quota=decision,
             )
         finally:
             STAGE_LATENCY.labels(stage="admission").observe(time.perf_counter() - stage_started)
@@ -1239,7 +1251,8 @@ class GatewayService:
         except asyncio.QueueFull:
             log.error(
                 "settlement queue full; tenant %s keeps a $%.6f reservation",
-                principal.tenant_id, admission.reserved_usd,
+                principal.tenant_id,
+                admission.reserved_usd,
             )
 
     async def _drain_settlements(self) -> None:
@@ -1276,8 +1289,11 @@ class GatewayService:
         )
 
     async def finish(
-        self, record: DecisionRecord, started: float,
-        principal: Principal | None = None, admission: Admission | None = None,
+        self,
+        record: DecisionRecord,
+        started: float,
+        principal: Principal | None = None,
+        admission: Admission | None = None,
     ) -> None:
         """Close out the request: totals, metrics, settlement, one decision row.
 
@@ -1296,9 +1312,9 @@ class GatewayService:
         # that costs zero however the code behaves.
         if not record.cache_hit:
             record.usd_cost = usd_cost(record.model, record.tokens_in, record.tokens_out)
-        REQUEST_LATENCY.labels(
-            backend=record.backend or "none", outcome=record.decision
-        ).observe(record.latency_ms / 1000.0)
+        REQUEST_LATENCY.labels(backend=record.backend or "none", outcome=record.decision).observe(
+            record.latency_ms / 1000.0
+        )
         if record.ttft_ms is not None:
             TTFT.labels(backend=record.backend or "none").observe(record.ttft_ms / 1000.0)
         if record.usd_cost:
@@ -1310,9 +1326,17 @@ class GatewayService:
     # -- the request itself ---------------------------------------------------
 
     async def run_stream(
-        self, candidates: list[BackendSpec], payload: dict, record: DecisionRecord,
-        *, forward_usage: bool, started: float, headers: dict[str, str],
-        principal: Principal, admission: Admission | None, lock: str | None = None,
+        self,
+        candidates: list[BackendSpec],
+        payload: dict,
+        record: DecisionRecord,
+        *,
+        forward_usage: bool,
+        started: float,
+        headers: dict[str, str],
+        principal: Principal,
+        admission: Admission | None,
+        lock: str | None = None,
         vector: list[float] | None = None,
     ) -> AsyncIterator[bytes]:
         """Proxy a streaming completion, forwarding every chunk as it lands.
@@ -1345,8 +1369,12 @@ class GatewayService:
                 failure: UpstreamFailure | None = None
                 try:
                     async for chunk in stream_chat(
-                        self.client_for(spec), spec, payload,
-                        forward_usage=forward_usage, outcome=outcome, headers=headers,
+                        self.client_for(spec),
+                        spec,
+                        payload,
+                        forward_usage=forward_usage,
+                        outcome=outcome,
+                        headers=headers,
                     ):
                         committed = True
                         yield chunk
@@ -1368,7 +1396,7 @@ class GatewayService:
 
                 # Uncommitted, another candidate left, and not a shed-worthy 429:
                 # retry transparently. The client has seen nothing yet.
-                remaining = candidates[candidates.index(spec) + 1:] if spec in candidates else []
+                remaining = candidates[candidates.index(spec) + 1 :] if spec in candidates else []
                 if not committed and remaining and failure_kind != "http_429":
                     nxt = remaining[0]
                     FAILOVERS.labels(from_backend=spec.name, to_backend=nxt.name).inc()
@@ -1426,8 +1454,14 @@ class GatewayService:
             breaker.record_failure()
 
     async def run_complete(
-        self, candidates: list[BackendSpec], payload: dict, record: DecisionRecord,
-        *, headers: dict[str, str], principal: Principal, lock: str | None = None,
+        self,
+        candidates: list[BackendSpec],
+        payload: dict,
+        record: DecisionRecord,
+        *,
+        headers: dict[str, str],
+        principal: Principal,
+        lock: str | None = None,
         vector: list[float] | None = None,
     ) -> dict:
         """Try each candidate in order until one answers.
@@ -1537,7 +1571,10 @@ def _warn_if_answerless(record: DecisionRecord, outcome: StreamOutcome) -> None:
         "counts against max_tokens. Raise LCP_MAX_OUTPUT_TOKENS_CAP or route this "
         "traffic elsewhere; the caller received an empty answer and was charged "
         "for it.",
-        record.backend, outcome.tokens_out, record.model, outcome.finish_reason,
+        record.backend,
+        outcome.tokens_out,
+        record.model,
+        outcome.finish_reason,
     )
 
 
@@ -1574,13 +1611,12 @@ def load_policy(settings: Settings) -> PolicyEngine | None:
     if not path.exists():
         log.info(
             "no policy file at %s; using the per-principal allow-list in %s",
-            path, settings.principals_file,
+            path,
+            settings.principals_file,
         )
         return None
     engine = PolicyEngine.from_file(path)
-    log.info(
-        "policy loaded from %s: %d rules", path, len(engine.document.rules)
-    )
+    log.info("policy loaded from %s: %d rules", path, len(engine.document.rules))
     return engine
 
 

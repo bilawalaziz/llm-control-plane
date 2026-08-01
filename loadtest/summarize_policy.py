@@ -19,7 +19,7 @@ def scrape(path: Path) -> dict[str, float]:
     for line in path.read_text().splitlines():
         if line.startswith("#") or not line.strip():
             continue
-        m = re.match(r'^(\w+)(?:\{(.*)\})?\s+(\S+)$', line)
+        m = re.match(r"^(\w+)(?:\{(.*)\})?\s+(\S+)$", line)
         if not m:
             continue
         name, labels, raw = m.group(1), m.group(2) or "", m.group(3)
@@ -44,16 +44,17 @@ def main(root: Path) -> int:
             continue
         c = scrape(path)
         count = c.get("unt_policy", 0.0)
-        rows.append({
-            "arm": arm,
-            "requests": int(count),
-            "policy_ms": (c.get("sum_policy", 0.0) / count * 1000.0) if count else 0.0,
-            "auth_ms": (
-                c.get("sum_auth", 0.0) / c["unt_auth"] * 1000.0
-                if c.get("unt_auth") else 0.0
-            ),
-            "denials": int(c.get("denials", 0.0)),
-        })
+        rows.append(
+            {
+                "arm": arm,
+                "requests": int(count),
+                "policy_ms": (c.get("sum_policy", 0.0) / count * 1000.0) if count else 0.0,
+                "auth_ms": (
+                    c.get("sum_auth", 0.0) / c["unt_auth"] * 1000.0 if c.get("unt_auth") else 0.0
+                ),
+                "denials": int(c.get("denials", 0.0)),
+            }
+        )
 
     if not rows:
         print("no metrics scrapes found in", root)
@@ -90,6 +91,4 @@ def main(root: Path) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(
-        main(Path(sys.argv[1] if len(sys.argv) > 1 else "loadtest/results/policy"))
-    )
+    raise SystemExit(main(Path(sys.argv[1] if len(sys.argv) > 1 else "loadtest/results/policy")))

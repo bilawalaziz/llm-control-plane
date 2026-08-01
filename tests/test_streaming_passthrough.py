@@ -49,11 +49,14 @@ async def test_stream_is_not_buffered(gateway, stub):
     client, _app = gateway
     stub.inter_chunk_delay = 0.25  # 6 tokens -> ~1.25 s of deliberate slowness
 
-    ttft, total, chunks, _ = await _read_stream(client, {
-        "model": "stub-model",
-        "messages": [{"role": "user", "content": "hello"}],
-        "stream": True,
-    })
+    ttft, total, chunks, _ = await _read_stream(
+        client,
+        {
+            "model": "stub-model",
+            "messages": [{"role": "user", "content": "hello"}],
+            "stream": True,
+        },
+    )
 
     assert ttft is not None
     assert total > 1.0, "stub should have taken over a second to finish"
@@ -87,11 +90,14 @@ async def test_usage_chunk_suppressed_unless_client_asked(gateway, stub):
 @pytest.mark.asyncio
 async def test_writes_exactly_one_decision_row_with_no_prompt_body(gateway, stub, db_reader):
     client, _app = gateway
-    ttft, _total, _chunks, trace_id = await _read_stream(client, {
-        "model": "stub-model",
-        "messages": [{"role": "user", "content": "a very secret customer prompt"}],
-        "stream": True,
-    })
+    ttft, _total, _chunks, trace_id = await _read_stream(
+        client,
+        {
+            "model": "stub-model",
+            "messages": [{"role": "user", "content": "a very secret customer prompt"}],
+            "stream": True,
+        },
+    )
 
     rows = await db_reader(trace_id)
     assert len(rows) == 1, f"expected exactly one decision row, got {len(rows)}"
@@ -114,8 +120,7 @@ async def test_trace_id_is_propagated_upstream_and_returned(gateway, stub):
     client, _app = gateway
     _, _, _, trace_id = await _read_stream(
         client,
-        {"model": "stub-model", "messages": [{"role": "user", "content": "hi"}],
-         "stream": True},
+        {"model": "stub-model", "messages": [{"role": "user", "content": "hi"}], "stream": True},
         headers={"x-trace-id": "trace-under-test"},
     )
     assert trace_id == "trace-under-test"
@@ -125,10 +130,13 @@ async def test_trace_id_is_propagated_upstream_and_returned(gateway, stub):
 @pytest.mark.asyncio
 async def test_non_streaming_path_also_logs(gateway, stub, db_reader):
     client, _app = gateway
-    response = await client.post("/v1/chat/completions", json={
-        "model": "stub-model",
-        "messages": [{"role": "user", "content": "hello"}],
-    })
+    response = await client.post(
+        "/v1/chat/completions",
+        json={
+            "model": "stub-model",
+            "messages": [{"role": "user", "content": "hello"}],
+        },
+    )
     assert response.status_code == 200
     body = response.json()
     assert body["choices"][0]["message"]["content"]
@@ -141,10 +149,13 @@ async def test_non_streaming_path_also_logs(gateway, stub, db_reader):
 async def test_upstream_error_is_logged_and_surfaced(gateway, stub, db_reader):
     client, _app = gateway
     stub.status_code = 500
-    response = await client.post("/v1/chat/completions", json={
-        "model": "stub-model",
-        "messages": [{"role": "user", "content": "hello"}],
-    })
+    response = await client.post(
+        "/v1/chat/completions",
+        json={
+            "model": "stub-model",
+            "messages": [{"role": "user", "content": "hello"}],
+        },
+    )
     assert response.status_code == 502
     rows = await db_reader(response.headers["x-trace-id"])
     assert len(rows) == 1

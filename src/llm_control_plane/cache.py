@@ -51,18 +51,28 @@ class CachedResponse:
         return usd_cost(self.model, self.tokens_in, self.tokens_out)
 
     def to_json(self) -> str:
-        return json.dumps({
-            "model": self.model, "backend": self.backend, "text": self.text,
-            "tokens_in": self.tokens_in, "tokens_out": self.tokens_out,
-            "finish_reason": self.finish_reason, "stored_at": self.stored_at,
-        }, separators=(",", ":"))
+        return json.dumps(
+            {
+                "model": self.model,
+                "backend": self.backend,
+                "text": self.text,
+                "tokens_in": self.tokens_in,
+                "tokens_out": self.tokens_out,
+                "finish_reason": self.finish_reason,
+                "stored_at": self.stored_at,
+            },
+            separators=(",", ":"),
+        )
 
     @classmethod
     def from_json(cls, raw: str | bytes) -> CachedResponse:
         data = json.loads(raw)
         return cls(
-            model=data["model"], backend=data["backend"], text=data["text"],
-            tokens_in=int(data["tokens_in"]), tokens_out=int(data["tokens_out"]),
+            model=data["model"],
+            backend=data["backend"],
+            text=data["text"],
+            tokens_in=int(data["tokens_in"]),
+            tokens_out=int(data["tokens_out"]),
             finish_reason=data.get("finish_reason") or "stop",
             stored_at=float(data.get("stored_at") or 0.0),
         )
@@ -75,11 +85,13 @@ class CachedResponse:
             "object": "chat.completion",
             "created": int(self.stored_at) or int(time.time()),
             "model": self.model,
-            "choices": [{
-                "index": 0,
-                "message": {"role": "assistant", "content": self.text},
-                "finish_reason": self.finish_reason,
-            }],
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": self.text},
+                    "finish_reason": self.finish_reason,
+                }
+            ],
             "usage": {
                 "prompt_tokens": self.tokens_in,
                 "completion_tokens": self.tokens_out,
@@ -95,22 +107,38 @@ class CachedResponse:
         nothing, and the honest shape of a cache hit is "all of it, at once".
         """
         base = {
-            "id": request_id, "object": "chat.completion.chunk",
-            "created": int(self.stored_at) or int(time.time()), "model": self.model,
+            "id": request_id,
+            "object": "chat.completion.chunk",
+            "created": int(self.stored_at) or int(time.time()),
+            "model": self.model,
         }
-        yield _sse({**base, "choices": [
-            {"index": 0, "delta": {"role": "assistant", "content": self.text},
-             "finish_reason": None}
-        ]})
-        yield _sse({**base, "choices": [
-            {"index": 0, "delta": {}, "finish_reason": self.finish_reason}
-        ]})
+        yield _sse(
+            {
+                **base,
+                "choices": [
+                    {
+                        "index": 0,
+                        "delta": {"role": "assistant", "content": self.text},
+                        "finish_reason": None,
+                    }
+                ],
+            }
+        )
+        yield _sse(
+            {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": self.finish_reason}]}
+        )
         if include_usage:
-            yield _sse({**base, "choices": [], "usage": {
-                "prompt_tokens": self.tokens_in,
-                "completion_tokens": self.tokens_out,
-                "total_tokens": self.tokens_in + self.tokens_out,
-            }})
+            yield _sse(
+                {
+                    **base,
+                    "choices": [],
+                    "usage": {
+                        "prompt_tokens": self.tokens_in,
+                        "completion_tokens": self.tokens_out,
+                        "total_tokens": self.tokens_in + self.tokens_out,
+                    },
+                }
+            )
         yield b"data: [DONE]\n\n"
 
 
@@ -163,10 +191,17 @@ class LockOutcome(StrEnum):
 
 class ResponseCache:
     def __init__(
-        self, redis: Redis, *, ttl_seconds: int = 3600, scope: str = "tenant",
-        prefix: str = "lcp:cache", enabled: bool = True,
-        single_flight: bool = True, lock_ttl_seconds: float = 30.0,
-        wait_seconds: float = 2.0, poll_seconds: float = 0.02,
+        self,
+        redis: Redis,
+        *,
+        ttl_seconds: int = 3600,
+        scope: str = "tenant",
+        prefix: str = "lcp:cache",
+        enabled: bool = True,
+        single_flight: bool = True,
+        lock_ttl_seconds: float = 30.0,
+        wait_seconds: float = 2.0,
+        poll_seconds: float = 0.02,
     ) -> None:
         self.redis = redis
         self.ttl = ttl_seconds
@@ -210,9 +245,7 @@ class ResponseCache:
 
     # -- single flight --------------------------------------------------------
 
-    async def acquire(
-        self, tenant_id: str, request_hash: str
-    ) -> tuple[LockOutcome, str | None]:
+    async def acquire(self, tenant_id: str, request_hash: str) -> tuple[LockOutcome, str | None]:
         """Try to become the one caller that goes upstream.
 
         Returns the outcome and, for a LEADER, the token to release with. The
@@ -223,8 +256,10 @@ class ResponseCache:
         token = uuid.uuid4().hex
         try:
             acquired = await self.redis.set(
-                self.lock_key(tenant_id, request_hash), token,
-                nx=True, px=int(self.lock_ttl * 1000),
+                self.lock_key(tenant_id, request_hash),
+                token,
+                nx=True,
+                px=int(self.lock_ttl * 1000),
             )
         except Exception:
             # The lock backend is gone. Waiting for a lock that cannot exist
@@ -248,9 +283,7 @@ class ResponseCache:
             # could not tidy up would be absurd.
             log.warning("cache lock release failed; it will expire", exc_info=True)
 
-    async def await_value(
-        self, tenant_id: str, request_hash: str
-    ) -> CachedResponse | None:
+    async def await_value(self, tenant_id: str, request_hash: str) -> CachedResponse | None:
         """Wait briefly for the leader to publish, or for it to give up.
 
         Watches the **lock as well as the value**. A leader that fails, is
@@ -274,8 +307,10 @@ class ResponseCache:
         while True:
             try:
                 state, raw = await self._poll(
-                    keys=[self.key(tenant_id, request_hash),
-                          self.lock_key(tenant_id, request_hash)],
+                    keys=[
+                        self.key(tenant_id, request_hash),
+                        self.lock_key(tenant_id, request_hash),
+                    ],
                 )
             except Exception:
                 log.warning("cache poll failed; proceeding upstream", exc_info=True)
@@ -345,9 +380,7 @@ class ResponseCache:
         if not self.enabled:
             return
         try:
-            await self.redis.set(
-                self.key(tenant_id, request_hash), value.to_json(), ex=self.ttl
-            )
+            await self.redis.set(self.key(tenant_id, request_hash), value.to_json(), ex=self.ttl)
             CACHE_EVENTS.labels(event="store").inc()
         except Exception:
             # The client already has its answer. Failing the request now, to

@@ -34,9 +34,13 @@ PAIR = ("phi3:mini", "llama3.2:1b")
 
 def _evidence(**kwargs) -> QualityEvidence:
     base = {
-        "expensive_model": PAIR[0], "cheap_model": PAIR[1], "n": 115,
-        "delta": 0.04, "delta_ci95_high": 0.08,
-        "cheaper_per_answer": True, "faster_per_answer": True,
+        "expensive_model": PAIR[0],
+        "cheap_model": PAIR[1],
+        "n": 115,
+        "delta": 0.04,
+        "delta_ci95_high": 0.08,
+        "cheaper_per_answer": True,
+        "faster_per_answer": True,
         "generated_at": "2026-08-01T00:00:00+00:00",
     }
     base.update(kwargs)
@@ -44,8 +48,7 @@ def _evidence(**kwargs) -> QualityEvidence:
 
 
 def _controller(**kwargs) -> ShedController:
-    base = {"latency_high_s": 2.0, "latency_low_s": 1.0,
-            "spend_high": 0.9, "spend_low": 0.75}
+    base = {"latency_high_s": 2.0, "latency_low_s": 1.0, "spend_high": 0.9, "spend_low": 0.75}
     base.update(kwargs)
     return ShedController(**base)
 
@@ -173,8 +176,7 @@ def test_a_single_threshold_would_have_flapped():
     shedder.pressure("mid", 2.5, 50, 1)
 
     wobble = [2.1, 1.9, 2.05, 1.8, 1.95, 2.2]
-    answers = {shedder.pressure("mid", value, 50, 10 + i)
-               for i, value in enumerate(wobble)}
+    answers = {shedder.pressure("mid", value, 50, 10 + i) for i, value in enumerate(wobble)}
 
     assert answers == {ShedReason.LATENCY}, "the latch flapped inside the band"
 
