@@ -56,8 +56,6 @@ def variant_hash(payload: dict) -> str:
     the model's opinion of "how similar is 64 to 512" part of a decision that is
     not a similarity question at all.
     """
-    fields = {
-        k: v for k, v in canonical_request(payload).items() if k != "messages"
-    }
+    fields = {k: v for k, v in canonical_request(payload).items() if k != "messages"}
     canonical = json.dumps(fields, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()[:16]

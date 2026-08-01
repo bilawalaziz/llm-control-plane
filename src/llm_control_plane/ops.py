@@ -265,18 +265,14 @@ class OpsReader:
         snapshot.decisions = {
             row["decision"]: int(row["n"]) for row in await self._fetch(DECISION_SQL, since)
         }
-        snapshot.cache = {
-            row["kind"]: int(row["n"]) for row in await self._fetch(CACHE_SQL, since)
-        }
+        snapshot.cache = {row["kind"]: int(row["n"]) for row in await self._fetch(CACHE_SQL, since)}
         snapshot.shed = [
             ShedRow(
                 from_model=row["shed_from"],
                 to_model=row["to_model"],
                 reason=row["shed_reason"] or "unknown",
                 requests=int(row["requests"]),
-                spend_usd=usd_cost(
-                    row["to_model"], int(row["tokens_in"]), int(row["tokens_out"])
-                ),
+                spend_usd=usd_cost(row["to_model"], int(row["tokens_in"]), int(row["tokens_out"])),
                 would_have_cost_usd=usd_cost(
                     row["shed_from"], int(row["tokens_in"]), int(row["tokens_out"])
                 ),

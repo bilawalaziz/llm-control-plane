@@ -37,8 +37,8 @@ PARAPHRASE = "what is the way to reverse a python list"
 UNRELATED = "what is the capital of france"
 
 NEAR_A = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-NEAR_B = [0.98, 0.199, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]    # cosine 0.98 with NEAR_A
-FAR = [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]          # cosine 0.00
+NEAR_B = [0.98, 0.199, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]  # cosine 0.98 with NEAR_A
+FAR = [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]  # cosine 0.00
 
 
 def _teach(stub: StubBackend, **texts: list[float]) -> None:
@@ -88,9 +88,7 @@ async def _leader_then(client, second: dict, *, after: float = 0.2):
     return response
 
 
-async def test_a_paraphrase_waits_for_the_answer_being_generated(
-    stub: StubBackend, db_reader
-):
+async def test_a_paraphrase_waits_for_the_answer_being_generated(stub: StubBackend, db_reader):
     """One generation instead of two, and the second request says what it got.
 
     Measured through the gateway with this off: two generations, the paraphrase
@@ -98,7 +96,7 @@ async def test_a_paraphrase_waits_for_the_answer_being_generated(
     """
     await _flush()
     _teach(stub, **{ASKED: NEAR_A, PARAPHRASE: NEAR_B})
-    stub.first_chunk_delay = 0.6        # the leader is still working when B lands
+    stub.first_chunk_delay = 0.6  # the leader is still working when B lands
 
     async for client, _ in make_gateway(
         _settings(stub), [spec_for(stub, "only", model="stub-model")]
@@ -194,11 +192,9 @@ async def test_a_leader_that_fails_does_not_strand_the_paraphrase(stub: StubBack
     async for client, _ in make_gateway(
         _settings(stub), [spec_for(stub, "only", model="stub-model")]
     ):
-        leader = asyncio.create_task(
-            client.post("/v1/chat/completions", json=_body(ASKED))
-        )
+        leader = asyncio.create_task(client.post("/v1/chat/completions", json=_body(ASKED)))
         await asyncio.sleep(0.1)
-        stub.status_code = 200          # the paraphrase's own attempt can succeed
+        stub.status_code = 200  # the paraphrase's own attempt can succeed
         response = await client.post("/v1/chat/completions", json=_body(PARAPHRASE))
         await leader
 

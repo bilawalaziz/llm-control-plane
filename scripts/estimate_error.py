@@ -97,8 +97,9 @@ async def main() -> int:
         actual = statistics.fmean(a for _, a in priced)
         print(
             f"| `{model}` | {len(priced)} | ${reserved:.8f} | ${actual:.8f} "
-            f"| {reserved / actual:.2f}x |" if actual else
-            f"| `{model}` | {len(priced)} | ${reserved:.8f} | $0 | n/a |"
+            f"| {reserved / actual:.2f}x |"
+            if actual
+            else f"| `{model}` | {len(priced)} | ${reserved:.8f} | $0 | n/a |"
         )
     print("\nCosts above are modelled from a published rate card, never billed.")
     return 0

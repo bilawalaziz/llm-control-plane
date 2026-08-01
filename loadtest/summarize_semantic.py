@@ -23,7 +23,7 @@ def scrape(path: Path) -> dict[str, float]:
     for line in path.read_text().splitlines():
         if line.startswith("#") or not line.strip():
             continue
-        m = re.match(r'^(\w+)(?:\{(.*)\})?\s+(\S+)$', line)
+        m = re.match(r"^(\w+)(?:\{(.*)\})?\s+(\S+)$", line)
         if not m:
             continue
         name, labels, raw = m.group(1), m.group(2) or "", m.group(3)
@@ -79,8 +79,10 @@ def main(root: Path) -> int:
         return 1
 
     print("### What the semantic layer removed from the backend\n")
-    print("| threshold | requests | exact hits | semantic hits | misses "
-          "| **upstream calls** | modelled USD avoided |")
+    print(
+        "| threshold | requests | exact hits | semantic hits | misses "
+        "| **upstream calls** | modelled USD avoided |"
+    )
     print("|---|---|---|---|---|---|---|")
     for arm, c in arms.items():
         exact = c.get("cache_hit", 0.0)
@@ -100,16 +102,15 @@ def main(root: Path) -> int:
     print("net of them, so the three hit columns and it sum to requests.")
 
     print("\n### What it cost, per request, in the gateway\n")
-    print("| threshold | auth | ratelimit | policy | cache | **semantic** "
-          "| of which embedding | admission | gateway total |")
+    print(
+        "| threshold | auth | ratelimit | policy | cache | **semantic** "
+        "| of which embedding | admission | gateway total |"
+    )
     print("|---|---|---|---|---|---|---|---|---|")
     for arm, c in arms.items():
         stages = ["auth", "ratelimit", "policy", "cache", "semantic", "admission"]
         totals = {s: mean_ms(c, s) for s in stages}
-        embed = (
-            c.get("embed_sum", 0.0) / c["embed_count"] * 1000.0
-            if c.get("embed_count") else 0.0
-        )
+        embed = c.get("embed_sum", 0.0) / c["embed_count"] * 1000.0 if c.get("embed_count") else 0.0
         label = "off (control)" if arm == "off" else arm
         print(
             f"| {label} | {totals['auth']:.3f} | {totals['ratelimit']:.3f} "
@@ -174,6 +175,4 @@ def read_keys(path: Path) -> dict[str, str]:
 
 
 if __name__ == "__main__":
-    raise SystemExit(
-        main(Path(sys.argv[1] if len(sys.argv) > 1 else "loadtest/results/semantic"))
-    )
+    raise SystemExit(main(Path(sys.argv[1] if len(sys.argv) > 1 else "loadtest/results/semantic")))

@@ -38,6 +38,7 @@ log = logging.getLogger(__name__)
 
 metadata = MetaData()
 
+
 def _literal_default(column) -> str | None:
     """The column's default as SQL, or None if there isn't one that can be.
 
@@ -172,16 +173,12 @@ class DecisionRecord:
     # because they are properties of the rule that matched, which `matched_rule`
     # already names -- storing the derived values next to the id that produced
     # them is two things to keep in sync.
-    policy_max_output_tokens: int | None = field(
-        default=None, compare=False, repr=False
-    )
+    policy_max_output_tokens: int | None = field(default=None, compare=False, repr=False)
     policy_max_in_flight: int | None = field(default=None, compare=False, repr=False)
     status_code: int = 0
     request_hash: str = ""
     error: str | None = None
-    ts: dt.datetime = field(
-        default_factory=lambda: dt.datetime.now(dt.UTC)
-    )
+    ts: dt.datetime = field(default_factory=lambda: dt.datetime.now(dt.UTC))
 
     def as_row(self) -> dict:
         row = asdict(self)
@@ -223,8 +220,9 @@ class Database:
         self._worker: asyncio.Task | None = None
 
     async def connect(self) -> None:
-        self._engine = create_async_engine(self._url, pool_size=10, max_overflow=10,
-                                           pool_pre_ping=True)
+        self._engine = create_async_engine(
+            self._url, pool_size=10, max_overflow=10, pool_pre_ping=True
+        )
         async with self._engine.begin() as conn:
             await conn.run_sync(metadata.create_all)
             await self._add_missing_columns(conn)
@@ -281,12 +279,18 @@ class Database:
         """
         from sqlalchemy import text
 
-        for table in (metadata.tables.values() if tables is None else tables):
+        for table in metadata.tables.values() if tables is None else tables:
             existing = {
-                row[0] for row in (await conn.execute(text(
-                    "SELECT column_name FROM information_schema.columns "
-                    "WHERE table_name = :table"
-                ), {"table": table.name})).fetchall()
+                row[0]
+                for row in (
+                    await conn.execute(
+                        text(
+                            "SELECT column_name FROM information_schema.columns "
+                            "WHERE table_name = :table"
+                        ),
+                        {"table": table.name},
+                    )
+                ).fetchall()
             }
             for column in table.columns:
                 if column.name in existing:
@@ -300,7 +304,8 @@ class Database:
                         "default. Adding it nullable: there is no value to give the "
                         "rows already there. A fresh database will constrain this "
                         "column and this one will not.",
-                        table.name, column.name,
+                        table.name,
+                        column.name,
                     )
                 else:
                     if backfill is not None:
@@ -309,18 +314,17 @@ class Database:
                         clauses.append("NOT NULL")
                     log.warning(
                         "%s is missing column %r; adding it (%s)",
-                        table.name, column.name, " ".join(clauses[1:]) or ddl,
+                        table.name,
+                        column.name,
+                        " ".join(clauses[1:]) or ddl,
                     )
-                await conn.execute(
-                    text(f"ALTER TABLE {table.name} {' '.join(clauses)}")
-                )
+                await conn.execute(text(f"ALTER TABLE {table.name} {' '.join(clauses)}"))
                 # `create_all` writes no server default for a Python-side one, so
                 # keeping it here would be drift in the other direction.
                 if backfill is not None and column.server_default is None:
-                    await conn.execute(text(
-                        f'ALTER TABLE {table.name} '
-                        f'ALTER COLUMN "{column.name}" DROP DEFAULT'
-                    ))
+                    await conn.execute(
+                        text(f'ALTER TABLE {table.name} ALTER COLUMN "{column.name}" DROP DEFAULT')
+                    )
 
     async def close(self) -> None:
         if self._worker is not None:

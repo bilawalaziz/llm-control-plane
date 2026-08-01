@@ -66,9 +66,7 @@ async def test_concurrent_reservations_never_exceed_the_limit(ledger):
     tenant = "race"
     limit, amount = 1.0, 0.1
 
-    results = await asyncio.gather(
-        *(ledger.reserve(tenant, limit, amount) for _ in range(50))
-    )
+    results = await asyncio.gather(*(ledger.reserve(tenant, limit, amount) for _ in range(50)))
     admitted = sum(1 for r in results if r.allowed)
 
     assert admitted == 10, f"admitted {admitted} requests against a budget for 10"

@@ -63,10 +63,13 @@ async def _describe(conn, table: str) -> dict[str, tuple]:
     masked rather than the column skipped -- skipping it would stop the
     comparison seeing a real change to the key.
     """
-    result = await conn.execute(text(
-        "SELECT column_name, is_nullable, column_default "
-        "FROM information_schema.columns WHERE table_name = :t"
-    ), {"t": table})
+    result = await conn.execute(
+        text(
+            "SELECT column_name, is_nullable, column_default "
+            "FROM information_schema.columns WHERE table_name = :t"
+        ),
+        {"t": table},
+    )
     return {
         row[0]: (row[1], row[2].replace(table, "<table>") if row[2] else row[2])
         for row in result.fetchall()
@@ -136,9 +139,7 @@ async def test_a_migrated_table_is_shaped_like_a_fresh_one(two_databases):
     """
     fresh, migrated, _, _ = two_databases
     differences = {
-        name: (spec, migrated[name])
-        for name, spec in fresh.items()
-        if migrated.get(name) != spec
+        name: (spec, migrated[name]) for name, spec in fresh.items() if migrated.get(name) != spec
     }
     assert not differences, (
         "a migrated database is shaped differently from a fresh one "

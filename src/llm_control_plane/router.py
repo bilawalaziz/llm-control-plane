@@ -143,10 +143,7 @@ class Router:
             # caller asked for and should be the last resort.
             primaries = self._order(list(self._by_model[requested_model]), policy)
             primary_names = {b.name for b in primaries}
-            rest = [
-                b for b in self._allowed(allowed_models)
-                if b.name not in primary_names
-            ]
+            rest = [b for b in self._allowed(allowed_models) if b.name not in primary_names]
             ordered = primaries + self._order(rest, policy)
             return self._drop_open(ordered), f"explicit-model:{requested_model}"
 
@@ -190,17 +187,19 @@ class Router:
         out = []
         for spec in self.backends:
             health = self.health[spec.name]
-            out.append({
-                "backend": spec.name,
-                "model": spec.model,
-                "tier": spec.tier,
-                "breaker": self.breakers[spec.name].state.value,
-                "p95_s": health.p95(),
-                "mean_s": health.mean(),
-                "samples": health.samples,
-                "alive": health.alive,
-                "last_probe_ok": health.last_probe_ok,
-            })
+            out.append(
+                {
+                    "backend": spec.name,
+                    "model": spec.model,
+                    "tier": spec.tier,
+                    "breaker": self.breakers[spec.name].state.value,
+                    "p95_s": health.p95(),
+                    "mean_s": health.mean(),
+                    "samples": health.samples,
+                    "alive": health.alive,
+                    "last_probe_ok": health.last_probe_ok,
+                }
+            )
         return out
 
 

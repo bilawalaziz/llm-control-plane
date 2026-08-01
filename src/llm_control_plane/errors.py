@@ -61,8 +61,9 @@ class UpstreamFailure(GatewayError):
     status_code = 502
     error_type = "api_error"
 
-    def __init__(self, message: str, *, backend: str, kind: str = "error",
-                 retry_after: float | None = None) -> None:
+    def __init__(
+        self, message: str, *, backend: str, kind: str = "error", retry_after: float | None = None
+    ) -> None:
         super().__init__(message)
         self.backend = backend
         self.kind = kind

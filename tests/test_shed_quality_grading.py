@@ -87,8 +87,7 @@ def test_no_task_is_answerable_by_repeating_the_prompt():
         for expected in task["expect"]:
             wanted = normalise(expected)
             echoed = any(
-                tokens[i:i + len(wanted)] == wanted
-                for i in range(len(tokens) - len(wanted) + 1)
+                tokens[i : i + len(wanted)] == wanted for i in range(len(tokens) - len(wanted) + 1)
             )
             assert not echoed, f"{task['id']} contains its own answer {expected!r}"
 
@@ -176,7 +175,7 @@ def test_json_tolerates_a_fence_but_not_a_wrong_value():
     assert grade(task, '{"result": 42}') is True
     assert grade(task, '```json\n{"result": 42}\n```') is True
     assert grade(task, '{"result": 41}') is False
-    assert grade(task, 'The result is 42.') is False
+    assert grade(task, "The result is 42.") is False
 
 
 def test_json_extra_keys_pass_and_missing_keys_fail():
@@ -208,19 +207,22 @@ def test_a_silent_model_stops_the_run_instead_of_scoring_zero():
     all 115 as wrong and printed a 0.000 accuracy and a 74-point delta. Nothing
     on the page said the arm had not answered.
     """
-    silent = ModelRun("small", [
-        _answer(f"t{i}", False, output="", finish_reason="length") for i in range(20)
-    ])
+    silent = ModelRun(
+        "small", [_answer(f"t{i}", False, output="", finish_reason="length") for i in range(20)]
+    )
     with pytest.raises(SystemExit, match="broken run"):
         sanity_check(silent)
 
 
 def test_truncated_answers_stop_the_run_even_when_they_are_not_empty():
     """A cut-off answer measures the budget, not the model."""
-    cut = ModelRun("small", [
-        _answer(f"t{i}", False, output="the answer is probably",
-                finish_reason="length") for i in range(20)
-    ])
+    cut = ModelRun(
+        "small",
+        [
+            _answer(f"t{i}", False, output="the answer is probably", finish_reason="length")
+            for i in range(20)
+        ],
+    )
     with pytest.raises(SystemExit, match="the budget"):
         sanity_check(cut)
 
@@ -231,8 +233,11 @@ def test_a_few_empties_are_tolerated():
     The threshold has to sit somewhere; the failure being guarded against is a
     whole arm going dark, not one task in twenty.
     """
-    mostly_fine = ModelRun("small", [_answer(f"t{i}", True) for i in range(19)]
-                           + [_answer("t19", False, output="", finish_reason="stop")])
+    mostly_fine = ModelRun(
+        "small",
+        [_answer(f"t{i}", True) for i in range(19)]
+        + [_answer("t19", False, output="", finish_reason="stop")],
+    )
     sanity_check(mostly_fine)
 
 
@@ -248,12 +253,8 @@ def test_cheaper_per_answer_compares_cost_and_not_token_counts():
     the gate refused a target that is genuinely 39% cheaper — for a reason that
     had nothing to do with money.
     """
-    small = ModelRun("llama3.2:1b", [
-        _answer(f"t{i}", True, completion_tokens=3) for i in range(5)
-    ])
-    large = ModelRun("llama3.2:3b", [
-        _answer(f"t{i}", True, completion_tokens=3) for i in range(5)
-    ])
+    small = ModelRun("llama3.2:1b", [_answer(f"t{i}", True, completion_tokens=3) for i in range(5)])
+    large = ModelRun("llama3.2:3b", [_answer(f"t{i}", True, completion_tokens=3) for i in range(5)])
 
     assert small.median_tokens() == large.median_tokens(), (
         "the premise of this test is that the token counts tie"
@@ -267,12 +268,10 @@ def test_a_verbose_cheap_model_is_not_cheaper_per_answer():
     Cheaper per 1000 tokens is not cheaper per answer when the model spends
     hundreds of them thinking before it starts.
     """
-    verbose = ModelRun("qwen3.5:0.8b", [
-        _answer(f"t{i}", True, completion_tokens=134) for i in range(5)
-    ])
-    terse = ModelRun("llama3.2:1b", [
-        _answer(f"t{i}", True, completion_tokens=3) for i in range(5)
-    ])
+    verbose = ModelRun(
+        "qwen3.5:0.8b", [_answer(f"t{i}", True, completion_tokens=134) for i in range(5)]
+    )
+    terse = ModelRun("llama3.2:1b", [_answer(f"t{i}", True, completion_tokens=3) for i in range(5)])
 
     assert verbose.median_answer_usd() > terse.median_answer_usd()
 
@@ -333,5 +332,6 @@ def test_mcnemar_is_two_sided_and_symmetric():
 
     assert lopsided.mcnemar_p() == pytest.approx(mirrored.mcnemar_p())
     assert lopsided.mcnemar_p() < 0.01
-    assert Delta(n=100, both_right=80, both_wrong=10,
-                 only_expensive=6, only_cheap=4).mcnemar_p() > 0.5
+    assert (
+        Delta(n=100, both_right=80, both_wrong=10, only_expensive=6, only_cheap=4).mcnemar_p() > 0.5
+    )

@@ -34,12 +34,13 @@ def build_router(policy=RoutingPolicy.CHEAPEST):
     from llm_control_plane.config import BackendSpec
 
     specs = [
-        BackendSpec(name="cheap", base_url="http://x", model="cheap-model",
-                    tier="cheap", quality=1),
-        BackendSpec(name="mid", base_url="http://x", model="mid-model",
-                    tier="mid", quality=2),
-        BackendSpec(name="dear", base_url="http://x", model="dear-model",
-                    tier="expensive", quality=3),
+        BackendSpec(
+            name="cheap", base_url="http://x", model="cheap-model", tier="cheap", quality=1
+        ),
+        BackendSpec(name="mid", base_url="http://x", model="mid-model", tier="mid", quality=2),
+        BackendSpec(
+            name="dear", base_url="http://x", model="dear-model", tier="expensive", quality=3
+        ),
     ]
     breakers = {s.name: CircuitBreaker(s.name) for s in specs}
     health = {s.name: BackendHealth(s.name) for s in specs}
@@ -131,18 +132,21 @@ async def test_breaker_needs_consecutive_failures_not_a_total():
     breaker = CircuitBreaker("b", failure_threshold=3)
     breaker.record_failure()
     breaker.record_failure()
-    breaker.record_success()          # resets the run
+    breaker.record_success()  # resets the run
     breaker.record_failure()
     breaker.record_failure()
     assert breaker.state is State.CLOSED
-    breaker.record_failure()          # third in a row
+    breaker.record_failure()  # third in a row
     assert breaker.state is State.OPEN
 
 
 async def test_open_breaker_half_opens_after_the_timeout_then_closes_on_probes():
     now = [1000.0]
     breaker = CircuitBreaker(
-        "b", failure_threshold=1, open_seconds=20.0, half_open_successes=2,
+        "b",
+        failure_threshold=1,
+        open_seconds=20.0,
+        half_open_successes=2,
         clock=lambda: now[0],
     )
     breaker.record_failure()
@@ -151,7 +155,7 @@ async def test_open_breaker_half_opens_after_the_timeout_then_closes_on_probes()
 
     now[0] += 21.0
     assert breaker.state is State.HALF_OPEN
-    assert breaker.allows_request()    # probe budget is 2
+    assert breaker.allows_request()  # probe budget is 2
     breaker.record_success()
     breaker.record_success()
     assert breaker.state is State.CLOSED
@@ -159,9 +163,7 @@ async def test_open_breaker_half_opens_after_the_timeout_then_closes_on_probes()
 
 async def test_a_failed_probe_reopens_immediately_with_no_partial_credit():
     now = [0.0]
-    breaker = CircuitBreaker(
-        "b", failure_threshold=1, open_seconds=10.0, clock=lambda: now[0]
-    )
+    breaker = CircuitBreaker("b", failure_threshold=1, open_seconds=10.0, clock=lambda: now[0])
     breaker.record_failure()
     now[0] += 11.0
     assert breaker.state is State.HALF_OPEN
@@ -174,7 +176,7 @@ async def test_client_errors_are_not_evidence_about_backend_health():
     """One tenant's malformed requests must not trip the breaker for everyone."""
     assert counts_as_failure("timeout")
     assert counts_as_failure("http_500")
-    assert counts_as_failure("http_429")     # capacity, and still backend evidence
+    assert counts_as_failure("http_429")  # capacity, and still backend evidence
     assert not counts_as_failure("http_400")
     assert not counts_as_failure("http_404")
 
@@ -183,9 +185,7 @@ async def test_client_errors_are_not_evidence_about_backend_health():
 
 
 def _settings() -> Settings:
-    return Settings(
-        database_url=TEST_DATABASE_URL, enabled_backends="cheap", auth_required=False
-    )
+    return Settings(database_url=TEST_DATABASE_URL, enabled_backends="cheap", auth_required=False)
 
 
 async def test_non_streaming_request_fails_over_to_the_second_backend(
@@ -224,7 +224,7 @@ async def test_a_429_sheds_instead_of_moving_the_load_to_the_next_backend(
         )
         assert response.status_code == 429
         assert stub.call_count == 1
-        assert stub_b.call_count == 0     # deliberately not tried
+        assert stub_b.call_count == 0  # deliberately not tried
 
 
 async def test_every_candidate_failing_surfaces_the_last_error(
@@ -245,9 +245,7 @@ async def test_every_candidate_failing_surfaces_the_last_error(
         assert stub_b.call_count == 1
 
 
-async def test_entitled_caller_gets_503_not_403_when_every_backend_is_open(
-    stub: StubBackend
-):
+async def test_entitled_caller_gets_503_not_403_when_every_backend_is_open(stub: StubBackend):
     """An outage must not be reported as a permissions problem.
 
     A 403 tells the caller to fix its credentials, which is the wrong action and
@@ -255,17 +253,19 @@ async def test_entitled_caller_gets_503_not_403_when_every_backend_is_open(
     exists in ``select_candidates``.
     """
     spec = spec_for(stub, "only", model="stub-model")
-    principals = PrincipalStore({
-        "tenant": Principal(
-            subject="tenant", tenant_id="t", monthly_usd_quota=1000.0,
-            allowed_models=("stub-model",),
-        )
-    })
+    principals = PrincipalStore(
+        {
+            "tenant": Principal(
+                subject="tenant",
+                tenant_id="t",
+                monthly_usd_quota=1000.0,
+                allowed_models=("stub-model",),
+            )
+        }
+    )
     settings = _settings()
 
-    async for client, app in make_gateway(
-        settings, [spec], principals=principals
-    ):
+    async for client, app in make_gateway(settings, [spec], principals=principals):
         for _ in range(5):
             app.state.service.breakers["only"].record_failure()
         response = await client.post(
@@ -291,9 +291,11 @@ async def test_streaming_does_not_retry_once_the_response_is_committed(
 
     async for client, _ in make_gateway(_settings(), [primary, secondary]):
         async with client.stream(
-            "POST", "/v1/chat/completions",
+            "POST",
+            "/v1/chat/completions",
             json={
-                "model": "stub-model", "stream": True,
+                "model": "stub-model",
+                "stream": True,
                 "messages": [{"role": "user", "content": "hi"}],
             },
         ) as response:
@@ -309,9 +311,7 @@ async def test_streaming_does_not_retry_once_the_response_is_committed(
 # -- a named model that nothing serves ---------------------------------------
 
 
-async def test_a_model_no_backend_serves_is_404_not_a_silent_substitution(
-    stub: StubBackend
-):
+async def test_a_model_no_backend_serves_is_404_not_a_silent_substitution(stub: StubBackend):
     """The failure this guards is quiet, which is what makes it expensive.
 
     Before this check the request fell through to the policy ordering and was
@@ -324,16 +324,22 @@ async def test_a_model_no_backend_serves_is_404_not_a_silent_substitution(
     caller still naming a dropped model lands here.
     """
     spec = spec_for(stub, "only", model="served-model")
-    principals = PrincipalStore({
-        "t": Principal(
-            subject="t", tenant_id="t", monthly_usd_quota=1000.0,
-            # Entitled to both, so this cannot be mistaken for a policy denial.
-            allowed_models=("served-model", "dropped-model"),
-        )
-    })
+    principals = PrincipalStore(
+        {
+            "t": Principal(
+                subject="t",
+                tenant_id="t",
+                monthly_usd_quota=1000.0,
+                # Entitled to both, so this cannot be mistaken for a policy denial.
+                allowed_models=("served-model", "dropped-model"),
+            )
+        }
+    )
     from llm_control_plane.auth import issue_token
+
     settings = Settings(
-        database_url=TEST_DATABASE_URL, enabled_backends="cheap",
+        database_url=TEST_DATABASE_URL,
+        enabled_backends="cheap",
         auth_required=True,
     )
 
@@ -341,8 +347,7 @@ async def test_a_model_no_backend_serves_is_404_not_a_silent_substitution(
         token = issue_token(settings, "t", tenant_id="t")
         response = await client.post(
             "/v1/chat/completions",
-            json={"model": "dropped-model",
-                  "messages": [{"role": "user", "content": "hi"}]},
+            json={"model": "dropped-model", "messages": [{"role": "user", "content": "hi"}]},
             headers={"authorization": f"Bearer {token}"},
         )
         assert response.status_code == 404

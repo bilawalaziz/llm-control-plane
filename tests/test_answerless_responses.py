@@ -26,7 +26,7 @@ from llm_control_plane.config import BackendSpec, Settings
 from .conftest import TEST_DATABASE_URL, make_gateway
 from .stub_backend import StubBackend
 
-MODEL = "phi3:mini"   # priced, so the charge in these assertions is a real number
+MODEL = "phi3:mini"  # priced, so the charge in these assertions is a real number
 
 
 def _settings(**kwargs) -> Settings:
@@ -36,8 +36,15 @@ def _settings(**kwargs) -> Settings:
 
 
 def _spec(stub: StubBackend) -> BackendSpec:
-    return BackendSpec(name="only", base_url=stub.base_url, model=MODEL,
-                       tier="mid", quality=1, timeout_s=10.0, connect_timeout_s=2.0)
+    return BackendSpec(
+        name="only",
+        base_url=stub.base_url,
+        model=MODEL,
+        tier="mid",
+        quality=1,
+        timeout_s=10.0,
+        connect_timeout_s=2.0,
+    )
 
 
 def _reading(model: str = MODEL) -> float:
@@ -47,23 +54,23 @@ def _reading(model: str = MODEL) -> float:
 
 
 def _body(content: str, stream: bool = False) -> dict:
-    return {"model": MODEL, "stream": stream,
-            "messages": [{"role": "user", "content": content}]}
+    return {"model": MODEL, "stream": stream, "messages": [{"role": "user", "content": content}]}
 
 
 async def test_billed_tokens_with_no_content_are_counted_and_logged(
     stub: StubBackend, db_reader, caplog
 ):
     """The whole budget went to a preamble the caller never sees."""
-    stub.tokens = []                      # nothing reaches the caller
-    stub.billed_completion_tokens = 134   # but 134 tokens are charged for
+    stub.tokens = []  # nothing reaches the caller
+    stub.billed_completion_tokens = 134  # but 134 tokens are charged for
     stub.finish_reason = "length"
 
     before = _reading()
     trace = f"answerless-{uuid.uuid4().hex}"
     async for client, _ in make_gateway(_settings(), [_spec(stub)]):
         response = await client.post(
-            "/v1/chat/completions", json=_body("what is the capital of France"),
+            "/v1/chat/completions",
+            json=_body("what is the capital of France"),
             headers={"x-trace-id": trace},
         )
 
@@ -102,9 +109,7 @@ async def test_an_ordinary_answer_is_not_flagged(stub: StubBackend):
     assert _reading() == before
 
 
-async def test_an_empty_response_that_billed_nothing_is_not_flagged(
-    stub: StubBackend
-):
+async def test_an_empty_response_that_billed_nothing_is_not_flagged(stub: StubBackend):
     """Zero tokens out and no content is a different thing entirely.
 
     Nothing was generated and nothing was charged, so there is no cap to

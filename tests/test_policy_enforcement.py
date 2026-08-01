@@ -61,7 +61,9 @@ rules:
 async def test_a_denied_model_is_refused_with_the_rule_that_denied_it(
     stub: StubBackend, tmp_path, db_reader
 ):
-    policy = _policy(tmp_path, """
+    policy = _policy(
+        tmp_path,
+        """
 rules:
   - id: allow-everything
     effect: allow
@@ -72,7 +74,8 @@ rules:
     effect: deny
     match:
       models: ["stub-model"]
-""")
+""",
+    )
     spec = spec_for(stub, "only", model="stub-model")
 
     async for client, _ in make_gateway(_settings(policy), [spec]):
@@ -98,9 +101,7 @@ async def test_an_empty_policy_denies_everything(stub: StubBackend, tmp_path):
         assert stub.call_count == 0
 
 
-async def test_policy_overrides_the_per_principal_allow_list(
-    stub: StubBackend, tmp_path
-):
+async def test_policy_overrides_the_per_principal_allow_list(stub: StubBackend, tmp_path):
     """Two sources of truth for one question is how a caller ends up both
     permitted and denied depending on which code path asked.
 
@@ -110,26 +111,34 @@ async def test_policy_overrides_the_per_principal_allow_list(
     from llm_control_plane.auth import issue_token
     from llm_control_plane.principals import Principal, PrincipalStore
 
-    principals = PrincipalStore({
-        "legacy": Principal(
-            subject="legacy", tenant_id="acme", monthly_usd_quota=100.0,
-            allowed_models=("stub-model",),          # the old store says yes
-        ),
-    })
-    policy = _policy(tmp_path, """
+    principals = PrincipalStore(
+        {
+            "legacy": Principal(
+                subject="legacy",
+                tenant_id="acme",
+                monthly_usd_quota=100.0,
+                allowed_models=("stub-model",),  # the old store says yes
+            ),
+        }
+    )
+    policy = _policy(
+        tmp_path,
+        """
 rules:
   - id: nothing-for-acme
     effect: deny
     match:
       tenants: [acme]
-""")
+""",
+    )
     spec = spec_for(stub, "only", model="stub-model")
     settings = _settings(policy, auth_required=True)
 
     async for client, _ in make_gateway(settings, [spec], principals=principals):
         token = issue_token(settings, "legacy", tenant_id="acme")
         response = await client.post(
-            "/v1/chat/completions", json=_body(),
+            "/v1/chat/completions",
+            json=_body(),
             headers={"authorization": f"Bearer {token}"},
         )
         assert response.status_code == 403
@@ -167,7 +176,9 @@ async def test_a_rule_ceiling_reaches_admission(stub: StubBackend, tmp_path):
     is told is the evidence, since that is the only place the cap can actually
     bind.
     """
-    policy = _policy(tmp_path, """
+    policy = _policy(
+        tmp_path,
+        """
 rules:
   - id: tight
     effect: allow
@@ -175,21 +186,18 @@ rules:
       models: ["*"]
     constraints:
       max_output_tokens: 8
-""")
+""",
+    )
     spec = spec_for(stub, "only", model="stub-model")
 
     async for client, _ in make_gateway(_settings(policy), [spec]):
-        response = await client.post(
-            "/v1/chat/completions", json=_body(max_tokens=400)
-        )
+        response = await client.post("/v1/chat/completions", json=_body(max_tokens=400))
         assert response.status_code == 200
 
     assert stub.calls[0]["body"]["max_tokens"] == 8
 
 
-async def test_a_rule_can_tighten_a_principal_but_not_widen_one(
-    stub: StubBackend, tmp_path
-):
+async def test_a_rule_can_tighten_a_principal_but_not_widen_one(stub: StubBackend, tmp_path):
     """Attenuation, at the boundary rather than inside the evaluator.
 
     The principal is capped at 16; the rule asks for 512. The smaller wins, or a
@@ -198,13 +206,20 @@ async def test_a_rule_can_tighten_a_principal_but_not_widen_one(
     from llm_control_plane.auth import issue_token
     from llm_control_plane.principals import Principal, PrincipalStore
 
-    principals = PrincipalStore({
-        "small": Principal(
-            subject="small", tenant_id="acme", monthly_usd_quota=100.0,
-            allowed_models=("stub-model",), max_output_tokens=16,
-        ),
-    })
-    policy = _policy(tmp_path, """
+    principals = PrincipalStore(
+        {
+            "small": Principal(
+                subject="small",
+                tenant_id="acme",
+                monthly_usd_quota=100.0,
+                allowed_models=("stub-model",),
+                max_output_tokens=16,
+            ),
+        }
+    )
+    policy = _policy(
+        tmp_path,
+        """
 rules:
   - id: generous
     effect: allow
@@ -212,14 +227,16 @@ rules:
       models: ["*"]
     constraints:
       max_output_tokens: 512
-""")
+""",
+    )
     spec = spec_for(stub, "only", model="stub-model")
     settings = _settings(policy, auth_required=True)
 
     async for client, _ in make_gateway(settings, [spec], principals=principals):
         token = issue_token(settings, "small", tenant_id="acme")
         response = await client.post(
-            "/v1/chat/completions", json=_body(max_tokens=400),
+            "/v1/chat/completions",
+            json=_body(max_tokens=400),
             headers={"authorization": f"Bearer {token}"},
         )
         assert response.status_code == 200
@@ -278,9 +295,7 @@ def test_a_policy_path_that_is_a_directory_stops_the_gateway(tmp_path):
         load_policy(_settings(str(tmp_path)))
 
 
-async def test_the_legacy_allow_list_still_works_without_a_policy_file(
-    stub: StubBackend, tmp_path
-):
+async def test_the_legacy_allow_list_still_works_without_a_policy_file(stub: StubBackend, tmp_path):
     spec = spec_for(stub, "only", model="stub-model")
     settings = _settings(str(tmp_path / "absent.yaml"))
     async for client, _ in make_gateway(settings, [spec]):
@@ -294,25 +309,31 @@ async def test_the_legacy_allow_list_still_works_without_a_policy_file(
 def _delegation_principals():
     from llm_control_plane.principals import Principal, PrincipalStore
 
-    return PrincipalStore({
-        "agent": Principal(
-            subject="agent", tenant_id="acme", monthly_usd_quota=100.0,
-            allowed_models=("stub-model",),
-        ),
-        "user": Principal(
-            subject="user", tenant_id="acme", monthly_usd_quota=100.0,
-            allowed_models=("stub-model",),
-        ),
-        "outsider": Principal(
-            subject="outsider", tenant_id="other-co", monthly_usd_quota=100.0,
-            allowed_models=("stub-model",),
-        ),
-    })
+    return PrincipalStore(
+        {
+            "agent": Principal(
+                subject="agent",
+                tenant_id="acme",
+                monthly_usd_quota=100.0,
+                allowed_models=("stub-model",),
+            ),
+            "user": Principal(
+                subject="user",
+                tenant_id="acme",
+                monthly_usd_quota=100.0,
+                allowed_models=("stub-model",),
+            ),
+            "outsider": Principal(
+                subject="outsider",
+                tenant_id="other-co",
+                monthly_usd_quota=100.0,
+                allowed_models=("stub-model",),
+            ),
+        }
+    )
 
 
-async def test_an_agent_acting_for_a_denied_user_is_refused(
-    stub: StubBackend, tmp_path
-):
+async def test_an_agent_acting_for_a_denied_user_is_refused(stub: StubBackend, tmp_path):
     """The agent's own grant is total; the user it acts for has none.
 
     An agent that can do more on your behalf than you can do yourself is not a
@@ -320,7 +341,9 @@ async def test_an_agent_acting_for_a_denied_user_is_refused(
     """
     from llm_control_plane.auth import issue_token
 
-    policy = _policy(tmp_path, """
+    policy = _policy(
+        tmp_path,
+        """
 rules:
   - id: agent-can-do-anything
     effect: allow
@@ -331,18 +354,16 @@ rules:
     effect: deny
     match:
       subjects: [user]
-""")
+""",
+    )
     spec = spec_for(stub, "only", model="stub-model")
     settings = _settings(policy, auth_required=True)
 
-    async for client, _ in make_gateway(
-        settings, [spec], principals=_delegation_principals()
-    ):
-        token = issue_token(
-            settings, "agent", tenant_id="acme", on_behalf_of="user"
-        )
+    async for client, _ in make_gateway(settings, [spec], principals=_delegation_principals()):
+        token = issue_token(settings, "agent", tenant_id="acme", on_behalf_of="user")
         response = await client.post(
-            "/v1/chat/completions", json=_body(),
+            "/v1/chat/completions",
+            json=_body(),
             headers={"authorization": f"Bearer {token}"},
         )
         assert response.status_code == 403
@@ -351,20 +372,19 @@ rules:
         # The same agent, acting for nobody, is allowed — so the refusal above
         # is the delegation and not a broken rule.
         direct = await client.post(
-            "/v1/chat/completions", json=_body(),
-            headers={
-                "authorization": f"Bearer {issue_token(settings, 'agent', tenant_id='acme')}"
-            },
+            "/v1/chat/completions",
+            json=_body(),
+            headers={"authorization": f"Bearer {issue_token(settings, 'agent', tenant_id='acme')}"},
         )
         assert direct.status_code == 200
 
 
-async def test_a_delegated_call_takes_the_users_tighter_ceiling(
-    stub: StubBackend, tmp_path
-):
+async def test_a_delegated_call_takes_the_users_tighter_ceiling(stub: StubBackend, tmp_path):
     from llm_control_plane.auth import issue_token
 
-    policy = _policy(tmp_path, """
+    policy = _policy(
+        tmp_path,
+        """
 rules:
   - id: agent-generous
     effect: allow
@@ -380,16 +400,16 @@ rules:
       models: ["*"]
     constraints:
       max_output_tokens: 12
-""")
+""",
+    )
     spec = spec_for(stub, "only", model="stub-model")
     settings = _settings(policy, auth_required=True)
 
-    async for client, _ in make_gateway(
-        settings, [spec], principals=_delegation_principals()
-    ):
+    async for client, _ in make_gateway(settings, [spec], principals=_delegation_principals()):
         token = issue_token(settings, "agent", tenant_id="acme", on_behalf_of="user")
         response = await client.post(
-            "/v1/chat/completions", json=_body(max_tokens=400),
+            "/v1/chat/completions",
+            json=_body(max_tokens=400),
             headers={"authorization": f"Bearer {token}"},
         )
         assert response.status_code == 200
@@ -404,23 +424,18 @@ async def test_cross_tenant_delegation_is_refused(stub: StubBackend, tmp_path):
     spec = spec_for(stub, "only", model="stub-model")
     settings = _settings(_policy(tmp_path, ALLOW_ALL), auth_required=True)
 
-    async for client, _ in make_gateway(
-        settings, [spec], principals=_delegation_principals()
-    ):
-        token = issue_token(
-            settings, "agent", tenant_id="acme", on_behalf_of="outsider"
-        )
+    async for client, _ in make_gateway(settings, [spec], principals=_delegation_principals()):
+        token = issue_token(settings, "agent", tenant_id="acme", on_behalf_of="outsider")
         response = await client.post(
-            "/v1/chat/completions", json=_body(),
+            "/v1/chat/completions",
+            json=_body(),
             headers={"authorization": f"Bearer {token}"},
         )
         assert response.status_code == 401
         assert stub.call_count == 0
 
 
-async def test_delegation_attenuates_without_a_policy_file_too(
-    stub: StubBackend, tmp_path
-):
+async def test_delegation_attenuates_without_a_policy_file_too(stub: StubBackend, tmp_path):
     """Turning policy off must not silently widen a delegated agent.
 
     On the legacy path the delegate's allow-list is intersected with the
@@ -429,23 +444,30 @@ async def test_delegation_attenuates_without_a_policy_file_too(
     from llm_control_plane.auth import issue_token
     from llm_control_plane.principals import Principal, PrincipalStore
 
-    principals = PrincipalStore({
-        "agent": Principal(
-            subject="agent", tenant_id="acme", monthly_usd_quota=100.0,
-            allowed_models=("stub-model",),
-        ),
-        "user": Principal(
-            subject="user", tenant_id="acme", monthly_usd_quota=100.0,
-            allowed_models=(),                      # entitled to nothing
-        ),
-    })
+    principals = PrincipalStore(
+        {
+            "agent": Principal(
+                subject="agent",
+                tenant_id="acme",
+                monthly_usd_quota=100.0,
+                allowed_models=("stub-model",),
+            ),
+            "user": Principal(
+                subject="user",
+                tenant_id="acme",
+                monthly_usd_quota=100.0,
+                allowed_models=(),  # entitled to nothing
+            ),
+        }
+    )
     spec = spec_for(stub, "only", model="stub-model")
     settings = _settings(str(tmp_path / "absent.yaml"), auth_required=True)
 
     async for client, _ in make_gateway(settings, [spec], principals=principals):
         token = issue_token(settings, "agent", tenant_id="acme", on_behalf_of="user")
         response = await client.post(
-            "/v1/chat/completions", json=_body(),
+            "/v1/chat/completions",
+            json=_body(),
             headers={"authorization": f"Bearer {token}"},
         )
         assert response.status_code == 403

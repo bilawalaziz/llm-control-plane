@@ -10,18 +10,34 @@ not repeated here. What follows is this repository only.
 @rules/gate.md
 @rules/measurement.md
 @rules/conventions.md
+@rules/smells.md
 @rules/data-and-secrets.md
 @rules/rough-edges.md
 
-`CLAUDE.local.md` holds the commit identity and is gitignored.
+Anything named `*.local.md` belongs to this working copy and is gitignored:
+`CLAUDE.local.md` holds the commit identity, `SMELLS.local.md` holds the smell
+audit's findings.
 
-Two of those rules are prohibitions a string match can settle, so they are
-**enforced rather than trusted**: `.claude/hooks/guard-forbidden-commands.sh`
-blocks `ruff format` and `docker compose down -v` at `PreToolUse`, registered in
-`.claude/settings.json`. There are deliberately no `commands/`, `skills/`,
-`agents/` or `workflows/` here — nothing in this repo's guidance is shaped like
-an on-demand task or a sequenced procedure, and inventing one to fill a folder
-would be worse than the empty folder.
+## How this repo is configured for agents
+
+Each extension point holds the kind of thing it is actually for, and nothing is
+duplicated between them.
+
+| | |
+|---|---|
+| `rules/*.md` | Standing constraints, `@`-imported above so they always load |
+| `.claude/commands/` | `/gate` runs the commit gate, `/campaign` runs a measurement safely, `/smell` audits the repo |
+| `.claude/skills/measure/` | How to tell a real measurement from a clean-looking artefact — loads itself when the task matches |
+| `.claude/agents/` | `smell-auditor` detects, `remediation-planner` plans the repairs, `campaign-auditor` judges whether numbers can be trusted — each in its own context |
+| `.claude/hooks/` | `guard-forbidden-commands.sh` blocks `docker compose down -v` at `PreToolUse` |
+| `*.local.md` | Machine-local, gitignored, refused by the pre-commit hook |
+
+**One prohibition is enforced rather than trusted.** `docker compose down -v`
+destroys the volume holding the decision log every published number was read
+from, and that data cannot be regenerated. It is a pure string match, so a hook
+settles it instead of hoping an agent remembers — registered in
+`.claude/settings.json`, since a hook file alone does nothing. Anything
+recoverable from git stays a convention; a guard is for what git cannot undo.
 
 ## Project overview
 
@@ -40,26 +56,17 @@ up next.
 
 ## Architecture map
 
-Everything is under `src/llm_control_plane/`. The request path, in order:
-
-| Stage | Module | Notes |
-|---|---|---|
-| trace id, request size cap | `app.py` | raw ASGI middleware; `BaseHTTPMiddleware` cancels streaming cleanup |
-| auth | `auth.py`, `principals.py` | JWT in, entitlements resolved **server-side** from `config/principals.json` |
-| rate limit | `ratelimit.py` | token bucket, Lua, **first** after auth — it bounds the gateway itself |
-| policy / model selection | `policy.py`, `service.py`, `router.py` | declarative YAML rules (deny beats allow, no match denies), then ordering by `cheapest \| fastest \| quality` |
-| cache | `cache.py`, `hashing.py`, `semantic.py`, `embeddings.py` | exact match then semantic, per-tenant by default, single-flight via a Redis lock |
-| admission | `estimation.py`, `quota.py`, `cost.py` | tiktoken estimate → atomic Redis check-and-reserve → settle against real usage |
-| in-flight cap | `concurrency.py` | after admission, before dispatch; **fails open** |
-| shedding | `shed.py` | built, and refuses to arm on this hardware's measured delta |
-| dispatch | `upstream.py`, `breaker.py` | streaming passthrough, no buffering; per-backend breaker |
-| record | `db.py`, `metrics.py` | exactly one decision-log row per request, on every terminal path |
-| *(read-side)* | `ops.py`, `ops_page.py` | `/ops` dashboard, **off by default** — it shows every tenant's spend |
+Everything is under `src/llm_control_plane/`. **[`docs/architecture.md`](docs/architecture.md)**
+holds the stage-by-stage request path, the failure direction of every dependency
+and the decision-log schema; **[`docs/design.md`](docs/design.md)** holds why
+each of those went the way it did. Read the first before changing the request
+path and the second before arguing with it — they are not restated here, because
+a map kept in two places is edited in one.
 
 `service.py` owns the order of the stages, and each placement has a written
-reason in its docstring. Read those before moving anything: the cache sits after
-policy so it cannot leak entitlement, and before admission because a hit performs
-no inference and has no spend to reserve.
+reason in its docstring. The two that are load-bearing: the cache sits after
+policy so it cannot leak entitlement, and before admission because a hit
+performs no inference and has no spend to reserve.
 
 ## Dev workflow
 
@@ -75,6 +82,7 @@ The stack ports are non-default **on purpose**. This machine runs other projects
 containers, and binding 5432/6379 would either collide with them or silently
 point this gateway at another project's data.
 
-Settings are pydantic-settings with the `LCP_` prefix (`config.py`); every one
-carries a comment explaining the default, and the defaults are conservative on
-purpose — the cache and all three limits are off unless asked for.
+Settings are pydantic-settings with the `LCP_` prefix (`config.py`). Every
+setting that encodes a judgement carries a comment explaining its default —
+plumbing like `host` and `database_url` does not — and the defaults are
+conservative on purpose: the cache and all three limits are off unless asked for.

@@ -42,10 +42,24 @@ def _settings(**kwargs) -> Settings:
 def _tiers(stub: StubBackend, stub_b: StubBackend) -> list[BackendSpec]:
     """The expensive backend first, the cheap one behind it as failover."""
     return [
-        BackendSpec(name="expensive", base_url=stub.base_url, model=EXPENSIVE,
-                    tier="expensive", quality=3, timeout_s=10.0, connect_timeout_s=2.0),
-        BackendSpec(name="cheap", base_url=stub_b.base_url, model=CHEAP,
-                    tier="mid", quality=2, timeout_s=10.0, connect_timeout_s=2.0),
+        BackendSpec(
+            name="expensive",
+            base_url=stub.base_url,
+            model=EXPENSIVE,
+            tier="expensive",
+            quality=3,
+            timeout_s=10.0,
+            connect_timeout_s=2.0,
+        ),
+        BackendSpec(
+            name="cheap",
+            base_url=stub_b.base_url,
+            model=CHEAP,
+            tier="mid",
+            quality=2,
+            timeout_s=10.0,
+            connect_timeout_s=2.0,
+        ),
     ]
 
 
@@ -63,7 +77,8 @@ async def _run(stub, stub_b, *, stream: bool, db_reader) -> dict:
     trace = f"failover-{uuid.uuid4().hex}"
     async for client, _ in make_gateway(_settings(), _tiers(stub, stub_b)):
         response = await client.post(
-            "/v1/chat/completions", json=_body(stream),
+            "/v1/chat/completions",
+            json=_body(stream),
             headers={"x-trace-id": trace},
         )
         assert response.status_code == 200, response.text
@@ -155,14 +170,13 @@ async def test_a_request_that_named_no_model_has_no_requested_model(
     assert row["usd_cost"] > 0
 
 
-async def test_an_ordinary_request_is_unchanged(
-    stub: StubBackend, stub_b: StubBackend, db_reader
-):
+async def test_an_ordinary_request_is_unchanged(stub: StubBackend, stub_b: StubBackend, db_reader):
     """No failover, no substitution: both columns name the same model."""
     trace = f"failover-{uuid.uuid4().hex}"
     async for client, _ in make_gateway(_settings(), _tiers(stub, stub_b)):
         response = await client.post(
-            "/v1/chat/completions", json=_body(stream=False),
+            "/v1/chat/completions",
+            json=_body(stream=False),
             headers={"x-trace-id": trace},
         )
         assert response.status_code == 200

@@ -29,12 +29,17 @@ PRICED_MODEL = "llama3.2:1b"
 
 PRINCIPALS = [
     {
-        "subject": "rich", "tenant_id": "rich-co", "monthly_usd_quota": 1000.0,
-        "allowed_models": [PRICED_MODEL], "max_output_tokens": 128,
+        "subject": "rich",
+        "tenant_id": "rich-co",
+        "monthly_usd_quota": 1000.0,
+        "allowed_models": [PRICED_MODEL],
+        "max_output_tokens": 128,
     },
     {
         # Quota small enough that a single capped request exhausts it.
-        "subject": "broke", "tenant_id": "broke-co", "monthly_usd_quota": 1e-9,
+        "subject": "broke",
+        "tenant_id": "broke-co",
+        "monthly_usd_quota": 1e-9,
         "allowed_models": [PRICED_MODEL],
     },
 ]
@@ -102,7 +107,8 @@ def test_estimate_scales_with_prompt_size():
 async def test_request_within_quota_is_admitted_with_headers(adm_gateway, admission_settings):
     client, _ = adm_gateway
     response = await client.post(
-        "/v1/chat/completions", json=dict(BODY),
+        "/v1/chat/completions",
+        json=dict(BODY),
         headers=bearer(admission_settings, "rich", "rich-co"),
     )
     assert response.status_code == 200
@@ -118,7 +124,8 @@ async def test_exhausted_quota_returns_429_and_never_calls_upstream(
 ):
     client, _ = adm_gateway
     response = await client.post(
-        "/v1/chat/completions", json=dict(BODY),
+        "/v1/chat/completions",
+        json=dict(BODY),
         headers=bearer(admission_settings, "broke", "broke-co"),
     )
     assert response.status_code == 429
@@ -143,7 +150,8 @@ async def test_max_tokens_is_capped_before_the_upstream_sees_it(
     client, _ = adm_gateway
     body = dict(BODY, max_tokens=100_000)
     response = await client.post(
-        "/v1/chat/completions", json=body,
+        "/v1/chat/completions",
+        json=body,
         headers=bearer(admission_settings, "rich", "rich-co"),
     )
     assert response.status_code == 200
@@ -165,7 +173,8 @@ async def test_reservation_is_settled_down_to_actual_usage(
 
     client, _app = adm_gateway
     response = await client.post(
-        "/v1/chat/completions", json=dict(BODY),
+        "/v1/chat/completions",
+        json=dict(BODY),
         headers=bearer(admission_settings, "rich", "rich-co"),
     )
     assert response.status_code == 200
@@ -198,7 +207,8 @@ async def test_estimate_error_is_recorded_against_actual_usage(
     """
     client, _ = adm_gateway
     response = await client.post(
-        "/v1/chat/completions", json=dict(BODY),
+        "/v1/chat/completions",
+        json=dict(BODY),
         headers=bearer(admission_settings, "rich", "rich-co"),
     )
     assert response.status_code == 200
