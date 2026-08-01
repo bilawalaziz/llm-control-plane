@@ -187,6 +187,7 @@ class GatewayService:
                     "Add it to cost.RATE_CARD.",
                     spec.name, spec.model,
                 )
+        self._warn_about_unservable_grants()
         self.redis = Redis.from_url(self.settings.redis_url, decode_responses=True)
         await self.redis.ping()
         self.quota = QuotaLedger(self.redis)
@@ -847,6 +848,32 @@ class GatewayService:
             return explicit
         configured = self.settings.default_max_in_flight
         return configured if configured and configured > 0 else None
+
+    def _warn_about_unservable_grants(self) -> None:
+        """Name entitlements that point at models nothing here serves.
+
+        A grant for an absent model is not a security problem -- the request is
+        refused, and refusing is the safe direction. It is a *staleness* problem,
+        and it is invisible: the entitlement looks deliberate in the file, and
+        the only signal is a 404 reaching whichever tenant happens to ask for
+        that model. ``config/principals.example.json`` granted ``mistral:latest``
+        for however long it has not been a backend, and nothing said so.
+
+        A warning rather than a refusal. Which backends are enabled is a
+        deployment choice -- ``LCP_ENABLED_BACKENDS`` deliberately runs two of
+        the three declared tiers on this host -- so a grant covering a tier this
+        process is not running is a normal way to write one file for several
+        deployments.
+        """
+        served = {spec.model for spec in self.backends}
+        for principal in self.principals.principals.values():
+            unservable = sorted(set(principal.allowed_models) - served)
+            if unservable:
+                log.warning(
+                    "principal %r is granted %s, which no enabled backend serves "
+                    "(serving: %s). Requests naming those models will be refused.",
+                    principal.subject, ", ".join(unservable), ", ".join(sorted(served)),
+                )
 
     async def release_slot(self, principal: Principal, record: DecisionRecord) -> None:
         """Give the slot back exactly once, on whichever path the request ends.

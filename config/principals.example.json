@@ -3,7 +3,7 @@
     "subject": "acme-prod",
     "tenant_id": "acme",
     "monthly_usd_quota": 250.0,
-    "allowed_models": ["llama3.2:1b", "phi3:mini", "mistral:latest"],
+    "allowed_models": ["qwen3.5:0.8b", "llama3.2:1b", "phi3:mini"],
     "max_output_tokens": 1024
   },
   {

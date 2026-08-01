@@ -191,14 +191,18 @@ only in a session's context is lost when the session ends.
 - [x] A disconnected request's quota reservation is therefore never returned;
       `schedule_settlement` is cancellation-proof but is called from the code
       that gets skipped
-- [ ] The in-flight counter's TTL is refreshed on every acquire, so an abandoned
+- [x] The in-flight counter's TTL is refreshed on every acquire, so an abandoned
       slot drains only for an *idle* tenant; `concurrency.py`'s docstring and
       `test_an_abandoned_counter_drains_rather_than_leaking` both claim it always
-      drains
+      drains — documented and pinned by a test, the behaviour itself is
+      deliberate
 - [x] `Path("")` is `Path(".")`, so a blank `LCP_POLICY_FILE` parses the working
       directory instead of falling back to the allow-list — `service.py:1366`
-- [ ] `config/principals.example.json` grants `mistral:latest`, which is no
+- [x] `config/principals.example.json` grants `mistral:latest`, which is no
       longer a backend
+- [x] Nothing checks a principal's `allowed_models` against the models the
+      backends actually serve, so a stale grant surfaces as a 404 at request
+      time — which is how the example above stayed wrong
 
 ## Known gaps carried forward
 
