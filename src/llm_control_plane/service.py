@@ -53,6 +53,8 @@ from .metrics import (
     ROUTED,
     SEMANTIC_EVENTS,
     SEMANTIC_SIMILARITY,
+    SHED_EVENTS,
+    SHEDDING_BACKENDS,
     STAGE_LATENCY,
     TOKEN_ESTIMATE_ERROR,
     TTFT,
@@ -67,6 +69,7 @@ from .quota import QuotaDecision, QuotaLedger
 from .ratelimit import RateDecision, RateLimiter
 from .router import BackendHealth, Router, RoutingPolicy
 from .semantic import SemanticIndex
+from .shed import QualityEvidence, ShedController, check_evidence
 from .upstream import StreamOutcome, build_client, complete_chat, stream_chat
 
 log = logging.getLogger(__name__)
@@ -139,6 +142,12 @@ class GatewayService:
         self.index: SemanticIndex | None = None
         self.limiter: ConcurrencyLimiter | None = None
         self.rate_limiter: RateLimiter | None = None
+        # Both None until _start_shedding decides the evidence supports arming.
+        # `shed_pair` being None is the load-bearing state: every shed decision
+        # reads it first, so a gateway that could not verify the measurement
+        # simply routes normally.
+        self.shedder: ShedController | None = None
+        self.shed_pair: tuple[str, str] | None = None
         self._pending_stores: set[asyncio.Task] = set()
         self._settlements: asyncio.Queue = asyncio.Queue(maxsize=50_000)
         self._settlement_worker: asyncio.Task | None = None
@@ -194,6 +203,7 @@ class GatewayService:
             self.redis, ttl_seconds=self.settings.ratelimit_ttl_seconds
         )
         await self._start_semantic()
+        self._start_shedding()
         self._settlement_worker = asyncio.create_task(
             self._drain_settlements(), name="quota-settlement"
         )
@@ -266,6 +276,68 @@ class GatewayService:
             "(canary similarity %.4f)",
             self.settings.embedding_model, self.settings.semantic_threshold,
             self.settings.semantic_max_entries, similarity,
+        )
+
+    def _start_shedding(self) -> None:
+        """Arm load shedding, or refuse to and say exactly why.
+
+        The same shape as the semantic canary above and for the same reason:
+        both layers can serve an answer other than the one that was asked for,
+        so neither is allowed to switch on because a flag was set.
+
+        The difference is where the evidence comes from. The canary can probe
+        its own dependency at startup; answer quality cannot be probed in a
+        second, so the evidence is a committed report from an offline run and
+        this checks that it exists, covers the models actually configured, and
+        clears the tolerance. **The report decides which pair may be shed** --
+        there is no setting for it, because a setting would let an operator
+        redirect shedding at a model nobody measured.
+        """
+        if not self.settings.shed_enabled:
+            return
+
+        report = Path(self.settings.shed_quality_report)
+        evidence = QualityEvidence.load(report)
+        if evidence is None:
+            log.warning(
+                "LCP_SHED_ENABLED is set but there is no usable quality report at "
+                "%s. Shedding stays OFF. Run: python -m evals.shed_quality --write",
+                report,
+            )
+            return
+
+        served = {spec.model for spec in self.backends}
+        pair = (evidence.expensive_model, evidence.cheap_model)
+        if not served.issuperset(pair):
+            log.warning(
+                "quality report covers %s -> %s, but this gateway serves %s. "
+                "Shedding stays OFF -- measure the models that are configured.",
+                pair[0], pair[1], ", ".join(sorted(served)),
+            )
+            return
+
+        armed, why = check_evidence(
+            evidence, pair[0], pair[1], self.settings.shed_max_quality_delta
+        )
+        if not armed:
+            log.warning("load shedding stays OFF: %s", why)
+            return
+
+        self.shedder = ShedController(
+            latency_high_s=self.settings.shed_latency_high_s,
+            latency_low_s=self.settings.shed_latency_low_s,
+            spend_high=self.settings.shed_spend_high,
+            spend_low=self.settings.shed_spend_low,
+            recovery_after_s=self.settings.shed_recovery_seconds,
+        )
+        self.shed_pair = pair
+        log.info(
+            "load shedding ON: %s -> %s under pressure (%s). Latency watermarks "
+            "%.1fs/%.1fs, spend watermarks %.0f%%/%.0f%%, consent %s.",
+            pair[0], pair[1], why,
+            self.settings.shed_latency_high_s, self.settings.shed_latency_low_s,
+            self.settings.shed_spend_high * 100, self.settings.shed_spend_low * 100,
+            "required" if self.settings.shed_require_consent else "not required",
         )
 
     async def stop(self) -> None:
@@ -387,7 +459,8 @@ class GatewayService:
         return tuple(permitted), constraints
 
     def select_candidates(
-        self, payload: dict, principal: Principal, record: DecisionRecord
+        self, payload: dict, principal: Principal, record: DecisionRecord,
+        *, allow_downgrade: bool = False,
     ) -> list[BackendSpec]:
         """Ordered failover list for this request.
 
@@ -452,9 +525,70 @@ class GatewayService:
                 raise NoBackendAvailable(
                     "every backend available to this principal is unavailable"
                 )
-            return candidates
+            return self._maybe_shed(
+                candidates, model, principal, record, allow_downgrade
+            )
         finally:
             STAGE_LATENCY.labels(stage="policy").observe(time.perf_counter() - stage_started)
+
+    def _maybe_shed(
+        self, candidates: list[BackendSpec], requested_model: str,
+        principal: Principal, record: DecisionRecord, allow_downgrade: bool,
+    ) -> list[BackendSpec]:
+        """Put the cheaper backend first when the expensive one is under pressure.
+
+        Runs after entitlement and after the breaker filter, never before: the
+        cheaper model is only a candidate here if the caller was already allowed
+        it and it is already healthy. Shedding can reorder this list; it can
+        never add to it, so it cannot route a caller somewhere policy would not.
+
+        The displaced backend stays in the list behind the target rather than
+        being dropped. If the cheaper one then fails, an expensive answer is a
+        better outcome than no answer -- shedding is a preference under
+        pressure, not a prohibition.
+        """
+        if self.shedder is None or self.shed_pair is None:
+            return candidates
+        head = candidates[0]
+        if head.model != self.shed_pair[0]:
+            return candidates
+        target = next(
+            (spec for spec in candidates[1:] if spec.model == self.shed_pair[1]), None
+        )
+        if target is None:
+            return candidates
+
+        # A request that named its model is making a correctness statement --
+        # the router says so where it honours explicit models -- so overriding
+        # it needs the caller to have said a downgrade is acceptable. A request
+        # that named nothing already delegated the choice.
+        if requested_model and self.settings.shed_require_consent and not allow_downgrade:
+            return candidates
+
+        health = self.health[head.name]
+        reason = self.shedder.pressure(
+            head.name, health.p95(), health.samples, health.observations,
+            principal.tenant_id,
+        )
+        SHEDDING_BACKENDS.labels(backend=head.name).set(
+            int(self.shedder.is_shedding(head.name))
+        )
+        if reason is None:
+            return candidates
+
+        record.shed_from = head.model
+        record.shed_reason = reason.value
+        # `model` becomes what was actually served. Cost, quota settlement and
+        # the ops percentiles are all computed from it, and leaving the
+        # requested model here would price a shed request at the rate of the
+        # model it was shed away from -- which would make spend shedding save
+        # nothing at all in the one place anybody would look to check.
+        record.model = target.model
+        record.routing_rule = f"{record.routing_rule}|shed:{reason.value}"[:128]
+        SHED_EVENTS.labels(
+            reason=reason.value, from_model=head.model, to_model=target.model
+        ).inc()
+        return [target] + [spec for spec in candidates if spec is not target]
 
     # -- cache ----------------------------------------------------------------
 
@@ -858,6 +992,14 @@ class GatewayService:
             decision = await self.quota.reserve(
                 principal.tenant_id, principal.monthly_usd_quota, worst_case
             )
+            # The shedder's spend signal, taken from a number this stage already
+            # has. Routing runs before admission, so the next request from this
+            # tenant is the one that acts on it -- see shed.py for why that lag
+            # is preferred over a Redis read in the routing stage.
+            if self.shedder is not None:
+                self.shedder.observe_quota(
+                    principal.tenant_id, decision.used_usd, decision.limit_usd
+                )
             if not decision.allowed:
                 QUOTA_REJECTIONS.labels(reason="monthly_usd").inc()
                 headers = dict(decision.headers())

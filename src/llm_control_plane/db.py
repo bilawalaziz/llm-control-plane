@@ -71,6 +71,16 @@ decision_log = Table(
     # above and it used to overwrite it, which left the log able to explain the
     # routing and not the authorisation.
     Column("routing_rule", String(128), nullable=True),
+    # The model the caller would have been served had the gateway not been under
+    # pressure, and why it was not. Null means the request was not shed.
+    #
+    # A third column rather than more overloading of `model`: after a shed,
+    # `model` holds what was actually served, because that is what the cost, the
+    # percentiles and the quota all have to be computed from. Without `shed_from`
+    # the log would then have no record that a substitution happened at all --
+    # the one fact somebody comparing two answers will need.
+    Column("shed_from", String(128), nullable=True),
+    Column("shed_reason", String(32), nullable=True),
     Column("attempts", Integer, nullable=False, default=1),
     Column("coalesced", Boolean, nullable=False, default=False),
     Column("status_code", Integer, nullable=False, default=0),
@@ -104,6 +114,8 @@ class DecisionRecord:
     decision: str = "pending"
     matched_rule: str | None = None
     routing_rule: str | None = None
+    shed_from: str | None = None
+    shed_reason: str | None = None
     # How many backends were tried. 1 is the normal case; >1 means failover
     # happened, which is worth being able to query for without reconstructing it
     # from the metrics.
