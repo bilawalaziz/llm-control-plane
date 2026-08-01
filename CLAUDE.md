@@ -61,7 +61,7 @@ purpose — the cache and all three limits are off unless asked for.
 
 ```bash
 ruff check .
-pytest            # ~100 tests, ~45s, needs Postgres and Redis up
+pytest            # ~270 tests, ~70s, needs Postgres and Redis up
 ```
 
 There is **no `.github/workflows/` in this repo**, so that is the whole gate, and
