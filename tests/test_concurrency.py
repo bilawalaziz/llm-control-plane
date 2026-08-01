@@ -123,8 +123,44 @@ async def test_a_broken_limiter_fails_open():
     await limiter.release("unit", 1)      # must not raise either
 
 
+async def test_a_busy_tenants_leak_does_not_drain():
+    """The limit of the test below, pinned rather than left as an assumption.
+
+    The TTL is refreshed on every acquire, so it expires only after a tenant has
+    been *entirely* idle for its duration. A tenant still sending traffic keeps
+    renewing the key that holds its own leaked slot, so the leak is permanent and
+    leaks accumulate — and that is the busy tenant, the one with enough traffic
+    for a slot to go missing in the first place.
+
+    Draining is real for the abandoned-and-then-quiet case and is not a
+    substitute for releasing the slot.
+    """
+    await _clear("unit")
+    redis = Redis.from_url(REDIS_URL, decode_responses=True)
+    limiter = ConcurrencyLimiter(redis, ttl_seconds=1)
+    try:
+        assert await limiter.acquire("unit", 3) is True   # leaked: never released
+        deadline = asyncio.get_running_loop().time() + 1.5
+        while asyncio.get_running_loop().time() < deadline:
+            assert await limiter.acquire("unit", 3) is True
+            await limiter.release("unit", 3)
+            await asyncio.sleep(0.05)
+
+        assert await limiter.peek("unit") == 1, (
+            "the leaked slot drained under traffic; this test no longer pins "
+            "the limitation it was written for"
+        )
+    finally:
+        await redis.delete(limiter.key("unit"))
+        await redis.aclose()
+
+
 async def test_an_abandoned_counter_drains_rather_than_leaking():
-    """A crash between acquire and release must not consume capacity forever."""
+    """A crash between acquire and release must not consume capacity forever.
+
+    True for a tenant that then goes quiet. See the test above for what this
+    does not cover.
+    """
     await _clear("unit")
     redis = Redis.from_url(REDIS_URL, decode_responses=True)
     limiter = ConcurrencyLimiter(redis, ttl_seconds=1)

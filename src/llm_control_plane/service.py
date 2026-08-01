@@ -64,7 +64,7 @@ from .metrics import (
     UPSTREAM_LATENCY,
     USD_SPEND,
 )
-from .policy import Constraints, PolicyEngine
+from .policy import Constraints, PolicyEngine, PolicyError
 from .principals import Principal, PrincipalStore
 from .quota import QuotaDecision, QuotaLedger
 from .ratelimit import RateDecision, RateLimiter
@@ -149,7 +149,9 @@ class GatewayService:
         # simply routes normally.
         self.shedder: ShedController | None = None
         self.shed_pair: tuple[str, str] | None = None
-        self._pending_stores: set[asyncio.Task] = set()
+        # Work handed off to tasks of our own so the streaming teardown can
+        # perform no awaits. See schedule_store.
+        self._pending_teardown: set[asyncio.Task] = set()
         self._settlements: asyncio.Queue = asyncio.Queue(maxsize=50_000)
         self._settlement_worker: asyncio.Task | None = None
         self.principals = principals or load_principals(settings)
@@ -185,6 +187,7 @@ class GatewayService:
                     "Add it to cost.RATE_CARD.",
                     spec.name, spec.model,
                 )
+        self._warn_about_unservable_grants()
         self.redis = Redis.from_url(self.settings.redis_url, decode_responses=True)
         await self.redis.ping()
         self.quota = QuotaLedger(self.redis)
@@ -342,7 +345,7 @@ class GatewayService:
         )
 
     async def stop(self) -> None:
-        await self.flush_cache_writes()
+        await self.flush_teardown()
         if self._settlement_worker is not None:
             await self._settlements.put(None)
             with contextlib.suppress(asyncio.CancelledError):
@@ -846,13 +849,75 @@ class GatewayService:
         configured = self.settings.default_max_in_flight
         return configured if configured and configured > 0 else None
 
+    def _warn_about_unservable_grants(self) -> None:
+        """Name entitlements that point at models nothing here serves.
+
+        A grant for an absent model is not a security problem -- the request is
+        refused, and refusing is the safe direction. It is a *staleness* problem,
+        and it is invisible: the entitlement looks deliberate in the file, and
+        the only signal is a 404 reaching whichever tenant happens to ask for
+        that model. ``config/principals.example.json`` granted ``mistral:latest``
+        for however long it has not been a backend, and nothing said so.
+
+        A warning rather than a refusal. Which backends are enabled is a
+        deployment choice -- ``LCP_ENABLED_BACKENDS`` deliberately runs two of
+        the three declared tiers on this host -- so a grant covering a tier this
+        process is not running is a normal way to write one file for several
+        deployments.
+        """
+        served = {spec.model for spec in self.backends}
+        for principal in self.principals.principals.values():
+            unservable = sorted(set(principal.allowed_models) - served)
+            if unservable:
+                log.warning(
+                    "principal %r is granted %s, which no enabled backend serves "
+                    "(serving: %s). Requests naming those models will be refused.",
+                    principal.subject, ", ".join(unservable), ", ".join(sorted(served)),
+                )
+
     async def release_slot(self, principal: Principal, record: DecisionRecord) -> None:
-        """Give the slot back exactly once, on whichever path the request ends."""
+        """Give the slot back exactly once, on whichever path the request ends.
+
+        For the non-streaming paths, which return normally rather than through a
+        teardown. A streamed request must use ``schedule_release_slot``.
+        """
         if not record.held_slot or self.limiter is None:
             return
         record.held_slot = False
         await self.limiter.release(
             principal.tenant_id, self.effective_in_flight_limit(principal, record)
+        )
+
+    def schedule_release_slot(self, principal: Principal, record: DecisionRecord) -> None:
+        """Return the slot from a task of our own. Performs no awaits.
+
+        Awaiting the release in the streaming generator's ``finally`` made it the
+        **first** await in a block that runs while the request scope is being
+        torn down. On a client disconnect the scope is already cancelled, so that
+        await raised immediately and every statement after it was skipped --
+        including ``finish``, which is written to perform no awaits precisely so
+        that it can survive a teardown, and which carries the decision row, the
+        latency observation and the quota settlement.
+
+        The slot itself came back anyway, and that is the misleading part: the
+        DECR reached Redis before the ``CancelledError`` was delivered on
+        resumption, exactly as ``cache.put``'s SET did while ``index.add`` never
+        ran. The counter therefore looked healthy while the request vanished from
+        the log entirely. It is not a guarantee -- a release that first had to
+        open a connection would suspend before sending anything -- so the release
+        moves off the cancellation path rather than being left to luck.
+
+        The effective limit is resolved **now**, not inside the task: it is read
+        from the record, and the record goes on being written to after this
+        returns.
+        """
+        if not record.held_slot or self.limiter is None:
+            return
+        record.held_slot = False
+        limit = self.effective_in_flight_limit(principal, record)
+        self._detach(
+            self.limiter.release(principal.tenant_id, limit),
+            name=f"slot-release-{record.trace_id}",
         )
 
     def schedule_store(
@@ -884,15 +949,21 @@ class GatewayService:
         through a teardown, so there is no cancellation to dodge and awaiting
         gives the stronger ordering guarantee.
         """
-        task = asyncio.create_task(
+        self._detach(
             self._store_and_release(principal, record, outcome, lock, vector),
             name=f"cache-store-{record.trace_id}",
         )
-        # Hold a reference: a bare create_task is only weakly referenced by the
-        # loop, and a store that is garbage collected mid-flight would reproduce
-        # the bug this method exists to fix, less predictably.
-        self._pending_stores.add(task)
-        task.add_done_callback(self._pending_stores.discard)
+
+    def _detach(self, coro, *, name: str) -> None:
+        """Run ``coro`` on a task nothing awaits, outliving the request scope.
+
+        The reference is held on purpose: a bare ``create_task`` is only weakly
+        referenced by the loop, and work garbage collected mid-flight would
+        reproduce the bug this indirection exists to fix, less predictably.
+        """
+        task = asyncio.create_task(coro, name=name)
+        self._pending_teardown.add(task)
+        task.add_done_callback(self._pending_teardown.discard)
 
     async def _store_and_release(
         self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome,
@@ -905,10 +976,10 @@ class GatewayService:
             # otherwise surface only as "Task exception was never retrieved".
             log.exception("cache store failed for trace %s", record.trace_id)
 
-    async def flush_cache_writes(self) -> None:
-        """Wait for scheduled stores to finish. Used by shutdown and by tests."""
-        while self._pending_stores:
-            await asyncio.gather(*tuple(self._pending_stores), return_exceptions=True)
+    async def flush_teardown(self) -> None:
+        """Wait for detached teardown work. Used by shutdown and by tests."""
+        while self._pending_teardown:
+            await asyncio.gather(*tuple(self._pending_teardown), return_exceptions=True)
 
     async def store_in_cache(
         self, principal: Principal, record: DecisionRecord, outcome: StreamOutcome,
@@ -1216,10 +1287,15 @@ class GatewayService:
                 record.decision = "client_disconnect"
                 record.status_code = 499
             self._apply_outcome(record, outcome)
-            # Scheduled, never awaited: this runs during teardown. See
-            # schedule_store for what awaiting here actually cost.
+            # Nothing below may await. This block runs as the request scope is
+            # torn down, and on a client disconnect that scope is already
+            # cancelled -- so the first await here raises immediately and takes
+            # everything after it with it. See schedule_store for what that cost
+            # the cache, and schedule_release_slot for what it cost the log.
             self.schedule_store(principal, record, outcome, lock, vector)
-            await self.release_slot(principal, record)
+            self.schedule_release_slot(principal, record)
+            # Last, and awaited only because it is a coroutine: it suspends
+            # nowhere, so no cancellation can be delivered into it.
             await self.finish(record, started, principal, admission)
 
     def _record_attempt(
@@ -1362,8 +1438,28 @@ def load_policy(settings: Settings) -> PolicyEngine | None:
     per-principal allow-list still works; malformed is a deployment whose rules
     cannot be trusted, and starting anyway would mean serving traffic under
     whatever the last valid state happened to be.
+
+    An unset setting is a third case and belongs with *absent*, but it does not
+    arrive that way: ``Path("")`` is ``Path(".")``, which exists, so a blank
+    ``LCP_POLICY_FILE`` sent the loader off to parse the working directory and
+    the gateway died on ``IsADirectoryError``. Blank is normalised here. A path
+    that is set but is not a file stays fatal -- someone meant to point this at
+    rules, and quietly falling back to the allow-list would grant exactly the
+    silent degradation ``from_file`` refuses.
     """
-    path = Path(settings.policy_file)
+    configured = (settings.policy_file or "").strip()
+    if not configured:
+        log.info(
+            "no policy file configured; using the per-principal allow-list in %s",
+            settings.principals_file,
+        )
+        return None
+    path = Path(configured)
+    if path.exists() and not path.is_file():
+        raise PolicyError(
+            f"policy file {path} is a directory, not a file. Set LCP_POLICY_FILE "
+            f"to a policy document or leave it empty to use the allow-list."
+        )
     if not path.exists():
         log.info(
             "no policy file at %s; using the per-principal allow-list in %s",
