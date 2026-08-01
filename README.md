@@ -706,6 +706,29 @@ that moves work around a boundary it cannot move work across. On a fleet where
 the cheap tier is a separate pool, the latency argument for shedding returns; on
 one shared accelerator, shedding is a **cost** control and should be sold as one.
 
+#### Three candidates, and why the answer is not "pick a different pair"
+
+The obvious response to a failed gate is to try another model. Three were
+measured against the same 115 tasks:
+
+| pair | delta | 95% CI | verdict |
+|---|---|---|---|
+| `llama3.2:1b` → `qwen3.5:0.8b` | — | — | disqualified: empty answers under the cap |
+| `phi3:mini` → `llama3.2:1b` | +0.183 | [+0.091, +0.274] | over tolerance |
+| `llama3.2:3b` → `llama3.2:1b` | +0.148 | [+0.066, +0.230] | over tolerance |
+
+**The cheap side is the anchor.** `llama3.2:1b` scores 0.739, and every partner
+that fits alongside it on an 8 GB card beats it by more than a 10-point tolerance
+allows — including a model from its own family one size up. Arithmetic is the
+recurring hole: 0.520, against 0.760 for the 3B and 0.920 for `phi3:mini`.
+
+So the finding is structural rather than a search that has not finished yet. At
+this parameter scale the step between adjacent tiers is a change in capability,
+not a discount, and no pairing of them clears a tolerance worth shipping.
+Shed-to-cheaper becomes viable when the expensive side is large enough that a
+small model is a *near* substitute — which is a hardware statement about this
+host, and it is the honest place to stop.
+
 #### The parts worth defending
 
 - **The report decides which pair may be shed**, not a setting. There is no
@@ -833,7 +856,7 @@ second Ollama on 11435 belonging to another project; do not point this at it.
 
 ## Status
 
-**Minimum credible: complete.** 252 tests, ruff clean.
+**Minimum credible: complete.** 259 tests, ruff clean.
 
 - [x] Step 1 — committed baseline load test, no gateway in the path
 - [x] Step 2 — streaming gateway + Postgres decision log
@@ -866,6 +889,14 @@ Not done, and deliberately not claimed:
   front of the process, which is not built and is not an entitlement.
 - **A coalesced follower's TTFT is the leader's total latency**, not the leader's
   TTFT. Live chunk relay to followers is not built; see the cache section.
+- **A 200 can carry no answer, and the gateway now counts it.** A reasoning
+  model's preamble is billed against `max_tokens`, so a cap smaller than it
+  returns empty content with `finish_reason: length` and a real charge. Verified
+  against `qwen3.5:0.8b` — this project's own declared cheap tier — through a
+  live gateway at the default cap: HTTP 200, empty content, 96 tokens, $4.32e-6.
+  `lcp_answerless_responses_total` and a log line name the likely cause. It is
+  not turned into an error: the upstream did what it was asked and the tokens
+  were really spent.
 - **Shed-to-cheaper is built and does not arm.** The measured delta is +0.183
   with a 95% upper bound of +0.274 against a 10-point tolerance fixed before the
   run, so the gateway refuses it. Forced on for one campaign, it cut modelled

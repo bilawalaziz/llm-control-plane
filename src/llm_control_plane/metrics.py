@@ -178,6 +178,13 @@ TOKEN_ESTIMATE_ERROR = Histogram(
     "(estimated prompt tokens - actual) / actual. Negative means the estimate was low.",
     buckets=(-1.0, -0.5, -0.25, -0.1, -0.05, -0.01, 0.0, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0),
 )
+ANSWERLESS_RESPONSES = Counter(
+    "lcp_answerless_responses_total",
+    "Successful responses that billed output tokens and carried no content. The "
+    "signature of an output cap smaller than a reasoning model's preamble: the "
+    "caller gets a 200, an empty answer, and a real charge.",
+    labelnames=("model",),
+)
 UNPRICED_REQUESTS = Counter(
     "lcp_unpriced_model_requests_total",
     "Requests for a model with no rate-card entry. Their modelled cost is zero, "

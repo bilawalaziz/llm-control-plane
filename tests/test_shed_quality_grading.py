@@ -236,6 +236,47 @@ def test_a_few_empties_are_tolerated():
     sanity_check(mostly_fine)
 
 
+# -- what "cheaper" means ----------------------------------------------------
+
+
+def test_cheaper_per_answer_compares_cost_and_not_token_counts():
+    """Two models can bill the same tokens at very different rates.
+
+    The gate used to compare raw token counts. On this rate card `llama3.2:1b`
+    and `llama3.2:3b` both answer a short question in three tokens while the
+    larger charges 64% more for each, so the token comparison came out a tie and
+    the gate refused a target that is genuinely 39% cheaper — for a reason that
+    had nothing to do with money.
+    """
+    small = ModelRun("llama3.2:1b", [
+        _answer(f"t{i}", True, completion_tokens=3) for i in range(5)
+    ])
+    large = ModelRun("llama3.2:3b", [
+        _answer(f"t{i}", True, completion_tokens=3) for i in range(5)
+    ])
+
+    assert small.median_tokens() == large.median_tokens(), (
+        "the premise of this test is that the token counts tie"
+    )
+    assert small.median_answer_usd() < large.median_answer_usd()
+
+
+def test_a_verbose_cheap_model_is_not_cheaper_per_answer():
+    """The condition that disqualified this repo's declared cheap tier.
+
+    Cheaper per 1000 tokens is not cheaper per answer when the model spends
+    hundreds of them thinking before it starts.
+    """
+    verbose = ModelRun("qwen3.5:0.8b", [
+        _answer(f"t{i}", True, completion_tokens=134) for i in range(5)
+    ])
+    terse = ModelRun("llama3.2:1b", [
+        _answer(f"t{i}", True, completion_tokens=3) for i in range(5)
+    ])
+
+    assert verbose.median_answer_usd() > terse.median_answer_usd()
+
+
 # -- the statistic -----------------------------------------------------------
 
 
