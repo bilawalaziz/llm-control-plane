@@ -870,7 +870,7 @@ second Ollama on 11435 belonging to another project; do not point this at it.
 
 ## Status
 
-**Minimum credible: complete.** 275 tests, ruff clean.
+**Minimum credible: complete.** 281 tests, ruff clean.
 
 - [x] Step 1 — committed baseline load test, no gateway in the path
 - [x] Step 2 — streaming gateway + Postgres decision log
@@ -902,7 +902,22 @@ Not done, and deliberately not claimed:
   pipeline behind it did. Bounding the floor needs a connection-level limit in
   front of the process, which is not built and is not an entitlement.
 - **A coalesced follower's TTFT is the leader's total latency**, not the leader's
-  TTFT. Live chunk relay to followers is not built; see the cache section.
+  TTFT. Live chunk relay to followers is not built; see the cache section. This
+  applies to a semantically coalesced request too, and matters more there: it
+  waited for an answer it may then be told is only 0.95 similar to what it asked.
+- **Semantic coalescing is built and off by default.** A paraphrase arriving
+  while a near-enough request is generating can wait for that answer rather than
+  start a second generation — the window the semantic cache structurally cannot
+  cover, since nothing is stored until the leader finishes. Measured through the
+  gateway: **two concurrent paraphrases produce 2 generations with it off and 1
+  with it on**, the second marked `x-lcp-cache: semantic` with its similarity
+  recorded. Off by default because it accepts the *same* false-hit rate as the
+  semantic cache on a different corpus, and 0.95 is the knee rather than a safe
+  point. It is **best effort**: two paraphrases arriving genuinely simultaneously
+  both find an empty registry and both generate, and closing that would mean
+  holding a lock across the embedding — the cost this layer exists not to pay
+  twice. No campaign number for it yet; the published semantic table is one user
+  per prompt, so it cannot show this either way.
 - **A 200 can carry no answer, and the gateway now counts it.** A reasoning
   model's preamble is billed against `max_tokens`, so a cap smaller than it
   returns empty content with `finish_reason: length` and a real charge. Verified
