@@ -233,10 +233,10 @@ def create_app(
         # Auth before validation: an unauthenticated caller should not be able
         # to learn anything about the gateway's request schema by probing it,
         # and should not reach any code that touches an upstream.
-        # Every pre-dispatch stage is inside one guard. An earlier version
-        # guarded auth but not policy, so a 403 was returned with no
-        # decision-log row behind it -- the exact request you would later be
-        # asked to explain, and the only one with no record.
+        # Every pre-dispatch stage is inside one guard, not just auth. A stage
+        # left outside it can refuse a request without a decision-log row behind
+        # it -- and a refusal is the exact request you are later asked to
+        # explain, so it is the worst one to have no record of.
         # Bound before the guard: auth, policy and model-availability all raise
         # before the cache stage runs, and the handler below reads it.
         lookup = CacheLookup(None, None)

@@ -265,9 +265,9 @@ class Settings(BaseSettings):
     # All three tiers are *declared* here; which of them are active is
     # enabled_backends above, and it is two, not three. The measured VRAM for
     # all three is ~7.9 GB against an 8188 MiB card, so a three-backend resident
-    # set thrashes. An earlier version of this comment claimed they "total
-    # 4.54 GB and stay loaded together" — that was the on-disk arithmetic, and
-    # it was wrong by two to three times.
+    # set thrashes. Size them by measured VRAM (`/api/ps`), never by the on-disk
+    # figures: those understate the loaded footprint by two to three times, and
+    # the arithmetic they suggest — 4.54 GB, comfortably resident — is wrong.
     @property
     def backends(self) -> list[BackendSpec]:
         base = self.ollama_base_url

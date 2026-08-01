@@ -2,7 +2,7 @@
 
 ```bash
 ruff check .
-pytest            # 275 tests, ~115s, needs Postgres and Redis up
+pytest            # 281 tests, ~120s, needs Postgres and Redis up
 ```
 
 There is **no `.github/workflows/` in this repo**, so that is the whole gate.

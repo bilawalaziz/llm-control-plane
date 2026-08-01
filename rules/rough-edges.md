@@ -8,17 +8,17 @@ before: two described defects that had already been fixed.
   with their `NOT NULL` and their default, backfilling rows that are already
   there. It cannot rename, retype or migrate data, and it never drops anything.
   Anything beyond "there is one more column now" still needs real tooling.
-  *(This entry said "no migration tooling" until 2026-08-01; that had been wrong
-  since `f1ba25d`.)*
-- **No request coalescing across *distinct* prompts.** Two callers asking the
-  same thing in different words still generate twice; only an identical request
-  hash coalesces, and a paraphrase arriving while the leader is still generating
-  cannot hit the semantic index because nothing is stored yet. Measured: two
-  concurrent paraphrases produce two generations. Closing it means treating a
-  paraphrase as the same request *before either answer exists* — the semantic
-  threshold decision made on a live request — and the labelled set says that
-  threshold is not safe to run hot. Not a gap to close by building harder.
-  Concurrent *identical* prompts no longer duplicate the embedding.
+- **Request coalescing across distinct prompts is built, and off by default.**
+  `LCP_SEMANTIC_COALESCE_ENABLED`. A paraphrase arriving while a near-enough
+  request is generating waits for that answer instead of starting a second
+  generation — the window the semantic index cannot cover, since nothing is
+  stored until the leader finishes. Measured: 2 generations → 1. Off by default
+  because it accepts the *same* false-hit rate as the semantic cache on a
+  different corpus, and 0.95 is the knee rather than a safe point.
+  **Still true, and the part to keep in mind:** two paraphrases arriving
+  genuinely simultaneously both find an empty registry and both generate. Best
+  effort by design — closing it means holding a lock across the embedding.
+  Concurrent *identical* prompts share one embedding round trip.
 - **A rate limit inside the process relocates work rather than removing it.**
   99.6% fewer requests reach policy/cache/admission, but total gateway stage time
   fell only 6% — the limiter's own Redis round trip absorbs it. Bounding the
