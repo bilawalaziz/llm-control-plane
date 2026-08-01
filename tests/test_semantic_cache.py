@@ -29,7 +29,7 @@ PARAPHRASE = "what is the way to reverse a python list"
 UNRELATED = "what is the capital of france"
 
 NEAR_A = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-NEAR_B = [0.98, 0.199, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]     # cosine ~0.98 with NEAR_A
+NEAR_B = [0.98, 0.199, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]  # cosine ~0.98 with NEAR_A
 FAR = [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
 
@@ -105,9 +105,16 @@ def _clear_semantic_index():
 
     def flush() -> None:
         subprocess.run(
-            ["docker", "exec", "lcp-redis", "sh", "-c",
-             "redis-cli --scan --pattern 'lcp:semantic:*' | xargs -r redis-cli del"],
-            capture_output=True, check=False,
+            [
+                "docker",
+                "exec",
+                "lcp-redis",
+                "sh",
+                "-c",
+                "redis-cli --scan --pattern 'lcp:semantic:*' | xargs -r redis-cli del",
+            ],
+            capture_output=True,
+            check=False,
         )
 
     flush()
@@ -152,15 +159,11 @@ async def test_a_semantic_hit_says_so_and_reports_its_similarity(stub: StubBacke
         response = await client.post("/v1/chat/completions", json=_body(PARAPHRASE))
 
         assert response.headers["x-lcp-cache"] == "semantic"
-        assert float(response.headers["x-lcp-cache-similarity"]) == pytest.approx(
-            0.98, abs=0.01
-        )
+        assert float(response.headers["x-lcp-cache-similarity"]) == pytest.approx(0.98, abs=0.01)
 
 
-async def test_the_decision_log_records_which_kind_of_hit_it_was(
-    stub: StubBackend, db_reader
-):
-    """"Which requests were served a neighbour's answer, and how close was it?"
+async def test_the_decision_log_records_which_kind_of_hit_it_was(stub: StubBackend, db_reader):
+    """ "Which requests were served a neighbour's answer, and how close was it?"
 
     The first question anyone asks when a wrong answer turns up, and cache_hit
     alone cannot answer it.
@@ -270,9 +273,7 @@ async def test_the_threshold_is_enforced_rather_than_advisory(stub: StubBackend)
         await client.post("/v1/chat/completions", json=_body(ASKED))
         response = await client.post("/v1/chat/completions", json=_body(PARAPHRASE))
 
-        assert response.headers["x-lcp-cache"] == "miss", (
-            "0.98 was served at a 0.99 threshold"
-        )
+        assert response.headers["x-lcp-cache"] == "miss", "0.98 was served at a 0.99 threshold"
         assert stub.call_count == 2
 
 
@@ -286,9 +287,7 @@ async def test_a_paraphrase_does_not_cross_model_variants(stub: StubBackend):
     first_spec = spec_for(stub, "only", model="stub-model")
     second_spec = spec_for(stub, "other", model="other-model")
 
-    async for client, _ in make_gateway(
-        _settings(stub), [first_spec, second_spec]
-    ):
+    async for client, _ in make_gateway(_settings(stub), [first_spec, second_spec]):
         await client.post("/v1/chat/completions", json=_body(ASKED))
         crossed = await client.post(
             "/v1/chat/completions",
@@ -303,9 +302,7 @@ async def test_a_paraphrase_does_not_cross_generation_parameters(stub: StubBacke
     spec = spec_for(stub, "only", model="stub-model")
 
     async for client, _ in make_gateway(_settings(stub), [spec]):
-        await client.post(
-            "/v1/chat/completions", json={**_body(ASKED), "max_tokens": 64}
-        )
+        await client.post("/v1/chat/completions", json={**_body(ASKED), "max_tokens": 64})
         crossed = await client.post(
             "/v1/chat/completions", json={**_body(PARAPHRASE), "max_tokens": 512}
         )
@@ -315,9 +312,7 @@ async def test_a_paraphrase_does_not_cross_generation_parameters(stub: StubBacke
 # -- coming up, or refusing to -----------------------------------------------
 
 
-async def test_the_layer_refuses_to_start_against_a_collapsed_embedder(
-    stub: StubBackend
-):
+async def test_the_layer_refuses_to_start_against_a_collapsed_embedder(stub: StubBackend):
     """Fail closed, the way policy evaluation does.
 
     Every other dependency here fails towards less service. This one fails
@@ -369,9 +364,7 @@ async def test_an_unreachable_embedder_is_a_miss_not_an_outage(stub: StubBackend
         assert response.headers["x-lcp-cache"] == "miss"
 
 
-async def test_a_dangling_vector_is_dropped_rather_than_matched_forever(
-    stub: StubBackend
-):
+async def test_a_dangling_vector_is_dropped_rather_than_matched_forever(stub: StubBackend):
     """A vector can outlive the answer it points at.
 
     The answer's TTL expires while the index entry's has not. Left alone, that
@@ -386,6 +379,7 @@ async def test_a_dangling_vector_is_dropped_rather_than_matched_forever(
 
         # Drop the stored answer, leaving the vector pointing at nothing.
         from redis.asyncio import Redis
+
         probe = Redis.from_url(REDIS_URL, decode_responses=True)
         try:
             keys = [key async for key in probe.scan_iter(match="lcp:cache:*")]

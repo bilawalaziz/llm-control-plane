@@ -95,7 +95,8 @@ class TraceMiddleware:
         async def send_with_trace(message):
             if message["type"] == "http.response.start":
                 headers = [
-                    (k, v) for k, v in message.get("headers", [])
+                    (k, v)
+                    for k, v in message.get("headers", [])
                     if k.lower() != TRACE_HEADER.encode()
                 ]
                 headers.append(header)
@@ -163,9 +164,7 @@ def create_app(
     async def lifespan(app: FastAPI):
         database = Database(settings.database_url)
         await database.connect()
-        service = GatewayService(
-            settings, database, backends=backends, principals=principals
-        )
+        service = GatewayService(settings, database, backends=backends, principals=principals)
         await service.start()
         app.state.settings = settings
         app.state.db = database
@@ -219,9 +218,7 @@ def create_app(
         raw = await request.body()
         try:
             if len(raw) > settings.max_request_bytes:
-                raise RequestTooLarge(
-                    f"request body exceeds {settings.max_request_bytes} bytes"
-                )
+                raise RequestTooLarge(f"request body exceeds {settings.max_request_bytes} bytes")
             payload = json.loads(raw)
             if not isinstance(payload, dict):
                 raise BadRequest("request body must be a JSON object")
@@ -233,10 +230,10 @@ def create_app(
         # Auth before validation: an unauthenticated caller should not be able
         # to learn anything about the gateway's request schema by probing it,
         # and should not reach any code that touches an upstream.
-        # Every pre-dispatch stage is inside one guard. An earlier version
-        # guarded auth but not policy, so a 403 was returned with no
-        # decision-log row behind it -- the exact request you would later be
-        # asked to explain, and the only one with no record.
+        # Every pre-dispatch stage is inside one guard, not just auth. A stage
+        # left outside it can refuse a request without a decision-log row behind
+        # it -- and a refusal is the exact request you are later asked to
+        # explain, so it is the worst one to have no record of.
         # Bound before the guard: auth, policy and model-availability all raise
         # before the cache stage runs, and the handler below reads it.
         lookup = CacheLookup(None, None)
@@ -249,7 +246,9 @@ def create_app(
             rate = await service.check_rate(principal, record)
             service.validate(payload)
             candidates = service.select_candidates(
-                payload, principal, record,
+                payload,
+                principal,
+                record,
                 allow_downgrade=_allows_downgrade(request.headers),
             )
             lookup = await service.lookup_cache(principal, record, payload)
@@ -261,9 +260,7 @@ def create_app(
                 # path reconciles the difference against the real usage, so the
                 # reserved amount is a ceiling rather than a prediction either
                 # way. A cache hit skips this entirely — see lookup_cache.
-                admission = await service.admit(
-                    payload, principal, candidates[0], record
-                )
+                admission = await service.admit(payload, principal, candidates[0], record)
                 # After admission, before dispatch. See acquire_slot.
                 await service.acquire_slot(principal, record)
         except GatewayError as exc:
@@ -276,9 +273,7 @@ def create_app(
             # behind it sits out its full budget for an answer nobody is
             # producing.
             if lookup.lock is not None:
-                await service.cache.release(
-                    principal.tenant_id, record.request_hash, lookup.lock
-                )
+                await service.cache.release(principal.tenant_id, record.request_hash, lookup.lock)
             await service.release_slot(principal, record)
             await service.finish(record, started)
             raise
@@ -290,8 +285,7 @@ def create_app(
             # Replayed in whichever shape the caller asked for. An exact hit is
             # not a different kind of response, it is the same response sooner --
             # but a semantic hit is a different promise, and says so.
-            cache_headers = {CACHE_HEADER: "semantic" if lookup.kind == "semantic"
-                             else "hit"}
+            cache_headers = {CACHE_HEADER: "semantic" if lookup.kind == "semantic" else "hit"}
             if lookup.similarity is not None:
                 cache_headers[SIMILARITY_HEADER] = f"{lookup.similarity:.4f}"
             await service.release_slot(principal, record)
@@ -319,9 +313,15 @@ def create_app(
         if wants_stream:
             return StreamingResponse(
                 service.run_stream(
-                    candidates, payload, record,
-                    forward_usage=forward_usage, started=started, headers=upstream_headers,
-                    principal=principal, admission=admission, lock=lookup.lock,
+                    candidates,
+                    payload,
+                    record,
+                    forward_usage=forward_usage,
+                    started=started,
+                    headers=upstream_headers,
+                    principal=principal,
+                    admission=admission,
+                    lock=lookup.lock,
                     vector=lookup.vector,
                 ),
                 media_type="text/event-stream",
@@ -338,8 +338,12 @@ def create_app(
 
         try:
             body = await service.run_complete(
-                candidates, payload, record,
-                headers=upstream_headers, principal=principal, lock=lookup.lock,
+                candidates,
+                payload,
+                record,
+                headers=upstream_headers,
+                principal=principal,
+                lock=lookup.lock,
                 vector=lookup.vector,
             )
         except GatewayError as exc:
@@ -354,7 +358,8 @@ def create_app(
         return JSONResponse(
             content=body,
             headers={
-                TRACE_HEADER: trace_id, CACHE_HEADER: "miss",
+                TRACE_HEADER: trace_id,
+                CACHE_HEADER: "miss",
                 **_shed_headers(record),
                 **_quota_headers(admission),
                 **rate.headers(),
@@ -395,9 +400,7 @@ def _register_ops(app: FastAPI, settings: Settings) -> None:
                 # Same argument as the state above: shedding is a latch held in
                 # the running controller, and the log can only say that requests
                 # were shed some time ago, not that they are being shed now.
-                shedding=(
-                    service.shedder is not None and service.shedder.is_shedding(name)
-                ),
+                shedding=(service.shedder is not None and service.shedder.is_shedding(name)),
             )
             for name, breaker in service.breakers.items()
         ]

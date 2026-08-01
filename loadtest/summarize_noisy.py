@@ -25,9 +25,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from llm_control_plane.db import decision_log  # noqa: E402
 
-DB_URL = os.environ.get(
-    "LCP_DATABASE_URL", "postgresql+asyncpg://lcp:lcp@localhost:5433/lcp"
-)
+DB_URL = os.environ.get("LCP_DATABASE_URL", "postgresql+asyncpg://lcp:lcp@localhost:5433/lcp")
 
 
 def pct(values: list[float], q: float) -> float | None:
@@ -58,9 +56,7 @@ def parse_ts(raw: str) -> dt.datetime:
 async def rows_for(engine, start: dt.datetime, end: dt.datetime) -> list[dict]:
     async with engine.connect() as conn:
         result = await conn.execute(
-            select(decision_log).where(
-                decision_log.c.ts >= start, decision_log.c.ts <= end
-            )
+            select(decision_log).where(decision_log.c.ts >= start, decision_log.c.ts <= end)
         )
         return [dict(r._mapping) for r in result]
 
@@ -80,8 +76,11 @@ def summarise(rows: list[dict], tenant: str) -> dict:
         "denied_quota": sum(1 for r in mine if r["decision"] == "deny_quota"),
         "denied_concurrency": sum(1 for r in mine if r["decision"] == "deny_concurrency"),
         "denied_rate": sum(1 for r in mine if r["decision"] == "deny_rate"),
-        "p50": pct(lat, 0.50), "p95": pct(lat, 0.95), "p99": pct(lat, 0.99),
-        "ttft_p50": pct(ttft, 0.50), "ttft_p95": pct(ttft, 0.95),
+        "p50": pct(lat, 0.50),
+        "p95": pct(lat, 0.95),
+        "p99": pct(lat, 0.99),
+        "ttft_p50": pct(ttft, 0.50),
+        "ttft_p95": pct(ttft, 0.95),
     }
 
 
@@ -105,9 +104,7 @@ def stage_costs(metrics_text: str) -> dict[str, tuple[float, float]]:
         )
     )
     sums = dict(
-        re.findall(
-            r'^lcp_stage_duration_seconds_sum\{stage="(\w+)"\}\s+(\S+)', metrics_text, re.M
-        )
+        re.findall(r'^lcp_stage_duration_seconds_sum\{stage="(\w+)"\}\s+(\S+)', metrics_text, re.M)
     )
     out: dict[str, tuple[float, float]] = {}
     for stage, raw_count in counts.items():
@@ -146,8 +143,7 @@ async def main(root: Path) -> int:
 
     print("### Per-tenant latency by arm (decision log, exact percentiles)\n")
     print(
-        "| arm | tenant | requests | allowed | quota | conc | rate "
-        "| p50 | p95 | p99 | TTFT p95 |"
+        "| arm | tenant | requests | allowed | quota | conc | rate | p50 | p95 | p99 | TTFT p95 |"
     )
     print("|---|---|---|---|---|---|---|---|---|---|---|")
     for name, victim, noisy in arms:
@@ -225,8 +221,7 @@ async def main(root: Path) -> int:
             name, start, end = line.split("\t")
             rows = await rows_for(engine2, parse_ts(start), parse_ts(end))
             denials = sorted(
-                r["ts"] for r in rows
-                if r["tenant_id"] == "noisy" and r["decision"] == "deny_quota"
+                r["ts"] for r in rows if r["tenant_id"] == "noisy" and r["decision"] == "deny_quota"
             )
             if not denials:
                 # The arm ran, every other table looked normal, and the one
@@ -234,9 +229,7 @@ async def main(root: Path) -> int:
                 # how a campaign reports "budget isolation works" from an arm
                 # in which no budget was ever enforced -- so say so loudly
                 # rather than skipping the section.
-                spend = sum(
-                    r["usd_cost"] for r in rows if r["tenant_id"] == "noisy"
-                )
+                spend = sum(r["usd_cost"] for r in rows if r["tenant_id"] == "noisy")
                 print(
                     f"\n⚠  {name}: the noisy tenant was never refused for budget "
                     f"(settled spend ${spend:.5f}). NOISY_QUOTA_USD is sized above "

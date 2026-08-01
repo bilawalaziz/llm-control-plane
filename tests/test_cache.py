@@ -48,9 +48,7 @@ def _body(content: str = "hi", model: str = "stub-model") -> dict:
 # -- the request path --------------------------------------------------------
 
 
-async def test_second_identical_request_is_served_without_touching_the_backend(
-    stub: StubBackend
-):
+async def test_second_identical_request_is_served_without_touching_the_backend(stub: StubBackend):
     spec = spec_for(stub, "only", model="stub-model")
     async for client, _ in make_gateway(_settings(), [spec]):
         body = _body("cache-me-please")
@@ -108,7 +106,7 @@ async def test_a_hit_records_zero_spend_and_is_marked_in_the_decision_log(
     assert row["cache_hit"] is True
     assert row["decision"] == "cache_hit"
     assert row["usd_cost"] == 0.0
-    assert row["tokens_out"] > 0      # usage is replayed, not zeroed
+    assert row["tokens_out"] > 0  # usage is replayed, not zeroed
     assert row["model"] == "phi3:mini"
 
     # Without this the assertion above is satisfied by any unpriced model, which
@@ -118,17 +116,13 @@ async def test_a_hit_records_zero_spend_and_is_marked_in_the_decision_log(
     )
 
 
-async def test_a_streaming_caller_gets_the_cached_answer_as_a_stream(
-    stub: StubBackend
-):
+async def test_a_streaming_caller_gets_the_cached_answer_as_a_stream(stub: StubBackend):
     spec = spec_for(stub, "only", model="stub-model")
     async for client, _ in make_gateway(_settings(), [spec]):
         await client.post("/v1/chat/completions", json=_body("stream-me"))
 
         streaming = {**_body("stream-me"), "stream": True}
-        async with client.stream(
-            "POST", "/v1/chat/completions", json=streaming
-        ) as response:
+        async with client.stream("POST", "/v1/chat/completions", json=streaming) as response:
             assert response.headers["x-lcp-cache"] == "hit"
             chunks = b"".join([c async for c in response.aiter_bytes()])
 
@@ -146,14 +140,10 @@ async def test_tenants_do_not_share_cached_answers_by_default(stub: StubBackend)
     The gateway must not answer it silently, so the default scope is per-tenant
     and this test pins that rather than the more flattering global hit rate.
     """
-    cache = ResponseCache(
-        Redis.from_url(REDIS_URL, decode_responses=True), scope="tenant"
-    )
+    cache = ResponseCache(Redis.from_url(REDIS_URL, decode_responses=True), scope="tenant")
     assert cache.key("tenant-a", "abc") != cache.key("tenant-b", "abc")
 
-    shared = ResponseCache(
-        Redis.from_url(REDIS_URL, decode_responses=True), scope="global"
-    )
+    shared = ResponseCache(Redis.from_url(REDIS_URL, decode_responses=True), scope="global")
     assert shared.key("tenant-a", "abc") == shared.key("tenant-b", "abc")
 
 
@@ -165,16 +155,22 @@ async def test_a_hit_cannot_bypass_the_model_allow_list(stub: StubBackend):
     than no cache at all.
     """
     spec = spec_for(stub, "only", model="stub-model")
-    principals = PrincipalStore({
-        "allowed": Principal(
-            subject="allowed", tenant_id="shared", monthly_usd_quota=1000.0,
-            allowed_models=("stub-model",),
-        ),
-        "denied": Principal(
-            subject="denied", tenant_id="shared", monthly_usd_quota=1000.0,
-            allowed_models=(),
-        ),
-    })
+    principals = PrincipalStore(
+        {
+            "allowed": Principal(
+                subject="allowed",
+                tenant_id="shared",
+                monthly_usd_quota=1000.0,
+                allowed_models=("stub-model",),
+            ),
+            "denied": Principal(
+                subject="denied",
+                tenant_id="shared",
+                monthly_usd_quota=1000.0,
+                allowed_models=(),
+            ),
+        }
+    )
     from llm_control_plane.auth import issue_token
 
     settings = _settings(auth_required=True, cache_scope="global")
@@ -183,14 +179,16 @@ async def test_a_hit_cannot_bypass_the_model_allow_list(stub: StubBackend):
         denied = issue_token(settings, "denied", tenant_id="shared")
 
         first = await client.post(
-            "/v1/chat/completions", json=_body("entitlement"),
+            "/v1/chat/completions",
+            json=_body("entitlement"),
             headers={"authorization": f"Bearer {allowed}"},
         )
         assert first.status_code == 200
 
         # Same tenant, same key, same cached entry — refused on policy.
         second = await client.post(
-            "/v1/chat/completions", json=_body("entitlement"),
+            "/v1/chat/completions",
+            json=_body("entitlement"),
             headers={"authorization": f"Bearer {denied}"},
         )
         assert second.status_code == 403
@@ -211,7 +209,7 @@ async def test_a_truncated_generation_is_never_stored(stub: StubBackend):
         body = _body("truncated")
         await client.post("/v1/chat/completions", json=body)
         await client.post("/v1/chat/completions", json=body)
-        assert stub.call_count == 2    # the second went upstream: nothing stored
+        assert stub.call_count == 2  # the second went upstream: nothing stored
 
 
 async def test_an_upstream_failure_is_never_stored(stub: StubBackend):
@@ -234,11 +232,20 @@ async def test_a_broken_cache_is_a_miss_and_never_an_outage():
     unreachable = Redis.from_url("redis://127.0.0.1:1/0", decode_responses=True)
     cache = ResponseCache(unreachable, enabled=True)
 
-    assert await cache.get("t", "hash") is None      # read fails -> miss
-    await cache.put("t", "hash", CachedResponse(     # write fails -> dropped
-        model="m", backend="b", text="x", tokens_in=1, tokens_out=1,
-        finish_reason="stop", stored_at=0.0,
-    ))
+    assert await cache.get("t", "hash") is None  # read fails -> miss
+    await cache.put(
+        "t",
+        "hash",
+        CachedResponse(  # write fails -> dropped
+            model="m",
+            backend="b",
+            text="x",
+            tokens_in=1,
+            tokens_out=1,
+            finish_reason="stop",
+            stored_at=0.0,
+        ),
+    )
 
 
 # -- single flight -----------------------------------------------------------
@@ -273,9 +280,7 @@ async def test_concurrent_identical_misses_make_one_upstream_call(stub: StubBack
         assert len(bodies) == 1
 
 
-async def test_a_waiter_that_times_out_calls_upstream_rather_than_failing(
-    stub: StubBackend
-):
+async def test_a_waiter_that_times_out_calls_upstream_rather_than_failing(stub: StubBackend):
     """A waiter must never be worse than no cache at all.
 
     With the wait budget below the backend's latency the holder cannot publish
@@ -287,13 +292,13 @@ async def test_a_waiter_that_times_out_calls_upstream_rather_than_failing(
     settings = _settings()
 
     async for client, app in make_gateway(settings, [spec]):
-        app.state.service.cache.wait_seconds = 0.05   # far below the stub's delay
+        app.state.service.cache.wait_seconds = 0.05  # far below the stub's delay
         body = _body("impatient")
         responses = await asyncio.gather(
             *[client.post("/v1/chat/completions", json=body) for _ in range(3)]
         )
         assert [r.status_code for r in responses] == [200] * 3
-        assert stub.call_count > 1   # they gave up and called upstream, as designed
+        assert stub.call_count > 1  # they gave up and called upstream, as designed
 
 
 async def test_a_failed_generation_releases_the_lock_immediately(stub: StubBackend):
@@ -322,9 +327,7 @@ async def test_a_failed_generation_releases_the_lock_immediately(stub: StubBacke
         assert held is None, "lock survived a failed generation"
 
 
-async def test_single_flight_is_skipped_entirely_when_the_cache_is_off(
-    stub: StubBackend
-):
+async def test_single_flight_is_skipped_entirely_when_the_cache_is_off(stub: StubBackend):
     """Regression: a disabled cache must not introduce a latency floor.
 
     ``acquire`` returns None both when single-flight is off and when someone
@@ -349,9 +352,7 @@ def _hash_of(body: dict) -> str:
     return request_hash(body)
 
 
-async def test_without_single_flight_every_concurrent_miss_goes_upstream(
-    stub: StubBackend
-):
+async def test_without_single_flight_every_concurrent_miss_goes_upstream(stub: StubBackend):
     """The measured defect, committed as a reproduction.
 
     This is what makes the test above mean something. Without it, "one upstream
@@ -418,12 +419,12 @@ async def test_release_only_deletes_a_lock_we_still_hold():
         outcome_a, token_a = await cache.acquire("t", "cas")
         assert outcome_a is LockOutcome.LEADER
 
-        await asyncio.sleep(0.4)                      # A's lease expires
+        await asyncio.sleep(0.4)  # A's lease expires
         outcome_b, token_b = await cache.acquire("t", "cas")
-        assert outcome_b is LockOutcome.LEADER        # B picks it up
+        assert outcome_b is LockOutcome.LEADER  # B picks it up
         assert token_b != token_a
 
-        await cache.release("t", "cas", token_a)      # A, late, tries to tidy up
+        await cache.release("t", "cas", token_a)  # A, late, tries to tidy up
         still_held = await redis.get(cache.lock_key("t", "cas"))
         assert still_held == token_b, "a stale holder deleted the live lock"
     finally:

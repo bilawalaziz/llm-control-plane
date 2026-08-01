@@ -1,0 +1,31 @@
+# Documentation
+
+Two kinds of document: how the gateway is built, and what measuring it found.
+
+## The system
+
+| | |
+|---|---|
+| [architecture.md](architecture.md) | Components, the request path stage by stage, failure semantics, the decision-log schema, the HTTP contract |
+| [design.md](design.md) | The decisions that could have gone the other way, why each went this way, and what it costs |
+| [workflow.md](workflow.md) | Setup, the gate, adding a capability, running a measurement, agent tooling |
+
+## The campaigns
+
+Every number in the [README](../README.md) comes from one of these, and each
+write-up links the committed raw output it was read from — including the runs
+that were thrown away.
+
+| | |
+|---|---|
+| [overhead.md](overhead.md) | What the gateway costs: ~10 ms, visible only at concurrency 1, resolved per stage because end-to-end could not see it |
+| [caching.md](caching.md) | 59× throughput swing on the same hardware, and why that is a statement about queueing rather than about caches |
+| [semantic.md](semantic.md) | Threshold measured *before* the layer was built; paraphrases and adversarial near-misses overlap almost entirely |
+| [isolation.md](isolation.md) | A spend ceiling does not buy latency isolation; three limits, three different resources |
+| [shedding.md](shedding.md) | Built, and refuses to arm: three candidate pairs against a tolerance fixed before any run |
+| [policy.md](policy.md) | Evaluation cost swept against rule count — 0.031 ms |
+| [ops.md](ops.md) | The read-side view, why it is off by default, and why it marks its own snapshot partial |
+
+Read [Honesty of these numbers](../README.md#honesty-of-these-numbers) before
+quoting any of them. The hardware is laptop-class and shared, and cost is
+modelled rather than billed.

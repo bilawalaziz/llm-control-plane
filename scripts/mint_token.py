@@ -35,9 +35,11 @@ def main() -> int:
         print(f"unknown subject {args.subject!r}. known subjects: {known}", file=sys.stderr)
         return 1
 
-    print(issue_token(
-        settings, principal.subject, tenant_id=principal.tenant_id, ttl_seconds=args.ttl
-    ))
+    print(
+        issue_token(
+            settings, principal.subject, tenant_id=principal.tenant_id, ttl_seconds=args.ttl
+        )
+    )
     return 0
 
 

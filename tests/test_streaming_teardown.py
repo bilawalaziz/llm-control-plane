@@ -54,12 +54,17 @@ def _settings() -> Settings:
 
 
 def _principals() -> PrincipalStore:
-    return PrincipalStore({
-        "t": Principal(
-            subject="t", tenant_id=TENANT, monthly_usd_quota=1000.0,
-            allowed_models=(MODEL,), max_in_flight=1,
-        )
-    })
+    return PrincipalStore(
+        {
+            "t": Principal(
+                subject="t",
+                tenant_id=TENANT,
+                monthly_usd_quota=1000.0,
+                allowed_models=(MODEL,),
+                max_in_flight=1,
+            )
+        }
+    )
 
 
 async def _redis():
@@ -102,7 +107,8 @@ async def _clear() -> None:
 async def _hang_up_mid_stream(client, headers) -> str:
     """Start a stream, read one chunk, drop the connection. Returns the trace id."""
     async with client.stream(
-        "POST", "/v1/chat/completions",
+        "POST",
+        "/v1/chat/completions",
         json={
             "model": MODEL,
             "messages": [{"role": "user", "content": "hello"}],
@@ -113,12 +119,12 @@ async def _hang_up_mid_stream(client, headers) -> str:
         assert response.status_code == 200
         trace_id = response.headers["x-trace-id"]
         async for _ in response.aiter_bytes():
-            break       # leaving the context here closes the connection
+            break  # leaving the context here closes the connection
     return trace_id
 
 
 def _prepare(stub: StubBackend):
-    stub.inter_chunk_delay = 0.2        # long enough to hang up mid-stream
+    stub.inter_chunk_delay = 0.2  # long enough to hang up mid-stream
     settings = _settings()
     return settings, spec_for(stub, "only", model=MODEL)
 
@@ -146,9 +152,7 @@ async def test_a_client_that_hangs_up_is_still_recorded(stub: StubBackend, db_re
     await _clear()
 
 
-async def test_a_client_that_hangs_up_does_not_keep_its_reservation(
-    stub: StubBackend, db_reader
-):
+async def test_a_client_that_hangs_up_does_not_keep_its_reservation(stub: StubBackend, db_reader):
     """Admission reserves a ceiling; the teardown owes the difference back.
 
     A disconnect generates fewer tokens than admission estimated, so the unspent
@@ -216,9 +220,7 @@ async def test_a_client_that_hangs_up_still_gives_its_slot_back(stub: StubBacken
                 if await _peek_slots() == 0:
                     break
                 await asyncio.sleep(0.05)
-            assert await _peek_slots() == 0, (
-                f"slot never came back after disconnect {attempt + 1}"
-            )
+            assert await _peek_slots() == 0, f"slot never came back after disconnect {attempt + 1}"
 
         # A tenant capped at one in-flight request is still able to work, which
         # is what a leak would take away.

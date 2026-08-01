@@ -85,8 +85,11 @@ def test_an_explicit_deny_beats_an_allow_written_after_it():
 def test_a_deny_for_one_model_does_not_deny_the_others():
     policy = engine(
         {"id": "allow-acme", "effect": "allow", "match": {"tenants": ["acme"]}},
-        {"id": "no-expensive", "effect": "deny",
-         "match": {"tenants": ["acme"], "models": ["phi3:mini"]}},
+        {
+            "id": "no-expensive",
+            "effect": "deny",
+            "match": {"tenants": ["acme"], "models": ["phi3:mini"]},
+        },
     )
     assert policy.evaluate("acme-prod", "acme", "phi3:mini").allowed is False
     assert policy.evaluate("acme-prod", "acme", "llama3.2:1b").allowed is True
@@ -122,10 +125,18 @@ def test_overlapping_allows_take_the_tighter_ceiling():
     Taking the maximum would mean adding a rule could only ever escalate.
     """
     policy = engine(
-        {"id": "generous", "effect": "allow", "match": {"tenants": ["acme"]},
-         "constraints": {"max_output_tokens": 1024}},
-        {"id": "strict", "effect": "allow", "match": {"subjects": ["acme-batch"]},
-         "constraints": {"max_output_tokens": 256}},
+        {
+            "id": "generous",
+            "effect": "allow",
+            "match": {"tenants": ["acme"]},
+            "constraints": {"max_output_tokens": 1024},
+        },
+        {
+            "id": "strict",
+            "effect": "allow",
+            "match": {"subjects": ["acme-batch"]},
+            "constraints": {"max_output_tokens": 256},
+        },
     )
     decision = policy.evaluate("acme-batch", "acme", "m")
     assert decision.allowed is True
@@ -134,10 +145,18 @@ def test_overlapping_allows_take_the_tighter_ceiling():
 
 def test_a_constraint_absent_from_one_rule_is_taken_from_the_other():
     policy = engine(
-        {"id": "a", "effect": "allow", "match": {"tenants": ["acme"]},
-         "constraints": {"max_output_tokens": 512}},
-        {"id": "b", "effect": "allow", "match": {"tenants": ["acme"]},
-         "constraints": {"max_in_flight": 4}},
+        {
+            "id": "a",
+            "effect": "allow",
+            "match": {"tenants": ["acme"]},
+            "constraints": {"max_output_tokens": 512},
+        },
+        {
+            "id": "b",
+            "effect": "allow",
+            "match": {"tenants": ["acme"]},
+            "constraints": {"max_in_flight": 4},
+        },
     )
     constraints = policy.evaluate("acme-prod", "acme", "m").constraints
     assert constraints.max_output_tokens == 512
@@ -174,7 +193,9 @@ def test_a_denied_principal_carries_no_constraints():
 
 
 def test_a_valid_file_loads(tmp_path):
-    path = write(tmp_path, """
+    path = write(
+        tmp_path,
+        """
 version: 1
 description: test policy
 rules:
@@ -186,7 +207,8 @@ rules:
       models: ["llama3.2:1b"]
     constraints:
       max_output_tokens: 512
-""")
+""",
+    )
     policy = PolicyEngine.from_file(path)
     decision = policy.evaluate("acme-prod", "acme", "llama3.2:1b")
     assert decision.allowed is True
@@ -203,11 +225,14 @@ def test_malformed_yaml_is_fatal_rather_than_ignored(tmp_path):
 
 
 def test_an_unknown_effect_is_rejected(tmp_path):
-    path = write(tmp_path, """
+    path = write(
+        tmp_path,
+        """
 rules:
   - id: typo
     effect: permit
-""")
+""",
+    )
     with pytest.raises(PolicyError):
         PolicyEngine.from_file(path)
 
@@ -219,26 +244,32 @@ def test_an_unknown_field_is_rejected_rather_than_ignored(tmp_path):
     grant unrestricted access, which is the exact shape of the mistake worth
     being loud about.
     """
-    path = write(tmp_path, """
+    path = write(
+        tmp_path,
+        """
 rules:
   - id: oops
     effect: allow
     constraint:
       max_output_tokens: 10
-""")
+""",
+    )
     with pytest.raises(PolicyError):
         PolicyEngine.from_file(path)
 
 
 def test_duplicate_rule_ids_are_rejected(tmp_path):
     """Ids are how a decision is explained later; two of them makes that ambiguous."""
-    path = write(tmp_path, """
+    path = write(
+        tmp_path,
+        """
 rules:
   - id: same
     effect: allow
   - id: same
     effect: deny
-""")
+""",
+    )
     with pytest.raises(PolicyError):
         PolicyEngine.from_file(path)
 
@@ -255,12 +286,13 @@ def test_an_empty_file_parses_and_denies_everything(tmp_path):
 
 def test_permitted_models_filters_and_preserves_order():
     policy = engine(
-        {"id": "cheap-only", "effect": "allow",
-         "match": {"models": ["qwen3.5:0.8b", "llama3.2:1b"]}},
+        {
+            "id": "cheap-only",
+            "effect": "allow",
+            "match": {"models": ["qwen3.5:0.8b", "llama3.2:1b"]},
+        },
     )
-    permitted = policy.permitted_models(
-        "s", "t", ("phi3:mini", "llama3.2:1b", "qwen3.5:0.8b")
-    )
+    permitted = policy.permitted_models("s", "t", ("phi3:mini", "llama3.2:1b", "qwen3.5:0.8b"))
     assert permitted == ("llama3.2:1b", "qwen3.5:0.8b")
 
 
@@ -275,8 +307,11 @@ def test_a_delegate_gets_the_intersection_not_its_own_grant():
     """
     policy = engine(
         {"id": "agent-broad", "effect": "allow", "match": {"subjects": ["agent"]}},
-        {"id": "user-narrow", "effect": "allow",
-         "match": {"subjects": ["user"], "models": ["cheap"]}},
+        {
+            "id": "user-narrow",
+            "effect": "allow",
+            "match": {"subjects": ["user"], "models": ["cheap"]},
+        },
     )
     assert policy.evaluate_delegated("agent", "t", "cheap", "user").allowed is True
     assert policy.evaluate_delegated("agent", "t", "expensive", "user").allowed is False
@@ -301,10 +336,18 @@ def test_a_delegate_cannot_escalate_by_adding_rules_to_itself():
 
 def test_delegated_constraints_take_the_tighter_ceiling():
     policy = engine(
-        {"id": "agent", "effect": "allow", "match": {"subjects": ["agent"]},
-         "constraints": {"max_output_tokens": 4096}},
-        {"id": "user", "effect": "allow", "match": {"subjects": ["user"]},
-         "constraints": {"max_output_tokens": 128}},
+        {
+            "id": "agent",
+            "effect": "allow",
+            "match": {"subjects": ["agent"]},
+            "constraints": {"max_output_tokens": 4096},
+        },
+        {
+            "id": "user",
+            "effect": "allow",
+            "match": {"subjects": ["user"]},
+            "constraints": {"max_output_tokens": 128},
+        },
     )
     decision = policy.evaluate_delegated("agent", "t", "m", "user")
     assert decision.allowed is True
@@ -312,7 +355,7 @@ def test_delegated_constraints_take_the_tighter_ceiling():
 
 
 def test_a_delegated_allow_names_both_rules():
-    """"Which rule allowed this" has two answers under delegation."""
+    """ "Which rule allowed this" has two answers under delegation."""
     policy = engine(
         {"id": "agent-rule", "effect": "allow", "match": {"subjects": ["agent"]}},
         {"id": "user-rule", "effect": "allow", "match": {"subjects": ["user"]}},

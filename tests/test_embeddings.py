@@ -41,31 +41,39 @@ def _client(stub: StubBackend, **kwargs) -> EmbeddingClient:
 
 
 def test_render_prompt_keeps_roles():
-    """"Be terse" and "be verbose" ask for different answers to the same question.
+    """ "Be terse" and "be verbose" ask for different answers to the same question.
 
     A cache that embedded only the user turn would serve one for the other.
     """
-    terse = render_prompt([
-        {"role": "system", "content": "Be terse."},
-        {"role": "user", "content": "Explain TCP."},
-    ])
-    verbose = render_prompt([
-        {"role": "system", "content": "Be verbose."},
-        {"role": "user", "content": "Explain TCP."},
-    ])
+    terse = render_prompt(
+        [
+            {"role": "system", "content": "Be terse."},
+            {"role": "user", "content": "Explain TCP."},
+        ]
+    )
+    verbose = render_prompt(
+        [
+            {"role": "system", "content": "Be verbose."},
+            {"role": "user", "content": "Explain TCP."},
+        ]
+    )
     assert terse != verbose
     assert "system:" in terse and "user:" in terse
 
 
 def test_render_prompt_reads_openai_content_parts():
     """Content may be a list of typed parts rather than a string."""
-    rendered = render_prompt([{
-        "role": "user",
-        "content": [
-            {"type": "text", "text": "what is in this"},
-            {"type": "image_url", "image_url": {"url": "http://example/x.png"}},
-        ],
-    }])
+    rendered = render_prompt(
+        [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "what is in this"},
+                    {"type": "image_url", "image_url": {"url": "http://example/x.png"}},
+                ],
+            }
+        ]
+    )
     assert "what is in this" in rendered
     # The image is not embedded and must not be silently rendered as its URL:
     # two different images with the same question would otherwise compare as
@@ -172,9 +180,7 @@ async def test_prepare_is_the_only_place_text_is_transformed(stub: StubBackend):
         await client.aclose()
 
 
-async def test_the_canary_catches_a_backend_that_cannot_tell_prompts_apart(
-    stub: StubBackend
-):
+async def test_the_canary_catches_a_backend_that_cannot_tell_prompts_apart(stub: StubBackend):
     """The one failure that produces confident wrong answers rather than none.
 
     Every other failure in this module degrades to "no semantic lookup". A
@@ -197,9 +203,7 @@ async def test_the_canary_catches_a_backend_that_cannot_tell_prompts_apart(
         await client.aclose()
 
 
-async def test_the_canary_passes_when_the_backend_distinguishes_them(
-    stub: StubBackend
-):
+async def test_the_canary_passes_when_the_backend_distinguishes_them(stub: StubBackend):
     """The stub's default vectors are per-text, so the two probes differ."""
     client = _client(stub)
     try:
@@ -211,7 +215,7 @@ async def test_the_canary_passes_when_the_backend_distinguishes_them(
 
 
 async def test_the_canary_reports_unavailable_apart_from_failed(stub: StubBackend):
-    """"Could not run" and "ran and failed" call for different responses.
+    """ "Could not run" and "ran and failed" call for different responses.
 
     A gateway whose embedding backend is down should log a missing cache, not a
     corrupted one.
@@ -307,7 +311,7 @@ async def test_concurrent_callers_share_one_round_trip(stub: StubBackend):
     and the embedding is ~95% of what the semantic layer costs.
     """
     client = _client(stub)
-    stub.embed_delay = 0.05          # a real call is ~25 ms; widen the window
+    stub.embed_delay = 0.05  # a real call is ~25 ms; widen the window
     try:
         vectors = await asyncio.gather(*[client.embed("same question") for _ in range(8)])
 
@@ -340,9 +344,7 @@ async def test_prompts_differing_only_in_case_coalesce(stub: StubBackend):
         await client.aclose()
 
 
-async def test_a_second_call_after_the_first_finishes_is_a_fresh_round_trip(
-    stub: StubBackend
-):
+async def test_a_second_call_after_the_first_finishes_is_a_fresh_round_trip(stub: StubBackend):
     """Single-flight, not a cache. Nothing here holds a vector after the call ends.
 
     Caching vectors is a different decision with a different failure mode
@@ -370,9 +372,9 @@ async def test_one_waiter_giving_up_does_not_cancel_the_others(stub: StubBackend
     stub.embed_delay = 0.2
     try:
         leader = asyncio.create_task(client.embed("shared question"))
-        await asyncio.sleep(0.05)                       # leader owns the call
+        await asyncio.sleep(0.05)  # leader owns the call
         follower = asyncio.create_task(client.embed("shared question"))
-        await asyncio.sleep(0.05)                       # follower has joined it
+        await asyncio.sleep(0.05)  # follower has joined it
         leader.cancel()
 
         assert await follower is not None, "the follower lost the call it was sharing"

@@ -152,7 +152,9 @@ class CircuitBreaker:
             BREAKER_TRIPS.labels(backend=self.name).inc()
             log.warning(
                 "breaker %s: %s -> open after %d consecutive failures",
-                self.name, was.value, self._consecutive_failures,
+                self.name,
+                was.value,
+                self._consecutive_failures,
             )
         self._publish()
 

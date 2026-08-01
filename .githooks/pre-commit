@@ -26,13 +26,35 @@ if [[ ! -x .venv/bin/ruff ]]; then
   exit 1
 fi
 
+# *.local.md is machine-local and gitignored -- CLAUDE.local.md holds the commit
+# identity, SMELLS.local.md holds the smell audit. But .gitignore only protects a
+# file that is not already tracked, and it protects nothing on a branch that
+# predates the ignore rule. That is exactly how CLAUDE.local.md reached
+# origin/main once: a feature branch cut before the ignore line existed picked it
+# up with `git add -A`, and `?? CLAUDE.local.md` in the status output looked like
+# nothing.
+#
+# Deletions are excluded (--diff-filter=ACM) so that removing one from the index
+# is still possible.
+staged_local=$(git diff --cached --name-only --diff-filter=ACM \
+               | grep -E '(^|/)[^/]+\.local\.md$' || true)
+if [[ -n "$staged_local" ]]; then
+  echo "pre-commit: refusing to commit a machine-local file:" >&2
+  echo "$staged_local" | sed 's/^/  /' >&2
+  echo "  git restore --staged <file>       # unstage it" >&2
+  echo "  git rm --cached <file>            # if it is already tracked" >&2
+  exit 1
+fi
+
 # Lint first: it takes under a second, and there is no point spending 45s on the
 # suite to then be told about an unused import.
 echo "pre-commit: ruff check"
 .venv/bin/ruff check .
 
-# `ruff format` is deliberately not run here. This repo is hand-formatted and
-# the formatter would rewrite nearly every file; see the note in the Makefile.
+# --check, not a rewrite: a hook that edits files mid-commit stages something
+# the author never read. It reports, and `make format` fixes.
+echo "pre-commit: ruff format --check"
+.venv/bin/ruff format --check .
 
 echo "pre-commit: pytest"
 if ! docker compose exec -T postgres pg_isready -U lcp -d lcp >/dev/null 2>&1; then

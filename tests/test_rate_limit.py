@@ -44,13 +44,19 @@ async def _clear(*tenants: str) -> None:
 
 
 def _principals(rate: float | None, burst: int | None = None, **kwargs) -> PrincipalStore:
-    return PrincipalStore({
-        "t": Principal(
-            subject="t", tenant_id="rated", monthly_usd_quota=1000.0,
-            allowed_models=("stub-model", "llama3.2:1b"),
-            requests_per_second=rate, rate_burst=burst, **kwargs,
-        )
-    })
+    return PrincipalStore(
+        {
+            "t": Principal(
+                subject="t",
+                tenant_id="rated",
+                monthly_usd_quota=1000.0,
+                allowed_models=("stub-model", "llama3.2:1b"),
+                requests_per_second=rate,
+                rate_burst=burst,
+                **kwargs,
+            )
+        }
+    )
 
 
 def _settings(**kwargs) -> Settings:
@@ -122,7 +128,7 @@ async def test_the_bucket_refills_at_the_configured_rate():
         for _ in range(2):
             await limiter.acquire("unit-refill", 10.0, 2)
         assert (await limiter.acquire("unit-refill", 10.0, 2)).allowed is False
-        await asyncio.sleep(0.25)      # 10/s means a token every 100 ms
+        await asyncio.sleep(0.25)  # 10/s means a token every 100 ms
         assert (await limiter.acquire("unit-refill", 10.0, 2)).allowed is True
     finally:
         await redis.delete(limiter.key("unit-refill"))
@@ -140,7 +146,7 @@ async def test_the_bucket_never_refills_past_its_burst():
     limiter = RateLimiter(redis)
     try:
         await limiter.acquire("unit-cap", 100.0, 2)
-        await asyncio.sleep(0.3)       # 100/s for 300 ms is 30 tokens' worth
+        await asyncio.sleep(0.3)  # 100/s for 300 ms is 30 tokens' worth
         admitted = [await limiter.acquire("unit-cap", 100.0, 2) for _ in range(3)]
         assert [d.allowed for d in admitted] == [True, True, False]
     finally:
@@ -188,9 +194,7 @@ async def test_a_tenant_over_its_rate_is_refused_and_told_when_to_return(stub: S
         headers = {"authorization": f"Bearer {token}"}
         codes = []
         for _ in range(4):
-            response = await client.post(
-                "/v1/chat/completions", json=_body(), headers=headers
-            )
+            response = await client.post("/v1/chat/completions", json=_body(), headers=headers)
             codes.append(response.status_code)
         assert codes[:2] == [200, 200], f"the burst should pass: {codes}"
         assert 429 in codes[2:], f"the rate should bite after the burst: {codes}"
@@ -266,7 +270,8 @@ async def test_a_refusal_is_logged_as_deny_rate(stub: StubBackend, db_reader):
 
         trace = "rate-decision-" + os.urandom(6).hex()
         refused = await client.post(
-            "/v1/chat/completions", json=_body(),
+            "/v1/chat/completions",
+            json=_body(),
             headers={**headers, "x-trace-id": trace},
         )
         assert refused.status_code == 429
@@ -290,7 +295,8 @@ async def test_an_admitted_request_is_told_where_it_stands(stub: StubBackend):
     async for client, _ in make_gateway(settings, [spec], principals=_principals(4.0, 4)):
         token = issue_token(settings, "t", tenant_id="rated")
         response = await client.post(
-            "/v1/chat/completions", json=_body(),
+            "/v1/chat/completions",
+            json=_body(),
             headers={"authorization": f"Bearer {token}"},
         )
         assert response.status_code == 200
@@ -316,17 +322,14 @@ async def test_no_configured_rate_leaves_every_caller_unlimited(stub: StubBacken
         token = issue_token(settings, "t", tenant_id="rated")
         headers = {"authorization": f"Bearer {token}"}
         responses = await asyncio.gather(
-            *[client.post("/v1/chat/completions", json=_body(), headers=headers)
-              for _ in range(8)]
+            *[client.post("/v1/chat/completions", json=_body(), headers=headers) for _ in range(8)]
         )
         assert [r.status_code for r in responses] == [200] * 8
         assert "x-ratelimit-requests-limit" not in responses[0].headers
     await _clear("rated")
 
 
-async def test_the_service_default_applies_to_a_principal_without_its_own(
-    stub: StubBackend
-):
+async def test_the_service_default_applies_to_a_principal_without_its_own(stub: StubBackend):
     """The entitlement overrides the default; the default covers everyone else."""
     await _clear("rated")
     spec = spec_for(stub, "only", model="stub-model")

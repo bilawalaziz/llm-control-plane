@@ -138,17 +138,19 @@ class QuotaLedger:
         return f"{self.key_prefix}:{tenant_id}:{window}"
 
     async def reserve(
-        self, tenant_id: str, limit_usd: float, amount_usd: float,
-        *, now: dt.datetime | None = None,
+        self,
+        tenant_id: str,
+        limit_usd: float,
+        amount_usd: float,
+        *,
+        now: dt.datetime | None = None,
     ) -> QuotaDecision:
         window, resets_at = window_for(now)
         key = self.key(tenant_id, window)
         # Two windows of slack on the TTL so a request in flight across a
         # month boundary cannot settle against a key that has just vanished.
         ttl = max(int((resets_at - (now or dt.datetime.now(dt.UTC))).total_seconds()), 60) + 86400
-        allowed, used, limit = await self._reserve(
-            keys=[key], args=[limit_usd, amount_usd, ttl]
-        )
+        allowed, used, limit = await self._reserve(keys=[key], args=[limit_usd, amount_usd, ttl])
         return QuotaDecision(
             allowed=bool(int(allowed)),
             used_usd=float(used),

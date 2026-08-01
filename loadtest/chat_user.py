@@ -47,8 +47,9 @@ class StreamingChatUser(User):
     def auth_headers(self) -> dict:
         return {}
 
-    def _fire(self, name: str, start_time: float, elapsed_s: float,
-              length: int, exc: Exception | None) -> None:
+    def _fire(
+        self, name: str, start_time: float, elapsed_s: float, length: int, exc: Exception | None
+    ) -> None:
         self.environment.events.request.fire(
             request_type="POST",
             name=name,
