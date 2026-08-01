@@ -278,6 +278,20 @@ front of a fast backend the arithmetic inverts. The embedding model also costs
 **567 MiB of a ~6.0 GB budget** — it competes for the card with the models it is
 avoiding calls to.
 
+**Concurrent identical prompts used to pay for that round trip once each.** The
+gateway embeds *before* it takes the cache's single-flight lock, so the lock
+coalesced the upstream generation and did nothing about the embedding: measured
+through a live gateway, 8 concurrent identical misses produced **one generation
+and eight embedding round trips**. Since the embedding is ~95% of the layer's
+cost, the duplicates were most of the bill — and they arrive together exactly
+when the backend is busiest. `EmbeddingClient` now runs one call per prepared
+text at a time and the same measurement gives **one generation and one
+embedding**; `lcp_embedding_coalesced_total` counts the calls that joined
+another. **The table above is unchanged and was not re-run:** it is a
+single-user-per-prompt workload, so it never paid this cost and cannot show its
+removal. In-process, like the router's latency window — coalescing through Redis
+would need a round trip to save a round trip.
+
 #### Honesty about this workload
 
 **It contains no near misses.** Every prompt family is genuinely equivalent, so
@@ -856,7 +870,7 @@ second Ollama on 11435 belonging to another project; do not point this at it.
 
 ## Status
 
-**Minimum credible: complete.** 271 tests, ruff clean.
+**Minimum credible: complete.** 275 tests, ruff clean.
 
 - [x] Step 1 — committed baseline load test, no gateway in the path
 - [x] Step 2 — streaming gateway + Postgres decision log
