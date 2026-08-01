@@ -65,6 +65,8 @@ PAGE = """<!doctype html>
   .warning { border-left: 3px solid var(--warn); padding: .6rem .8rem; margin-bottom: 1rem;
              background: var(--card); border-radius: 0 6px 6px 0; }
   .muted { color: var(--muted); }
+  .note { font-size: .78rem; margin: .6rem 0 0; }
+  .shedding { color: var(--warn); font-size: .78rem; }
   footer { margin-top: 1.5rem; color: var(--muted); font-size: .8rem; max-width: 70ch; }
   code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85em; }
 </style>
@@ -97,6 +99,17 @@ PAGE = """<!doctype html>
   </div>
 
   <div class="card">
+    <h2>Shed to a cheaper model</h2>
+    <table><thead><tr>
+      <th>substitution</th><th>why</th><th>requests</th><th>cost</th><th>at the original rate</th>
+    </tr></thead><tbody id="shed"></tbody></table>
+    <p class="muted note">The right-hand column is <strong>counterfactual</strong>:
+    these token counts priced at the model the traffic was shed away from. That
+    model would not have produced the same token counts, so it indicates scale
+    rather than a saving anybody banked.</p>
+  </div>
+
+  <div class="card">
     <h2>Decisions</h2>
     <table><thead><tr><th>outcome</th><th>count</th></tr></thead>
     <tbody id="decisions"></tbody></table>
@@ -112,11 +125,14 @@ PAGE = """<!doctype html>
 <footer>
   <p><strong>Spend is modelled, never billed.</strong> These are local models;
   the figures come from a published rate card for the equivalent hosted models.</p>
-  <p><strong>There is no ramp-load button.</strong> The plan sketched one, and it
-  is deliberately not here: it would be a load-generating endpoint inside a
-  multi-tenant gateway, and the thing it existed to demonstrate — shedding to a
-  cheaper model under pressure — is not built. Drive load with
-  <code>./loadtest/run_gateway.sh</code> and watch this page.</p>
+  <p><strong>There is still no ramp-load button.</strong> The plan sketched one,
+  and two things justified leaving it out. One of them has expired: shedding to a
+  cheaper model is built now, and the shed panel above is what the button existed
+  to make visible. The other has not — it would be a load-generating endpoint
+  inside a multi-tenant gateway, reachable by anything that can reach this page,
+  and no amount of demo value makes that a good thing to leave in a service that
+  fronts other people's traffic. Drive load with
+  <code>./loadtest/run_shed.sh</code> and watch this page.</p>
 </footer>
 
 <script>
@@ -175,8 +191,16 @@ async function refresh() {
 
   rows("breakers", d.breakers, b => `<tr>
       <td>${esc(b.backend)}</td>
-      <td><span class="light ${esc(b.state)}"></span>${esc(b.state)}</td>
+      <td><span class="light ${esc(b.state)}"></span>${esc(b.state)}
+          ${b.shedding ? '<div class="shedding">shedding to a cheaper model</div>' : ""}</td>
       <td>${b.failures}</td></tr>`);
+
+  rows("shed", d.shed || [], s => `<tr>
+      <td>${esc(s.from_model)} &rarr; ${esc(s.to_model)}</td>
+      <td>${esc(s.reason)}</td>
+      <td>${s.requests.toLocaleString()}</td>
+      <td>${fmtUsd(s.spend_usd)}</td>
+      <td class="muted">${fmtUsd(s.would_have_cost_usd)}</td></tr>`);
 
   rows("decisions", Object.entries(d.decisions),
        ([k, v]) => `<tr><td>${esc(k)}</td><td>${v.toLocaleString()}</td></tr>`);
