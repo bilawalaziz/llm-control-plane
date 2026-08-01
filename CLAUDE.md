@@ -15,13 +15,25 @@ not repeated here. What follows is this repository only.
 
 `CLAUDE.local.md` holds the commit identity and is gitignored.
 
-Two of those rules are prohibitions a string match can settle, so they are
-**enforced rather than trusted**: `.claude/hooks/guard-forbidden-commands.sh`
-blocks `ruff format` and `docker compose down -v` at `PreToolUse`, registered in
-`.claude/settings.json`. There are deliberately no `commands/`, `skills/`,
-`agents/` or `workflows/` here — nothing in this repo's guidance is shaped like
-an on-demand task or a sequenced procedure, and inventing one to fill a folder
-would be worse than the empty folder.
+## How this repo is configured for agents
+
+Each extension point holds the kind of thing it is actually for, and nothing is
+duplicated between them.
+
+| | |
+|---|---|
+| `rules/*.md` | Standing constraints, `@`-imported above so they always load |
+| `.claude/commands/` | `/gate` runs the commit gate; `/campaign` runs a measurement safely |
+| `.claude/skills/measure/` | How to tell a real measurement from a clean-looking artefact — loads itself when the task matches |
+| `.claude/agents/` | `campaign-auditor` reviews a finished run in its own context |
+| `.claude/hooks/` | `guard-forbidden-commands.sh` blocks `ruff format` and `docker compose down -v` at `PreToolUse` |
+| `CLAUDE.local.md` | Machine-local, gitignored, never committed |
+
+**Two prohibitions are enforced rather than trusted.** `ruff format` would
+rewrite nearly every file here, and `docker compose down -v` destroys the volume
+holding the decision log every published number was read from. Both are pure
+string matches, so a hook settles them instead of hoping an agent remembers —
+registered in `.claude/settings.json`, since a hook file alone does nothing.
 
 ## Project overview
 
@@ -48,7 +60,7 @@ Everything is under `src/llm_control_plane/`. The request path, in order:
 | auth | `auth.py`, `principals.py` | JWT in, entitlements resolved **server-side** from `config/principals.json` |
 | rate limit | `ratelimit.py` | token bucket, Lua, **first** after auth — it bounds the gateway itself |
 | policy / model selection | `policy.py`, `service.py`, `router.py` | declarative YAML rules (deny beats allow, no match denies), then ordering by `cheapest \| fastest \| quality` |
-| cache | `cache.py`, `hashing.py`, `semantic.py`, `embeddings.py` | exact match then semantic, per-tenant by default, single-flight via a Redis lock |
+| cache | `cache.py`, `hashing.py`, `semantic.py`, `embeddings.py` | exact match then semantic, per-tenant by default, single-flight via a Redis lock; coalescing onto a *near* in-flight request is off by default |
 | admission | `estimation.py`, `quota.py`, `cost.py` | tiktoken estimate → atomic Redis check-and-reserve → settle against real usage |
 | in-flight cap | `concurrency.py` | after admission, before dispatch; **fails open** |
 | shedding | `shed.py` | built, and refuses to arm on this hardware's measured delta |
