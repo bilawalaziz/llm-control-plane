@@ -29,7 +29,7 @@ committed.
 ```bash
 make format    # ruff format .  -- applies
 make lint      # ruff check . && ruff format --check .  -- reports only
-make check     # lint, then the full suite (281 tests, ~120 s)
+make check     # lint, then the full suite (~120 s)
 ```
 
 There is **no `.github/workflows/`**, so `.githooks/pre-commit` is the whole
@@ -108,22 +108,18 @@ Check a recorded gap against the code before working it — entries go stale.
 ## Agent tooling
 
 The repository is configured so an agent working here inherits the same
-constraints a person would. Each extension point holds the kind of thing it is
-for, and nothing is duplicated between them.
+constraints a person would: standing rules in `rules/*.md`, commands for the gate
+and for running a campaign safely, a skill covering how to tell a real
+measurement from a clean-looking artefact, two review agents, and one hook.
+**[`CLAUDE.md`](../CLAUDE.md) lists what each extension point holds** and is the
+single place that mapping lives.
 
-| | |
-|---|---|
-| `rules/*.md` | Standing constraints, `@`-imported by `CLAUDE.md` so they always load |
-| `.claude/commands/` | `/gate` runs the gate, `/campaign` runs a measurement safely, `/smell` audits the repo |
-| `.claude/skills/measure/` | How to tell a real measurement from a clean-looking artefact |
-| `.claude/agents/` | `campaign-auditor` reviews a finished run; `smell-auditor` sweeps the tree |
-| `.claude/hooks/` | `guard-forbidden-commands.sh`, registered in `.claude/settings.json` |
-| `*.local.md` | Machine-local, gitignored, refused by the pre-commit hook |
+Two things about it are worth knowing before you rely on them.
 
-One prohibition is enforced rather than trusted: `docker compose down -v`
-destroys the volume holding the decision log every published number was read
-from, and that data cannot be regenerated. Anything git can undo stays a
-convention — a guard is for what git cannot.
+`.claude/agents/` is read **when a session starts**. An agent added during a
+session is not available in that session — which is exactly the "configuration
+that does nothing" case in `rules/smells.md`, arriving from the tool rather than
+from the repo.
 
 `/smell` writes `SMELLS.local.md`, which is gitignored. It reports and does not
 fix: a finding repaired in the same pass is a finding nobody reviewed.

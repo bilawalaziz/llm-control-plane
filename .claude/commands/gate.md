@@ -8,8 +8,8 @@ Run this repository's gate and report the result without softening it.
 make check
 ```
 
-That is `ruff check .`, `ruff format --check .`, then the full suite (281 tests,
-~120 s). It needs Postgres on 5433 and Redis on 6380; `make up` starts them.
+That is `ruff check .`, `ruff format --check .`, then the full suite (~120 s). It
+needs Postgres on 5433 and Redis on 6380; `make up` starts them.
 
 If the format check is what failed, run `make format` and commit the reflow on
 its own — never folded into a behaviour change.

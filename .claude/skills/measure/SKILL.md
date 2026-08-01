@@ -66,10 +66,13 @@ whether it worked.
 
 ## 5. Check the workload can produce the effect at all
 
-Before the semantic campaign, the paraphrase families were measured for
-within-family similarity: 74% / 61% / 35% of pairs clear 0.90 / 0.93 / 0.95.
-Without that, zero hits would have been indistinguishable from a workload that
-could never hit.
+Without a within-family similarity check on the paraphrase corpus, zero semantic
+hits would have been indistinguishable from a workload that could never hit.
+
+That check has its own lesson attached: **no committed script reproduces it**, so
+its numbers cannot be quoted and are not repeated here. A pre-flight check that
+is not committed is one nobody can confirm you ran. Commit the script with the
+campaign.
 
 ## 6. Say what the measurement does not cover
 

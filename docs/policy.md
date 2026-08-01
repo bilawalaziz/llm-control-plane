@@ -59,7 +59,10 @@ construction and the walk setup rather than matching. **Each additional rule
 costs ~265 ns**, flat, which is what a linear scan of small tuples should cost.
 
 **At any plausible policy size this is not where your latency is.** A thousand
-rules put the stage at 0.30 ms against a gateway baseline of 1.44 ms and an
+rules put the stage at 0.30 ms against a gateway baseline of 1.44 ms — the
+control arm of the [semantic](semantic.md) campaign, cache off; the
+[overhead](overhead.md) campaign measures the same total with the cache on and
+gets 4.25 ms — and an
 upstream call of ~1200 ms. The sweep's value is knowing where that stops being
 true: the cost is linear with no index, so ten thousand rules would be ~3 ms and
 would want one. Nothing here is optimised for a scale the project has not reached.

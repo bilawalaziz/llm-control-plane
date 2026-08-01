@@ -17,11 +17,12 @@ Work through the checks below **before** starting the run, and stop if one fails
    own latency. Do not start if something else is measuring.
 2. **Warm every model the arm will touch.** `make warm`. Cold measured 54.5 s
    against ~1 s warm.
-3. **Can the workload even produce the effect?** Check this explicitly and say
-   what you checked. Before the semantic campaign, the paraphrase families were
-   measured for within-family similarity (74% / 61% / 35% of pairs clear
-   0.90 / 0.93 / 0.95). Without that, a zero result is indistinguishable from a
-   workload that could never have produced a non-zero one.
+3. **Can the workload even produce the effect?** Check this explicitly, say what
+   you checked, and **commit the script that checked it**. Without a
+   within-family similarity check on the paraphrase corpus, a zero semantic
+   result would have been indistinguishable from a workload that could never have
+   produced a non-zero one — and that check was never committed, so its numbers
+   cannot be quoted. Do not repeat that.
 4. **Does each arm assert the thing it exists to observe?** An arm that is
    supposed to see a refusal must fail if no refusal happened. An arm cannot
    detect its own misconfiguration, and three semantic arms once ran 110 lookups
@@ -39,8 +40,8 @@ edit between arms means different arms ran different code.
   truth: they are incremented after the write awaits, so when those awaits do not
   survive, Redis has the data and the counter does not. Read Redis keys directly.
 - **Check `lcp_decision_log_write_failures_total` per arm.** Under a rejection
-  storm the writer sheds rows — 44% in one arm — and reading the log at face
-  value there reports a recovery as partial.
+  storm the writer sheds rows — 121,880 of 186,382 (65%) in the in-flight-capped
+  arm — and reading the log at face value there reports a recovery as partial.
 - **Say what the workload does not contain.** The semantic campaign has no near
   misses, so it measures the benefit and none of the risk. State that next to the
   number rather than leaving a reader to assume otherwise.

@@ -57,6 +57,11 @@ needs. 4 users, 45 s per arm, fresh gateway and flushed state per arm,
 | 0.93 | 896 | 322 | 463 | **15** | $0.0078 |
 | 0.95 | 552 | 214 | 221 | **18** | $0.0043 |
 
+Cost is **modelled, never billed**, and this run predates the 2026-08-01 pricing
+fix, so the USD column is a floor rather than a total — see
+[Honesty of these numbers](../README.md#honesty-of-these-numbers). It is the
+weakest column here in any case; read the next one instead.
+
 **Read the "distinct answers" column, not the request count.** The backend
 generated 33 different answers in the control and 14 at 0.90 — the paraphrases
 collapsed onto each other, which is precisely what the feature is for.

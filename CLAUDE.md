@@ -82,6 +82,7 @@ The stack ports are non-default **on purpose**. This machine runs other projects
 containers, and binding 5432/6379 would either collide with them or silently
 point this gateway at another project's data.
 
-Settings are pydantic-settings with the `LCP_` prefix (`config.py`); every one
-carries a comment explaining the default, and the defaults are conservative on
-purpose — the cache and all three limits are off unless asked for.
+Settings are pydantic-settings with the `LCP_` prefix (`config.py`). Every
+setting that encodes a judgement carries a comment explaining its default —
+plumbing like `host` and `database_url` does not — and the defaults are
+conservative on purpose: the cache and all three limits are off unless asked for.
