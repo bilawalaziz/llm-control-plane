@@ -1,9 +1,11 @@
 # The gate
 
 ```bash
-ruff check .
-pytest            # 281 tests, ~120s, needs Postgres and Redis up
+make format       # ruff format . -- run it before the gate, not during
+make check        # ruff check . && ruff format --check . && pytest
 ```
+
+The suite is 281 tests, ~120s, and needs Postgres and Redis up.
 
 There is **no `.github/workflows/` in this repo**, so that is the whole gate.
 `.githooks/pre-commit` runs it before every commit — `make setup` points
@@ -14,13 +16,12 @@ green commit always means the suite actually ran.
 `.githooks/commit-msg` is where the account-wide `Co-Authored-By: Claude`
 prohibition is actually enforced; it also rejects empty and contentless subjects.
 
-**Never run `ruff format`.** This repo has never been formatted and is
-hand-formatted with deliberate line grouping; the formatter would rewrite nearly
-every file. The `git ls-files | xargs ruff format --check` rule that applies in
-flex-e-trader **does not transfer here**. There is no `make format` target, on
-purpose. Enforced, not just written down:
-`.claude/hooks/guard-forbidden-commands.sh` blocks it at `PreToolUse`, registered
-in `.claude/settings.json`.
+**Formatting is `ruff format`, and the gate only checks it.** `make format`
+rewrites; `make lint` and the pre-commit hook run `--check` and report. A hook
+that reformats mid-commit would stage code the author never read.
+
+Keep formatting commits separate from behaviour commits. A reflow mixed into a
+change is a diff nobody can review.
 
 The host has no `pg_isready` binary (account-wide rules explain why that matters).
 Here, ask the container:
