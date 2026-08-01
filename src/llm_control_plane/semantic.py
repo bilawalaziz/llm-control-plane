@@ -126,8 +126,13 @@ class SemanticIndex:
     """Prompt vectors for one cache scope, searched in-process."""
 
     def __init__(
-        self, redis: Redis, *, prefix: str = "lcp:semantic", scope: str = "tenant",
-        ttl_seconds: int = 3600, max_entries: int = 512,
+        self,
+        redis: Redis,
+        *,
+        prefix: str = "lcp:semantic",
+        scope: str = "tenant",
+        ttl_seconds: int = 3600,
+        max_entries: int = 512,
     ) -> None:
         self.redis = redis
         self.prefix = prefix
@@ -170,8 +175,7 @@ class SemanticIndex:
         try:
             await self._add(
                 keys=[vectors, order, version],
-                args=[request_hash, encode_vector(vector), time.time(),
-                      self.max_entries, self.ttl],
+                args=[request_hash, encode_vector(vector), time.time(), self.max_entries, self.ttl],
             )
             SEMANTIC_EVENTS.labels(event="store").inc()
         except Exception:
@@ -222,10 +226,7 @@ class SemanticIndex:
         stored = await self.redis.hgetall(vectors)
         SEMANTIC_EVENTS.labels(event="index_reload").inc()
         hashes = list(stored)
-        matrix = (
-            np.vstack([decode_vector(stored[h]) for h in hashes])
-            if hashes else None
-        )
+        matrix = np.vstack([decode_vector(stored[h]) for h in hashes]) if hashes else None
         replica = Replica(version=version, hashes=hashes, matrix=matrix)
         self._replicas[vectors] = replica
         SEMANTIC_INDEX_SIZE.labels(scope=self.scope).set(len(hashes))

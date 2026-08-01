@@ -104,7 +104,7 @@ def unrelated_floor(vectors: dict[str, list[float]], pairs: list[dict]) -> list[
     texts = sorted(vectors)
     scores = []
     for i, left in enumerate(texts):
-        for right in texts[i + 1:]:
+        for right in texts[i + 1 :]:
             if left == right or frozenset((left, right)) in labelled:
                 continue
             scores.append((cosine(vectors[left], vectors[right]), left, right))
@@ -118,15 +118,17 @@ def sweep(scored: list[Scored]) -> list[dict]:
     for threshold in THRESHOLDS:
         served = sum(1 for s in paraphrases if s.similarity >= threshold)
         wrong = sum(1 for s in near_misses if s.similarity >= threshold)
-        rows.append({
-            "threshold": round(threshold, 3),
-            "paraphrases_served": served,
-            "paraphrases_total": len(paraphrases),
-            "true_hit_rate": served / len(paraphrases) if paraphrases else 0.0,
-            "near_misses_served": wrong,
-            "near_misses_total": len(near_misses),
-            "false_hit_rate": wrong / len(near_misses) if near_misses else 0.0,
-        })
+        rows.append(
+            {
+                "threshold": round(threshold, 3),
+                "paraphrases_served": served,
+                "paraphrases_total": len(paraphrases),
+                "true_hit_rate": served / len(paraphrases) if paraphrases else 0.0,
+                "near_misses_served": wrong,
+                "near_misses_total": len(near_misses),
+                "false_hit_rate": wrong / len(near_misses) if near_misses else 0.0,
+            }
+        )
     return rows
 
 
@@ -148,14 +150,19 @@ def main() -> None:
     parser.add_argument("--model", default="nomic-embed-text")
     parser.add_argument("--base-url", default="http://localhost:11434")
     parser.add_argument("--prefix", default="search_query: ")
-    parser.add_argument("--no-lowercase", action="store_true",
-                        help="send prompts as written. Reproduces the [UNK] defect: "
-                             "this model's tokeniser maps every capitalised token to "
-                             "the same id, so entity flips become invisible.")
-    parser.add_argument("--label", default=None,
-                        help="filename stem for --write (default: the model name)")
-    parser.add_argument("--write", action="store_true",
-                        help="write the raw result JSON into evals/results/")
+    parser.add_argument(
+        "--no-lowercase",
+        action="store_true",
+        help="send prompts as written. Reproduces the [UNK] defect: "
+        "this model's tokeniser maps every capitalised token to "
+        "the same id, so entity flips become invisible.",
+    )
+    parser.add_argument(
+        "--label", default=None, help="filename stem for --write (default: the model name)"
+    )
+    parser.add_argument(
+        "--write", action="store_true", help="write the raw result JSON into evals/results/"
+    )
     args = parser.parse_args()
 
     data = json.loads(PAIRS_FILE.read_text())
@@ -164,18 +171,22 @@ def main() -> None:
     print(f"{len(pairs)} pairs, {len(texts)} distinct prompts, model={args.model}")
 
     async def run() -> tuple[dict[str, list[float]], float, float | None]:
-        client = EmbeddingClient(args.base_url, args.model, prefix=args.prefix,
-                                 lowercase=not args.no_lowercase)
+        client = EmbeddingClient(
+            args.base_url, args.model, prefix=args.prefix, lowercase=not args.no_lowercase
+        )
         try:
             import time
+
             cold_started = time.perf_counter()
             if not await client.warm():
                 raise SystemExit(f"cannot embed with {args.model!r}: is it pulled?")
             cold = time.perf_counter() - cold_started
             ok, canary = await client.self_check()
             if not ok:
-                print(f"  !! canary FAILED at similarity {canary}: this backend does "
-                      "not distinguish two prompts differing by one capitalised word")
+                print(
+                    f"  !! canary FAILED at similarity {canary}: this backend does "
+                    "not distinguish two prompts differing by one capitalised word"
+                )
             return await embed_all(client, texts), cold, canary
         finally:
             await client.aclose()
@@ -186,7 +197,9 @@ def main() -> None:
 
     scored = [
         Scored(
-            label=pair["label"], a=pair["a"], b=pair["b"],
+            label=pair["label"],
+            a=pair["a"],
+            b=pair["b"],
             similarity=cosine(vectors[pair["a"]], vectors[pair["b"]]),
             why=pair.get("why", ""),
         )
@@ -205,35 +218,43 @@ def main() -> None:
     print("| population | n | min | p05 | median | p95 | max |")
     print("|---|---|---|---|---|---|---|")
     for pop in populations:
-        print(f"| {pop['population']} | {pop['n']} | {pop['min']} | {pop['p05']} "
-              f"| {pop['median']} | {pop['p95']} | {pop['max']} |")
+        print(
+            f"| {pop['population']} | {pop['n']} | {pop['min']} | {pop['p05']} "
+            f"| {pop['median']} | {pop['p95']} | {pop['max']} |"
+        )
 
     print("\n## Threshold sweep\n")
-    print("| threshold | paraphrases served | true-hit rate | near misses served | "
-          "false-hit rate |")
+    print(
+        "| threshold | paraphrases served | true-hit rate | near misses served | false-hit rate |"
+    )
     print("|---|---|---|---|---|")
     for row in rows:
-        print(f"| {row['threshold']:.3f} | {row['paraphrases_served']}/"
-              f"{row['paraphrases_total']} | {row['true_hit_rate']:.1%} | "
-              f"{row['near_misses_served']}/{row['near_misses_total']} | "
-              f"{row['false_hit_rate']:.1%} |")
+        print(
+            f"| {row['threshold']:.3f} | {row['paraphrases_served']}/"
+            f"{row['paraphrases_total']} | {row['true_hit_rate']:.1%} | "
+            f"{row['near_misses_served']}/{row['near_misses_total']} | "
+            f"{row['false_hit_rate']:.1%} |"
+        )
 
     safest = [r for r in rows if r["near_misses_served"] == 0]
     if safest:
         best = min(safest, key=lambda r: r["threshold"])
-        print(f"\nLowest threshold with zero false hits: **{best['threshold']:.3f}**, "
-              f"serving {best['true_hit_rate']:.1%} of paraphrases "
-              f"({best['paraphrases_served']}/{best['paraphrases_total']}).")
+        print(
+            f"\nLowest threshold with zero false hits: **{best['threshold']:.3f}**, "
+            f"serving {best['true_hit_rate']:.1%} of paraphrases "
+            f"({best['paraphrases_served']}/{best['paraphrases_total']})."
+        )
     else:
-        print("\n**No threshold in the swept range separates the two populations.** "
-              "The highest near-miss similarity is above the highest paraphrase "
-              "similarity, so on this set there is no safe operating point at all.")
+        print(
+            "\n**No threshold in the swept range separates the two populations.** "
+            "The highest near-miss similarity is above the highest paraphrase "
+            "similarity, so on this set there is no safe operating point at all."
+        )
 
     print("\n## The near misses that came closest to being served\n")
     print("| similarity | why | a | b |")
     print("|---|---|---|---|")
-    worst = sorted((s for s in scored if s.label == "near_miss"),
-                   key=lambda s: -s.similarity)[:10]
+    worst = sorted((s for s in scored if s.label == "near_miss"), key=lambda s: -s.similarity)[:10]
     for s in worst:
         print(f"| {s.similarity:.4f} | {s.why} | {s.a} | {s.b} |")
 
@@ -246,8 +267,7 @@ def main() -> None:
     print("\n## The paraphrases a high threshold gives up\n")
     print("| similarity | a | b |")
     print("|---|---|---|")
-    missed = sorted((s for s in scored if s.label == "paraphrase"),
-                    key=lambda s: s.similarity)[:10]
+    missed = sorted((s for s in scored if s.label == "paraphrase"), key=lambda s: s.similarity)[:10]
     for s in missed:
         print(f"| {s.similarity:.4f} | {s.a} | {s.b} |")
 
@@ -265,8 +285,13 @@ def main() -> None:
             "populations": populations,
             "sweep": rows,
             "pairs": [
-                {"label": s.label, "a": s.a, "b": s.b,
-                 "similarity": round(s.similarity, 6), "why": s.why}
+                {
+                    "label": s.label,
+                    "a": s.a,
+                    "b": s.b,
+                    "similarity": round(s.similarity, 6),
+                    "why": s.why,
+                }
                 for s in scored
             ],
         }

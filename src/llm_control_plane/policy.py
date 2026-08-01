@@ -286,9 +286,7 @@ class PolicyEngine:
                 allowed=False,
                 rule_id=DEFAULT_DENY,
                 constraints=Constraints(),
-                reason=(
-                    f"no rule permits subject {subject!r} to use model {model!r}"
-                ),
+                reason=(f"no rule permits subject {subject!r} to use model {model!r}"),
             )
         return Decision(
             allowed=True,
@@ -322,7 +320,4 @@ class PolicyEngine:
         The router needs a list, not a verdict: it orders backends by policy and
         needs to know which are even available to this caller before it does.
         """
-        return tuple(
-            model for model in candidates
-            if self.evaluate(subject, tenant, model).allowed
-        )
+        return tuple(model for model in candidates if self.evaluate(subject, tenant, model).allowed)

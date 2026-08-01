@@ -120,8 +120,13 @@ class EmbeddingClient:
     """
 
     def __init__(
-        self, base_url: str, model: str, *, timeout_s: float = 5.0,
-        prefix: str = "search_query: ", lowercase: bool = True,
+        self,
+        base_url: str,
+        model: str,
+        *,
+        timeout_s: float = 5.0,
+        prefix: str = "search_query: ",
+        lowercase: bool = True,
         client: httpx.AsyncClient | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
@@ -136,8 +141,7 @@ class EmbeddingClient:
         self._in_flight: dict[str, asyncio.Task] = {}
         self._client = client or httpx.AsyncClient(
             base_url=self.base_url,
-            timeout=httpx.Timeout(connect=2.0, read=timeout_s, write=timeout_s,
-                                  pool=timeout_s),
+            timeout=httpx.Timeout(connect=2.0, read=timeout_s, write=timeout_s, pool=timeout_s),
             limits=httpx.Limits(max_connections=50, max_keepalive_connections=20),
         )
 
@@ -188,7 +192,7 @@ class EmbeddingClient:
             return await asyncio.shield(existing)
 
         task = asyncio.create_task(
-            self._embed_prepared(prepared), name=f"embed-{hash(prepared) & 0xffff:04x}"
+            self._embed_prepared(prepared), name=f"embed-{hash(prepared) & 0xFFFF:04x}"
         )
         self._in_flight[prepared] = task
         task.add_done_callback(lambda _t: self._in_flight.pop(prepared, None))
@@ -207,7 +211,8 @@ class EmbeddingClient:
                 # a cache that never hits.
                 log.warning(
                     "embedding backend returned %d for model %r: %s",
-                    response.status_code, self.model,
+                    response.status_code,
+                    self.model,
                     response.text[:200],
                 )
                 EMBEDDING_FAILURES.labels(reason=f"http_{response.status_code}").inc()

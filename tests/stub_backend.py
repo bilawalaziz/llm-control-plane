@@ -42,11 +42,13 @@ class StubBackend:
         self.name = name
         self.reset()
         self._port = _free_port()
-        self._app = Starlette(routes=[
-            Route("/v1/chat/completions", self._handle, methods=["POST"]),
-            Route("/api/tags", self._tags, methods=["GET"]),
-            Route("/api/embed", self._embed, methods=["POST"]),
-        ])
+        self._app = Starlette(
+            routes=[
+                Route("/v1/chat/completions", self._handle, methods=["POST"]),
+                Route("/api/tags", self._tags, methods=["GET"]),
+                Route("/api/embed", self._embed, methods=["POST"]),
+            ]
+        )
         self._server: uvicorn.Server | None = None
         self._thread: threading.Thread | None = None
 
@@ -57,8 +59,9 @@ class StubBackend:
         return f"http://127.0.0.1:{self._port}"
 
     def start(self) -> None:
-        config = uvicorn.Config(self._app, host="127.0.0.1", port=self._port,
-                                log_level="error", access_log=False)
+        config = uvicorn.Config(
+            self._app, host="127.0.0.1", port=self._port, log_level="error", access_log=False
+        )
         self._server = uvicorn.Server(config)
         self._thread = threading.Thread(target=self._server.run, daemon=True)
         self._thread.start()
@@ -132,11 +135,13 @@ class StubBackend:
             return JSONResponse(
                 {"error": "stub embedding failure"}, status_code=self.embed_status_code
             )
-        text = raw[len(self.embed_prefix):] if raw.startswith(self.embed_prefix) else raw
-        return JSONResponse({
-            "model": body.get("model") or "stub-embed",
-            "embeddings": [self.vectors.get(text) or _pseudo_vector(text, self.embed_dims)],
-        })
+        text = raw[len(self.embed_prefix) :] if raw.startswith(self.embed_prefix) else raw
+        return JSONResponse(
+            {
+                "model": body.get("model") or "stub-embed",
+                "embeddings": [self.vectors.get(text) or _pseudo_vector(text, self.embed_dims)],
+            }
+        )
 
     async def _handle(self, request: Request):
         body = await request.json()
@@ -163,9 +168,7 @@ class StubBackend:
             if self.first_chunk_delay:
                 await asyncio.sleep(self.first_chunk_delay)
             return JSONResponse(self._blocking_body())
-        return StreamingResponse(
-            self._stream(include_usage), media_type="text/event-stream"
-        )
+        return StreamingResponse(self._stream(include_usage), media_type="text/event-stream")
 
     def _billed(self) -> int:
         """Output tokens charged for, which is not always the number returned."""
@@ -179,11 +182,13 @@ class StubBackend:
             "id": "chatcmpl-stub",
             "object": "chat.completion",
             "model": "stub-model",
-            "choices": [{
-                "index": 0,
-                "message": {"role": "assistant", "content": text},
-                "finish_reason": self.finish_reason,
-            }],
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": text},
+                    "finish_reason": self.finish_reason,
+                }
+            ],
             "usage": {
                 "prompt_tokens": self.prompt_tokens,
                 "completion_tokens": self._billed(),
@@ -201,28 +206,38 @@ class StubBackend:
                 "id": "chatcmpl-stub",
                 "object": "chat.completion.chunk",
                 "model": "stub-model",
-                "choices": [{"index": 0, "delta": {"content": token},
-                             "finish_reason": None}],
+                "choices": [{"index": 0, "delta": {"content": token}, "finish_reason": None}],
             }
             yield f"data: {json.dumps(chunk)}\n\n".encode()
         yield (
-            "data: " + json.dumps({
-                "id": "chatcmpl-stub", "object": "chat.completion.chunk",
-                "model": "stub-model",
-                "choices": [{"index": 0, "delta": {}, "finish_reason": self.finish_reason}],
-            }) + "\n\n"
+            "data: "
+            + json.dumps(
+                {
+                    "id": "chatcmpl-stub",
+                    "object": "chat.completion.chunk",
+                    "model": "stub-model",
+                    "choices": [{"index": 0, "delta": {}, "finish_reason": self.finish_reason}],
+                }
+            )
+            + "\n\n"
         ).encode()
         if include_usage:
             yield (
-                "data: " + json.dumps({
-                    "id": "chatcmpl-stub", "object": "chat.completion.chunk",
-                    "model": "stub-model", "choices": [],
-                    "usage": {
-                        "prompt_tokens": self.prompt_tokens,
-                        "completion_tokens": self._billed(),
-                        "total_tokens": self.prompt_tokens + self._billed(),
-                    },
-                }) + "\n\n"
+                "data: "
+                + json.dumps(
+                    {
+                        "id": "chatcmpl-stub",
+                        "object": "chat.completion.chunk",
+                        "model": "stub-model",
+                        "choices": [],
+                        "usage": {
+                            "prompt_tokens": self.prompt_tokens,
+                            "completion_tokens": self._billed(),
+                            "total_tokens": self.prompt_tokens + self._billed(),
+                        },
+                    }
+                )
+                + "\n\n"
             ).encode()
         yield b"data: [DONE]\n\n"
 

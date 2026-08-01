@@ -219,5 +219,5 @@ async def test_a_broken_index_is_a_miss_and_never_an_outage():
     index = SemanticIndex(unreachable, prefix=PREFIX)
 
     assert await index.nearest("acme", "v1", NORTH) is None
-    await index.add("acme", "v1", "hash-north", NORTH)      # must not raise
-    await index.forget("acme", "v1", "hash-north")          # must not raise
+    await index.add("acme", "v1", "hash-north", NORTH)  # must not raise
+    await index.forget("acme", "v1", "hash-north")  # must not raise

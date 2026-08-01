@@ -12,11 +12,38 @@ from prometheus_client import Counter, Gauge, Histogram
 # Buckets span three orders of magnitude because the interesting numbers here
 # are milliseconds (gateway stages) and tens of seconds (a queued backend).
 LATENCY_BUCKETS = (
-    0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5,
-    1.0, 2.5, 5.0, 10.0, 20.0, 30.0, 60.0, 120.0,
+    0.001,
+    0.0025,
+    0.005,
+    0.01,
+    0.025,
+    0.05,
+    0.1,
+    0.25,
+    0.5,
+    1.0,
+    2.5,
+    5.0,
+    10.0,
+    20.0,
+    30.0,
+    60.0,
+    120.0,
 )
 STAGE_BUCKETS = (
-    0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0,
+    0.0001,
+    0.00025,
+    0.0005,
+    0.001,
+    0.0025,
+    0.005,
+    0.01,
+    0.025,
+    0.05,
+    0.1,
+    0.25,
+    0.5,
+    1.0,
 )
 
 REQUEST_LATENCY = Histogram(
@@ -71,8 +98,25 @@ SEMANTIC_SIMILARITY = Histogram(
     # range: unrelated prompts sit around 0.6, and every decision worth seeing
     # happens above 0.85. Uniform buckets would put the entire distribution in
     # one of them.
-    buckets=(0.0, 0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.875, 0.9, 0.92, 0.94,
-             0.95, 0.96, 0.97, 0.98, 0.99, 1.0),
+    buckets=(
+        0.0,
+        0.5,
+        0.6,
+        0.7,
+        0.75,
+        0.8,
+        0.85,
+        0.875,
+        0.9,
+        0.92,
+        0.94,
+        0.95,
+        0.96,
+        0.97,
+        0.98,
+        0.99,
+        1.0,
+    ),
 )
 SEMANTIC_INDEX_SIZE = Gauge(
     "lcp_semantic_index_entries",
@@ -130,7 +174,8 @@ RATE_LIMIT_REJECTIONS = Counter(
     labelnames=("tenant",),
 )
 QUOTA_REJECTIONS = Counter(
-    "lcp_quota_rejections_total", "Requests refused by pre-flight admission control.",
+    "lcp_quota_rejections_total",
+    "Requests refused by pre-flight admission control.",
     labelnames=("reason",),
 )
 SHED_EVENTS = Counter(
@@ -145,18 +190,14 @@ SHEDDING_BACKENDS = Gauge(
     "not a threshold crossing: it stays set between the two watermarks.",
     labelnames=("backend",),
 )
-AUTH_FAILURES = Counter(
-    "lcp_auth_failures_total", "Rejected credentials.", labelnames=("reason",)
-)
+AUTH_FAILURES = Counter("lcp_auth_failures_total", "Rejected credentials.", labelnames=("reason",))
 POLICY_DENIALS = Counter(
     "lcp_policy_denials_total", "Requests denied by policy evaluation.", labelnames=("rule",)
 )
 UPSTREAM_ERRORS = Counter(
     "lcp_upstream_errors_total", "Upstream call failures.", labelnames=("backend", "kind")
 )
-ROUTED = Counter(
-    "lcp_routed_total", "Requests dispatched to a backend.", labelnames=("backend",)
-)
+ROUTED = Counter("lcp_routed_total", "Requests dispatched to a backend.", labelnames=("backend",))
 FAILOVERS = Counter(
     "lcp_failovers_total",
     "Requests that moved to the next candidate after a backend failed.",

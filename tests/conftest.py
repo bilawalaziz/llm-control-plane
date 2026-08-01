@@ -47,8 +47,9 @@ class ThreadedServer:
 
     def __init__(self, app, port: int | None = None) -> None:
         self.port = port or free_port()
-        self._config = uvicorn.Config(app, host="127.0.0.1", port=self.port,
-                                      log_level="error", access_log=False)
+        self._config = uvicorn.Config(
+            app, host="127.0.0.1", port=self.port, log_level="error", access_log=False
+        )
         self._server = uvicorn.Server(self._config)
         self._thread = threading.Thread(target=self._server.run, daemon=True)
 
@@ -123,8 +124,11 @@ def settings() -> Settings:
 
 def spec_for(backend: StubBackend, name: str, **kwargs) -> BackendSpec:
     defaults = {
-        "model": "stub-model", "tier": "cheap", "quality": 1,
-        "timeout_s": 10.0, "connect_timeout_s": 2.0,
+        "model": "stub-model",
+        "tier": "cheap",
+        "quality": 1,
+        "timeout_s": 10.0,
+        "connect_timeout_s": 2.0,
     }
     defaults.update(kwargs)
     return BackendSpec(name=name, base_url=backend.base_url, **defaults)
@@ -197,9 +201,16 @@ def _clear_response_cache():
 
     def flush() -> None:
         subprocess.run(
-            ["docker", "exec", "lcp-redis", "sh", "-c",
-             "redis-cli --scan --pattern 'lcp:cache:*' | xargs -r redis-cli del"],
-            capture_output=True, check=False,
+            [
+                "docker",
+                "exec",
+                "lcp-redis",
+                "sh",
+                "-c",
+                "redis-cli --scan --pattern 'lcp:cache:*' | xargs -r redis-cli del",
+            ],
+            capture_output=True,
+            check=False,
         )
 
     flush()

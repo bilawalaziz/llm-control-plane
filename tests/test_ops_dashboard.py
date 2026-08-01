@@ -50,9 +50,7 @@ async def test_the_dashboard_is_absent_unless_enabled(stub: StubBackend):
     expose.
     """
     spec = spec_for(stub, "only", model="stub-model")
-    async for client, app in make_gateway(
-        _settings(ops_dashboard_enabled=False), [spec]
-    ):
+    async for client, app in make_gateway(_settings(ops_dashboard_enabled=False), [spec]):
         assert (await client.get("/ops")).status_code == 404
         assert (await client.get("/ops/api/snapshot")).status_code == 404
 
@@ -94,6 +92,7 @@ async def test_the_snapshot_reports_traffic_it_has_seen(stub: StubBackend):
         # The decision log is written by a background worker, so let it drain
         # before reading — the same reason db_reader polls.
         import asyncio
+
         for _ in range(40):
             snapshot = (await client.get("/ops/api/snapshot")).json()
             if snapshot["decisions"].get("allow", 0) >= 3:
@@ -124,12 +123,10 @@ async def test_a_tenant_without_a_quota_is_not_reported_as_zero_percent_used():
     """
     from llm_control_plane.ops import TenantRow
 
-    unlimited = TenantRow("t", requests=5, spend_usd=3.0, quota_usd=None,
-                          denials=0, cache_hits=0)
+    unlimited = TenantRow("t", requests=5, spend_usd=3.0, quota_usd=None, denials=0, cache_hits=0)
     assert unlimited.quota_used_fraction is None
 
-    bounded = TenantRow("t", requests=5, spend_usd=3.0, quota_usd=12.0,
-                        denials=0, cache_hits=0)
+    bounded = TenantRow("t", requests=5, spend_usd=3.0, quota_usd=12.0, denials=0, cache_hits=0)
     assert bounded.quota_used_fraction == pytest.approx(0.25)
 
 

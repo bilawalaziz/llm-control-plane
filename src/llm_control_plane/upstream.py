@@ -184,8 +184,7 @@ async def complete_chat(
         outcome.status_code = response.status_code
         if response.status_code >= 400:
             raise UpstreamFailure(
-                f"backend {spec.name} returned {response.status_code}: "
-                f"{response.text[:400]}",
+                f"backend {spec.name} returned {response.status_code}: {response.text[:400]}",
                 backend=spec.name,
                 kind=f"http_{response.status_code}",
                 retry_after=_retry_after(response.headers),

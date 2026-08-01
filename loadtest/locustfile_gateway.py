@@ -20,8 +20,7 @@ from locust import constant, events
 @events.test_start.add_listener
 def _warm(environment, **_kwargs) -> None:
     print(
-        f"[warmup] gateway run: gateway={GATEWAY_BASE} backend={OLLAMA_BASE} "
-        f"model={DIRECT_MODEL}",
+        f"[warmup] gateway run: gateway={GATEWAY_BASE} backend={OLLAMA_BASE} model={DIRECT_MODEL}",
         flush=True,
     )
     warm_models(OLLAMA_BASE, [DIRECT_MODEL])

@@ -272,11 +272,11 @@ class Settings(BaseSettings):
     def backends(self) -> list[BackendSpec]:
         base = self.ollama_base_url
         return [
-            BackendSpec(name="cheap", base_url=base, model="qwen3.5:0.8b", tier="cheap",
-                        quality=1),
+            BackendSpec(name="cheap", base_url=base, model="qwen3.5:0.8b", tier="cheap", quality=1),
             BackendSpec(name="mid", base_url=base, model="llama3.2:1b", tier="mid", quality=2),
-            BackendSpec(name="expensive", base_url=base, model="phi3:mini",
-                        tier="expensive", quality=3),
+            BackendSpec(
+                name="expensive", base_url=base, model="phi3:mini", tier="expensive", quality=3
+            ),
         ]
 
     @property

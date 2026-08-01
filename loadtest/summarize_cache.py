@@ -19,7 +19,7 @@ def scrape(path: Path) -> dict[str, float]:
     for line in text.splitlines():
         if line.startswith("#") or not line.strip():
             continue
-        m = re.match(r'^(\w+)(?:\{(.*)\})?\s+(\S+)$', line)
+        m = re.match(r"^(\w+)(?:\{(.*)\})?\s+(\S+)$", line)
         if not m:
             continue
         name, labels, value = m.group(1), m.group(2) or "", m.group(3)
@@ -41,7 +41,7 @@ def scrape(path: Path) -> dict[str, float]:
 def main(root: Path) -> int:
     rows = []
     for metrics_file in sorted(root.glob("u*.metrics.txt")):
-        stem = metrics_file.name.split(".")[0]          # u64-sftrue
+        stem = metrics_file.name.split(".")[0]  # u64-sftrue
         m = re.match(r"u(\d+)(?:-sf(\w+))?$", stem)
         if not m:
             continue
@@ -51,19 +51,21 @@ def main(root: Path) -> int:
         hits = c.get("cache_hit", 0.0)
         misses = c.get("cache_miss", 0.0)
         total = hits + misses
-        rows.append({
-            "unique": unique,
-            "sf": single_flight,
-            "coalesced": int(c.get("cache_coalesced", 0.0)),
-            "expired": int(c.get("cache_wait_expired", 0.0)),
-            "abandoned": int(c.get("cache_leader_abandoned", 0.0)),
-            "requests": int(total),
-            "hits": int(hits),
-            "misses": int(misses),
-            "hit_rate": (hits / total * 100.0) if total else 0.0,
-            "upstream": int(c.get("routed", 0.0)),
-            "usd_avoided": c.get("usd_avoided", 0.0),
-        })
+        rows.append(
+            {
+                "unique": unique,
+                "sf": single_flight,
+                "coalesced": int(c.get("cache_coalesced", 0.0)),
+                "expired": int(c.get("cache_wait_expired", 0.0)),
+                "abandoned": int(c.get("cache_leader_abandoned", 0.0)),
+                "requests": int(total),
+                "hits": int(hits),
+                "misses": int(misses),
+                "hit_rate": (hits / total * 100.0) if total else 0.0,
+                "upstream": int(c.get("routed", 0.0)),
+                "usd_avoided": c.get("usd_avoided", 0.0),
+            }
+        )
 
     if not rows:
         print("no metrics scrapes found in", root)

@@ -126,11 +126,7 @@ PARAPHRASE_PER_FAMILY = int(os.environ.get("LOADTEST_PARAPHRASES", "5"))
 
 def paraphrase_pool() -> list[str]:
     families = PARAPHRASE_FAMILIES[:PARAPHRASE_FAMILY_COUNT]
-    return [
-        wording
-        for family in families
-        for wording in family[:PARAPHRASE_PER_FAMILY]
-    ]
+    return [wording for family in families for wording in family[:PARAPHRASE_PER_FAMILY]]
 
 
 def prompt_pool() -> list[str]:
@@ -142,10 +138,7 @@ def prompt_pool() -> list[str]:
     """
     if UNIQUE_PROMPTS <= 0:
         return list(PROMPTS)
-    return [
-        f"{PROMPTS[i % len(PROMPTS)]} (variant {i})"
-        for i in range(UNIQUE_PROMPTS)
-    ]
+    return [f"{PROMPTS[i % len(PROMPTS)]} (variant {i})" for i in range(UNIQUE_PROMPTS)]
 
 
 def chat_payload(model: str, prompt: str, *, stream: bool) -> dict:
@@ -158,8 +151,14 @@ def chat_payload(model: str, prompt: str, *, stream: bool) -> dict:
     }
 
 
-def warm_models(base_url: str, models: list[str], *, headers: dict | None = None,
-                rounds: int = 3, timeout: float = 300.0) -> dict[str, list[float]]:
+def warm_models(
+    base_url: str,
+    models: list[str],
+    *,
+    headers: dict | None = None,
+    rounds: int = 3,
+    timeout: float = 300.0,
+) -> dict[str, list[float]]:
     """Call every model until it is resident, printing cold vs warm timings.
 
     Returns {model: [latency_per_round]} so the caller can log the evidence that
