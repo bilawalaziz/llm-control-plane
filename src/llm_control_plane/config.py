@@ -164,6 +164,47 @@ class Settings(BaseSettings):
     # and a full bucket mean the same thing.
     ratelimit_ttl_seconds: int = 300
 
+    # --- load shedding -------------------------------------------------------
+    # Off by default, for the reason the semantic cache is: this is the second
+    # of only two layers here that can serve an answer other than the one that
+    # was asked for. Turning it on is accepting a measured quality loss, and it
+    # will not turn on without the measurement -- see shed.py and
+    # evals/shed_quality.py.
+    #
+    # **Which pair may be shed is not configured here.** It comes from the
+    # quality report: the gateway sheds the pair that was measured, and nothing
+    # else. Pointing this at a different model means measuring that model.
+    shed_enabled: bool = False
+    shed_quality_report: str = "evals/results/shed_quality.json"
+    # Accuracy the operator is willing to give up, compared against the *upper
+    # bound* of the report's 95% interval rather than its point estimate. 0.10
+    # was chosen before the first measurement was run, not after seeing one.
+    shed_max_quality_delta: float = 0.10
+    # Watermarks on the backend's observed rolling p95, in seconds. They must
+    # straddle: shedding lowers the p95 that triggered it, so a single threshold
+    # oscillates at the request rate. The default high mark is deliberately well
+    # above this host's measured p95 for a healthy backend (~0.5 s) -- shedding
+    # is for pressure, not for slowness.
+    shed_latency_high_s: float = 8.0
+    shed_latency_low_s: float = 4.0
+    # Fraction of a tenant's monthly quota at which its traffic starts being
+    # answered by the cheaper model, so it keeps getting answers instead of
+    # hitting a hard 429 at the ceiling. A tenant with no quota never triggers
+    # this: it has no ceiling to approach.
+    shed_spend_high: float = 0.90
+    shed_spend_low: float = 0.75
+    # How long a shed backend may produce no observations before it is released.
+    # Without this the latch is permanent: no traffic means no new p95, and the
+    # frozen one never falls below the low watermark.
+    shed_recovery_seconds: float = 30.0
+    # Whether a request that *named* its model must consent before being served
+    # a different one. On by default, because the router already treats a named
+    # model as a correctness statement rather than a preference, and quietly
+    # overriding it here would contradict that. Consent is the
+    # `x-lcp-allow-downgrade` request header. A request that named no model has
+    # already delegated the choice and needs no header.
+    shed_require_consent: bool = True
+
     # --- ops dashboard -------------------------------------------------------
     # Off by default, and not because it is unfinished. The page shows **every
     # tenant's spend and request volume** in one table, which is exactly the
