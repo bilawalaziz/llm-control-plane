@@ -14,6 +14,12 @@ Every number here was produced by a committed load test you can re-run, and the
 full write-up of each campaign is in [`docs/`](docs/). Read
 [Honesty of these numbers](#honesty-of-these-numbers) before quoting any of them.
 
+**How it is built:** [architecture](docs/architecture.md) — the request path,
+what each stage owns, and which way every dependency fails ·
+[design](docs/design.md) — the decisions that could have gone the other way, and
+what each costs · [workflow](docs/workflow.md) — setup, the gate, and how a
+measurement is run so its result can be trusted.
+
 ---
 
 ## What it does
@@ -120,7 +126,8 @@ make warm                         # load the models an arm will touch
 
 `make warm` is not optional before a campaign: a cold Ollama call measured
 **54.5 s** on this host, and an unwarmed arm reports the model load as its own
-latency.
+latency. [workflow](docs/workflow.md) covers the rest — the gate, adding a
+capability, and how to tell a real measurement from a clean-looking artefact.
 
 The load tests talk to host Ollama on `http://localhost:11434`. There is a
 second Ollama on 11435 belonging to another project; do not point this at it.

@@ -56,26 +56,17 @@ up next.
 
 ## Architecture map
 
-Everything is under `src/llm_control_plane/`. The request path, in order:
-
-| Stage | Module | Notes |
-|---|---|---|
-| trace id, request size cap | `app.py` | raw ASGI middleware; `BaseHTTPMiddleware` cancels streaming cleanup |
-| auth | `auth.py`, `principals.py` | JWT in, entitlements resolved **server-side** from `config/principals.json` |
-| rate limit | `ratelimit.py` | token bucket, Lua, **first** after auth — it bounds the gateway itself |
-| policy / model selection | `policy.py`, `service.py`, `router.py` | declarative YAML rules (deny beats allow, no match denies), then ordering by `cheapest \| fastest \| quality` |
-| cache | `cache.py`, `hashing.py`, `semantic.py`, `embeddings.py` | exact match then semantic, per-tenant by default, single-flight via a Redis lock; coalescing onto a *near* in-flight request is off by default |
-| admission | `estimation.py`, `quota.py`, `cost.py` | tiktoken estimate → atomic Redis check-and-reserve → settle against real usage |
-| in-flight cap | `concurrency.py` | after admission, before dispatch; **fails open** |
-| shedding | `shed.py` | built, and refuses to arm on this hardware's measured delta |
-| dispatch | `upstream.py`, `breaker.py` | streaming passthrough, no buffering; per-backend breaker |
-| record | `db.py`, `metrics.py` | exactly one decision-log row per request, on every terminal path |
-| *(read-side)* | `ops.py`, `ops_page.py` | `/ops` dashboard, **off by default** — it shows every tenant's spend |
+Everything is under `src/llm_control_plane/`. **[`docs/architecture.md`](docs/architecture.md)**
+holds the stage-by-stage request path, the failure direction of every dependency
+and the decision-log schema; **[`docs/design.md`](docs/design.md)** holds why
+each of those went the way it did. Read the first before changing the request
+path and the second before arguing with it — they are not restated here, because
+a map kept in two places is edited in one.
 
 `service.py` owns the order of the stages, and each placement has a written
-reason in its docstring. Read those before moving anything: the cache sits after
-policy so it cannot leak entitlement, and before admission because a hit performs
-no inference and has no spend to reserve.
+reason in its docstring. The two that are load-bearing: the cache sits after
+policy so it cannot leak entitlement, and before admission because a hit
+performs no inference and has no spend to reserve.
 
 ## Dev workflow
 
