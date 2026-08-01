@@ -141,6 +141,9 @@ class GatewayService:
         self.cache: ResponseCache | None = None
         self.embedder: EmbeddingClient | None = None
         self.index: SemanticIndex | None = None
+        # Prompts currently generating, for coalescing onto a near one. None
+        # unless semantic_coalesce_enabled; see start().
+        self.inflight: SemanticIndex | None = None
         self.limiter: ConcurrencyLimiter | None = None
         self.rate_limiter: RateLimiter | None = None
         # Both None until _start_shedding decides the evidence supports arming.
@@ -275,6 +278,28 @@ class GatewayService:
             ttl_seconds=self.settings.cache_ttl_seconds,
             max_entries=self.settings.semantic_max_entries,
         )
+        if self.settings.semantic_coalesce_enabled:
+            # A second partition holding prompts that are *generating*, not ones
+            # that have been answered. Same class, same scoping, same threshold
+            # -- deliberately, because it is the same judgement about the same
+            # vectors, and a second notion of "close enough" would be a second
+            # thing to measure.
+            #
+            # Its TTL is the single-flight lock's, not the cache's: an entry is
+            # only useful while its leader is still generating. A generation
+            # outlives its entry rather than the entry outliving the process.
+            self.inflight = SemanticIndex(
+                self.redis,
+                prefix="lcp:inflight-semantic",
+                scope=self.settings.cache_scope,
+                ttl_seconds=max(int(self.settings.cache_lock_ttl_seconds), 1),
+                max_entries=self.settings.semantic_max_entries,
+            )
+            log.info(
+                "semantic coalescing on: a request may be served an answer being "
+                "generated for a prompt >= %.3f similar to it",
+                self.settings.semantic_threshold,
+            )
         log.info(
             "semantic cache on: model=%s threshold=%.3f max_entries=%d "
             "(canary similarity %.4f)",
@@ -642,20 +667,36 @@ class GatewayService:
         if hit is None and self.cache.single_flight_active:
             wait_started = time.perf_counter()
             try:
+                # Before claiming the lock, not after. A request that coalesces
+                # onto a neighbour never generates, so it must not be holding a
+                # lock of its own while it waits -- every exact duplicate behind
+                # it would sit out the lock's TTL for an answer it was never
+                # going to produce.
+                near = await self._await_near_inflight(principal, record, vector)
+                if near is not None:
+                    hit, similarity = near
+                    kind = "semantic"
+
                 # Miss. Try to become the single caller that goes upstream; if
                 # someone else already is, wait briefly for their answer rather
                 # than duplicating the work. Either way this returns quickly:
                 # the waiter's budget is short and expiring it means calling
                 # upstream, not failing.
-                outcome, lock = await self.cache.acquire(
-                    principal.tenant_id, record.request_hash
-                )
-                if outcome is LockOutcome.FOLLOWER:
-                    hit = await self.cache.await_value(
+                if hit is None:
+                    outcome, lock = await self.cache.acquire(
                         principal.tenant_id, record.request_hash
                     )
-                    if hit is not None:
-                        record.coalesced = True
+                    if outcome is LockOutcome.FOLLOWER:
+                        hit = await self.cache.await_value(
+                            principal.tenant_id, record.request_hash
+                        )
+                        if hit is not None:
+                            record.coalesced = True
+                    elif outcome is LockOutcome.LEADER and vector is not None:
+                        # Publish what this request is about to generate, so a
+                        # paraphrase arriving during it can wait rather than
+                        # start a second generation of the same thing.
+                        await self._announce_inflight(principal, record, vector)
             finally:
                 STAGE_LATENCY.labels(stage="cache_wait").observe(
                     time.perf_counter() - wait_started
@@ -681,6 +722,76 @@ class GatewayService:
             # money rather than save it.
             record.usd_cost = 0.0
         return CacheLookup(hit, lock, vector=vector, kind=kind, similarity=similarity)
+
+    async def _announce_inflight(
+        self, principal: Principal, record: DecisionRecord, vector: list[float]
+    ) -> None:
+        """Record that this request is generating an answer shaped like ``vector``.
+
+        Only the single-flight leader announces. A follower is already waiting on
+        someone else's answer and has nothing of its own to offer.
+
+        Never raises: an announcement that fails costs a future coalesce, which
+        is the same trade the index write makes.
+        """
+        if self.inflight is None:
+            return
+        await self.inflight.add(
+            principal.tenant_id, record.variant, record.request_hash, vector
+        )
+
+    async def _await_near_inflight(
+        self, principal: Principal, record: DecisionRecord, vector: list[float] | None
+    ) -> tuple[CachedResponse, float] | None:
+        """Wait for an answer being generated for a prompt close enough to this one.
+
+        **The window the semantic cache cannot cover.** The index holds prompts
+        that have been *answered*; while a leader is still generating there is
+        nothing stored, so every paraphrase arriving during that generation
+        searches an index that cannot contain the thing it wants and goes
+        upstream. Measured before this existed: two concurrent paraphrases, two
+        generations.
+
+        The judgement is the semantic cache's, unchanged -- same vectors, same
+        threshold, same scoping, and the answer is marked ``semantic`` with its
+        similarity recorded, because it *is* one. What differs is only that the
+        answer did not exist yet when the decision was made.
+
+        **Best effort, and deliberately not more.** Two paraphrases that arrive
+        genuinely simultaneously both find an empty registry and both generate;
+        this catches the second one that arrives while the first is working, not
+        a dead heat. Closing that would mean holding a lock across the embedding,
+        which is the cost this whole layer is trying not to pay twice.
+
+        Returns (answer, similarity), or None to carry on and generate.
+        """
+        if self.inflight is None or vector is None or self.cache is None:
+            return None
+        found = await self.inflight.nearest(
+            principal.tenant_id, record.variant, vector
+        )
+        if found is None:
+            return None
+        leader_hash, similarity = found
+        if similarity < self.settings.semantic_threshold:
+            return None
+        if leader_hash == record.request_hash:
+            # Our own announcement from an earlier attempt, or an identical
+            # request; the exact single-flight path below handles that, and
+            # waiting on ourselves would deadlock until the budget expired.
+            return None
+
+        answer = await self.cache.await_value(principal.tenant_id, leader_hash)
+        if answer is None:
+            # The leader failed, was refused, or is slower than the wait budget.
+            # await_value watches the lock as well as the value, so this returns
+            # as soon as the leader gives up rather than at the deadline.
+            SEMANTIC_EVENTS.labels(event="coalesce_missed").inc()
+            return None
+        SEMANTIC_EVENTS.labels(event="coalesced").inc()
+        SEMANTIC_SIMILARITY.labels(outcome="hit").observe(similarity)
+        record.coalesced = True
+        return answer, similarity
 
     async def lookup_semantic(
         self, principal: Principal, record: DecisionRecord, payload: dict
