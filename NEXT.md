@@ -180,6 +180,26 @@ Use `--rebuild` on an archive to replay a report without spending GPU time.
    that passes, and per the section above that is a hardware question rather
    than a search problem.
 
+## Open defects
+
+One line each, written when found and ticked when fixed. A finding that lives
+only in a session's context is lost when the session ends.
+
+- [ ] `release_slot` awaits Redis inside the streaming teardown, so a client
+      disconnect cancels it and **`finish` never runs**: no decision row, no
+      latency metric, and no quota settlement — `service.py:1222`
+- [ ] A disconnected request's quota reservation is therefore never returned;
+      `schedule_settlement` is cancellation-proof but is called from the code
+      that gets skipped
+- [ ] The in-flight counter's TTL is refreshed on every acquire, so an abandoned
+      slot drains only for an *idle* tenant; `concurrency.py`'s docstring and
+      `test_an_abandoned_counter_drains_rather_than_leaking` both claim it always
+      drains
+- [ ] `Path("")` is `Path(".")`, so a blank `LCP_POLICY_FILE` parses the working
+      directory instead of falling back to the allow-list — `service.py:1366`
+- [ ] `config/principals.example.json` grants `mistral:latest`, which is no
+      longer a backend
+
 ## Known gaps carried forward
 
 - **Cost attribution is fixed as of 2026-08-01** — see the section below. The
