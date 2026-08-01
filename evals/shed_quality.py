@@ -215,8 +215,23 @@ class ModelRun:
     def median_latency(self) -> float:
         return statistics.median(a.latency_s for a in self.answers)
 
+    def by_category(self) -> dict[str, tuple[int, int]]:
+        """(correct, total) per task family.
 
-def sanity_check(run: ModelRun) -> None:
+        The headline delta hides the shape of the loss. A model that matches on
+        recall and collapses on instruction-following has the same average as one
+        that gives up a little everywhere, and only the first makes shedding
+        unsafe for a caller parsing structured replies.
+        """
+        counts: dict[str, list[int]] = {}
+        for answer in self.answers:
+            bucket = counts.setdefault(answer.category, [0, 0])
+            bucket[0] += int(answer.correct)
+            bucket[1] += 1
+        return {name: (right, total) for name, (right, total) in counts.items()}
+
+
+def sanity_check(run: ModelRun, max_tokens: int = MAX_TOKENS) -> None:
     """Refuse to report a run that did not actually happen.
 
     The first version of this script had no such check. It ran an arm whose every
@@ -238,13 +253,13 @@ def sanity_check(run: ModelRun) -> None:
             f"accuracy of {run.accuracy:.3f}, it is a broken run.\n"
             f"  {run.truncated}/{n} stopped on finish_reason='length'.\n"
             "  Most likely: a reasoning model whose preamble consumed the whole "
-            f"--max-tokens budget ({MAX_TOKENS}) before it emitted any content. "
+            f"--max-tokens budget ({max_tokens}) before it emitted any content. "
             "Raise it and run again; do not grade this."
         )
     if run.truncated > MAX_TRUNCATED_FRACTION * n:
         raise SystemExit(
             f"{run.model}: {run.truncated}/{n} answers were cut off at "
-            f"{MAX_TOKENS} tokens. Whatever this measures, it is the budget and "
+            f"{max_tokens} tokens. Whatever this measures, it is the budget and "
             "not the model."
         )
 
@@ -305,7 +320,7 @@ async def run_model(
             run.answers.append(await ask(client, model, task, max_tokens))
             if index % 20 == 0:
                 print(f"  {model}: {index}/{len(tasks)}")
-    sanity_check(run)
+    sanity_check(run, max_tokens)
     return run
 
 
@@ -430,7 +445,14 @@ def build_report(expensive: ModelRun, cheap: ModelRun, delta: Delta, tolerance: 
             cheap.model: cheap.median_tokens(),
         },
         "cheaper_per_answer": cheap.median_tokens() < expensive.median_tokens(),
+        # Recorded, not gated on: at a few output tokens on an idle GPU this is
+        # fixed overhead rather than generation speed, and shedding runs under
+        # concurrency where a smaller model wins on throughput instead.
         "faster_per_answer": cheap.median_latency() < expensive.median_latency(),
+        "latency_caveat": (
+            "single-request, idle GPU, few-token answers: overhead-dominated and "
+            "not evidence about behaviour under load"
+        ),
         "truncated": {
             expensive.model: expensive.truncated,
             cheap.model: cheap.truncated,
@@ -517,13 +539,19 @@ def main() -> None:
     for run in (expensive, cheap):
         print(f"| {run.model} | {run.median_tokens():.0f} | {run.median_latency():.2f} s "
               f"| {run.truncated} |")
-    if not report["cheaper_per_answer"] or not report["faster_per_answer"]:
-        print(f"\n  !! {cheap.model} is not cheaper per answer "
-              f"({cheap.median_tokens():.0f} vs {expensive.median_tokens():.0f} tokens) "
-              f"and/or not faster ({cheap.median_latency():.2f} s vs "
-              f"{expensive.median_latency():.2f} s).\n"
-              "     Shedding to it would move spend and add latency. Whatever the "
-              "quality delta says, this is not a shed target.")
+    if not report["cheaper_per_answer"]:
+        print(f"\n  !! {cheap.model} bills more tokens per answer than {cheap.model} "
+              f"({cheap.median_tokens():.0f} vs {expensive.median_tokens():.0f}). "
+              "Shedding to it would relocate spend rather than reduce it, whatever "
+              "the quality delta says, so the gate refuses it.")
+    # Reported, deliberately not gated on. These answers are a few tokens long,
+    # so their latency is almost entirely fixed overhead rather than generation,
+    # and they are measured one at a time on an idle GPU -- which is the opposite
+    # of the regime shedding runs in. A smaller model's advantage is throughput
+    # under concurrency, and that belongs to the load campaign, not here.
+    print("\n  Latency above is single-request on an idle GPU at a few output "
+          "tokens.\n  It measures overhead, not generation, and is not evidence "
+          "either way\n  about behaviour under load. See loadtest/run_shed.sh.")
 
     # The tasks where shedding would have cost the answer. The single most useful
     # output here: "how much do you lose" is a number, but "what do you lose" is
@@ -545,12 +573,20 @@ def main() -> None:
             "answers": {
                 run.model: [
                     {"task_id": a.task_id, "category": a.category,
-                     "correct": a.correct, "output": a.output}
+                     "correct": a.correct, "output": a.output,
+                     "completion_tokens": a.completion_tokens,
+                     "finish_reason": a.finish_reason,
+                     "latency_s": round(a.latency_s, 4)}
                     for a in run.answers
                 ]
                 for run in (expensive, cheap)
             },
         }
+        # Every field the report is derived from, so a report can be rebuilt
+        # after a reporting change without spending the GPU time again. The
+        # first version stored only the graded verdict, which meant a one-line
+        # addition to the report cost a full re-run to make the committed
+        # artifact match the code that produces it.
         archive = RESULTS_DIR / f"{stamp}.json"
         archive.write_text(json.dumps(raw, indent=2) + "\n")
         REPORT_FILE.write_text(json.dumps(report, indent=2) + "\n")
