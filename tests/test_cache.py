@@ -41,8 +41,8 @@ def _settings(**kwargs) -> Settings:
     return Settings(**base)
 
 
-def _body(content: str = "hi") -> dict:
-    return {"model": "stub-model", "messages": [{"role": "user", "content": content}]}
+def _body(content: str = "hi", model: str = "stub-model") -> dict:
+    return {"model": model, "messages": [{"role": "user", "content": content}]}
 
 
 # -- the request path --------------------------------------------------------
@@ -85,10 +85,19 @@ async def test_a_hit_records_zero_spend_and_is_marked_in_the_decision_log(
 
     Recording the avoided amount as spend would make the cache appear to
     generate money rather than save it.
+
+    **On a priced model, deliberately.** This test ran against ``stub-model`` for
+    a long time and passed the whole way, because ``stub-model`` has no rate-card
+    entry and therefore costs zero however the code behaves. It was asserting
+    that an unpriced model is free. Meanwhile ``finish`` was recomputing the cost
+    from the replayed token counts, so a hit on a real model recorded $2.53e-6 of
+    spend that nobody incurred — the exact thing the docstring above forbids.
     """
-    spec = spec_for(stub, "only", model="stub-model")
+    from llm_control_plane.cost import usd_cost
+
+    spec = spec_for(stub, "only", model="phi3:mini")
     async for client, _ in make_gateway(_settings(), [spec]):
-        body = _body("ledger-check")
+        body = _body("ledger-check", model="phi3:mini")
         await client.post("/v1/chat/completions", json=body)
         response = await client.post("/v1/chat/completions", json=body)
         trace_id = response.headers["x-trace-id"]
@@ -100,6 +109,13 @@ async def test_a_hit_records_zero_spend_and_is_marked_in_the_decision_log(
     assert row["decision"] == "cache_hit"
     assert row["usd_cost"] == 0.0
     assert row["tokens_out"] > 0      # usage is replayed, not zeroed
+    assert row["model"] == "phi3:mini"
+
+    # Without this the assertion above is satisfied by any unpriced model, which
+    # is how the original version of this test passed against the defect.
+    assert usd_cost("phi3:mini", row["tokens_in"], row["tokens_out"]) > 0, (
+        "this fixture's model is unpriced, so the zero above proves nothing"
+    )
 
 
 async def test_a_streaming_caller_gets_the_cached_answer_as_a_stream(
