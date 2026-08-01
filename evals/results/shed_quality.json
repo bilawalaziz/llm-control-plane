@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-08-01T00:18:10+00:00",
+  "generated_at": "2026-08-01T01:02:13+00:00",
   "task_file": "shed_tasks.json",
   "expensive_model": "phi3:mini",
   "cheap_model": "llama3.2:1b",
@@ -28,6 +28,10 @@
     "llama3.2:1b": 3
   },
   "cheaper_per_answer": true,
+  "median_answer_usd": {
+    "phi3:mini": 1.32e-06,
+    "llama3.2:1b": 6.03e-07
+  },
   "faster_per_answer": false,
   "latency_caveat": "single-request, idle GPU, few-token answers: overhead-dominated and not evidence about behaviour under load",
   "truncated": {
@@ -69,5 +73,6 @@
     }
   },
   "caveat": "One task family, machine-graded, greedy decoding. This is the shed delta on short deterministic-answer tasks and nothing else; it does not transfer to long-form, code or multi-turn workloads.",
-  "max_tokens": 512
+  "max_tokens": 512,
+  "rebuilt_from": "20260801T001810Z.json"
 }
