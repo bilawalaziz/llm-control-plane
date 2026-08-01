@@ -14,6 +14,9 @@ loadtest/results/**/*.html
 loadtest/results/**/gateway.log
 config/principals.json
 
-# Local, machine-specific agent instructions: commit identity and anything else
-# that belongs to this machine rather than to the project.
-CLAUDE.local.md
+# Anything ending .local.md belongs to this working copy, not to the project:
+# CLAUDE.local.md holds the commit identity, SMELLS.local.md holds the smell
+# audit's findings. The pre-commit hook is what actually enforces this -- an
+# ignore rule protects only files that are not already tracked, and only on
+# branches cut after it existed.
+*.local.md

@@ -10,10 +10,13 @@ not repeated here. What follows is this repository only.
 @rules/gate.md
 @rules/measurement.md
 @rules/conventions.md
+@rules/smells.md
 @rules/data-and-secrets.md
 @rules/rough-edges.md
 
-`CLAUDE.local.md` holds the commit identity and is gitignored.
+Anything named `*.local.md` belongs to this working copy and is gitignored:
+`CLAUDE.local.md` holds the commit identity, `SMELLS.local.md` holds the smell
+audit's findings.
 
 ## How this repo is configured for agents
 
@@ -23,11 +26,11 @@ duplicated between them.
 | | |
 |---|---|
 | `rules/*.md` | Standing constraints, `@`-imported above so they always load |
-| `.claude/commands/` | `/gate` runs the commit gate; `/campaign` runs a measurement safely |
+| `.claude/commands/` | `/gate` runs the commit gate, `/campaign` runs a measurement safely, `/smell` audits the repo |
 | `.claude/skills/measure/` | How to tell a real measurement from a clean-looking artefact — loads itself when the task matches |
-| `.claude/agents/` | `campaign-auditor` reviews a finished run in its own context |
+| `.claude/agents/` | `campaign-auditor` reviews a finished run; `smell-auditor` sweeps the tree, both in their own context |
 | `.claude/hooks/` | `guard-forbidden-commands.sh` blocks `docker compose down -v` at `PreToolUse` |
-| `CLAUDE.local.md` | Machine-local, gitignored, never committed |
+| `*.local.md` | Machine-local, gitignored, refused by the pre-commit hook |
 
 **One prohibition is enforced rather than trusted.** `docker compose down -v`
 destroys the volume holding the decision log every published number was read

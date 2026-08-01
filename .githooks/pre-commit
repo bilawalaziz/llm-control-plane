@@ -26,20 +26,23 @@ if [[ ! -x .venv/bin/ruff ]]; then
   exit 1
 fi
 
-# CLAUDE.local.md is machine-local and gitignored -- but .gitignore only protects
-# a file that is not already tracked, and it protects nothing on a branch that
-# predates the ignore rule. That is exactly how it reached origin/main once: a
-# feature branch cut before the ignore line existed picked it up with `git add
-# -A`, and `?? CLAUDE.local.md` in the status output looked like nothing.
+# *.local.md is machine-local and gitignored -- CLAUDE.local.md holds the commit
+# identity, SMELLS.local.md holds the smell audit. But .gitignore only protects a
+# file that is not already tracked, and it protects nothing on a branch that
+# predates the ignore rule. That is exactly how CLAUDE.local.md reached
+# origin/main once: a feature branch cut before the ignore line existed picked it
+# up with `git add -A`, and `?? CLAUDE.local.md` in the status output looked like
+# nothing.
 #
-# Deletions are excluded (--diff-filter=ACM) so that removing it from the index
+# Deletions are excluded (--diff-filter=ACM) so that removing one from the index
 # is still possible.
 staged_local=$(git diff --cached --name-only --diff-filter=ACM \
-               | grep -E '(^|/)CLAUDE\.local\.md$' || true)
+               | grep -E '(^|/)[^/]+\.local\.md$' || true)
 if [[ -n "$staged_local" ]]; then
-  echo "pre-commit: refusing to commit CLAUDE.local.md -- it is machine-local." >&2
-  echo "  git rm --cached CLAUDE.local.md   # if it is already tracked" >&2
-  echo "  git restore --staged CLAUDE.local.md" >&2
+  echo "pre-commit: refusing to commit a machine-local file:" >&2
+  echo "$staged_local" | sed 's/^/  /' >&2
+  echo "  git restore --staged <file>       # unstage it" >&2
+  echo "  git rm --cached <file>            # if it is already tracked" >&2
   exit 1
 fi
 
