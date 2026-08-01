@@ -178,11 +178,12 @@ work; irreversible external disclosure. When creating a remote, default private.
 **Never destroy.** Archive or unpin, never delete. No force-push to a shared
 branch, no `reset --hard` over uncommitted work, no rewriting published history.
 
-**Commit identity** is `bilawalaziz` / `23324237+bilawalaziz@users.noreply.github.com`,
-set **per-repo, never `--global`**. **Never write a `Co-Authored-By: Claude`
-trailer** — 74 such commits were stripped across four repos on 2026-07-28 and all
-four force-pushed; merged PRs still point at dead SHAs. `.githooks/commit-msg`
-rejects it.
+**Commit identity** lives in `CLAUDE.local.md`, which is gitignored and not
+checked in. Set it **per-repo, never `--global`** — a global identity would
+rewrite unrelated work repos on this machine. **Never write a
+`Co-Authored-By: Claude` trailer** — 74 such commits were stripped across four
+repos on 2026-07-28 and all four force-pushed; merged PRs still point at dead
+SHAs. `.githooks/commit-msg` rejects it.
 
 **Commit early, and keep every commit green.** Commit as soon as a coherent unit
 works. Green at *every* point on the branch, not by its end — never commit a
