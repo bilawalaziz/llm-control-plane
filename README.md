@@ -801,6 +801,14 @@ saved.
   zero. The USD figures come from a published third-party rate card recorded in
   one config file with its source and retrieval date. Any table containing them
   says so in its caption.
+- **Spend figures published before 2026-08-01 undercounted.** The decision log
+  priced each row at the model the caller *named* rather than the one that
+  answered, so a request that named no model was recorded at `usd_cost("")` —
+  zero — and refunded its whole quota reservation. Failed-over requests were
+  priced at the tier they failed away from, and cache hits were billed for tokens
+  nobody generated. Fixed, with the shape of each defect in `NEXT.md`. Load-test
+  spend columns from earlier campaigns were not regenerated and are left as
+  published; treat them as floors.
 
 ---
 
@@ -825,7 +833,7 @@ second Ollama on 11435 belonging to another project; do not point this at it.
 
 ## Status
 
-**Minimum credible: complete.** 245 tests, ruff clean.
+**Minimum credible: complete.** 252 tests, ruff clean.
 
 - [x] Step 1 — committed baseline load test, no gateway in the path
 - [x] Step 2 — streaming gateway + Postgres decision log
