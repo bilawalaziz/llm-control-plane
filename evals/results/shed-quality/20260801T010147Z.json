@@ -1,0 +1,2156 @@
+{
+  "report": {
+    "generated_at": "2026-08-01T01:01:47+00:00",
+    "task_file": "shed_tasks.json",
+    "expensive_model": "llama3.2:3b",
+    "cheap_model": "llama3.2:1b",
+    "n": 115,
+    "temperature": 0.0,
+    "expensive_accuracy": 0.887,
+    "cheap_accuracy": 0.7391,
+    "delta": 0.1478,
+    "delta_ci95_low": 0.0661,
+    "delta_ci95_high": 0.2296,
+    "discordant": {
+      "only_expensive_correct": 20,
+      "only_cheap_correct": 3,
+      "both_correct": 82,
+      "both_wrong": 10
+    },
+    "mcnemar_p": 0.0005,
+    "tolerance_used_at_measurement": 0.1,
+    "within_tolerance": false,
+    "median_latency_s": {
+      "llama3.2:3b": 0.112,
+      "llama3.2:1b": 0.099
+    },
+    "median_completion_tokens": {
+      "llama3.2:3b": 3,
+      "llama3.2:1b": 3
+    },
+    "cheaper_per_answer": true,
+    "median_answer_usd": {
+      "llama3.2:3b": 9.9e-07,
+      "llama3.2:1b": 6.03e-07
+    },
+    "faster_per_answer": true,
+    "latency_caveat": "single-request, idle GPU, few-token answers: overhead-dominated and not evidence about behaviour under load",
+    "truncated": {
+      "llama3.2:3b": 0,
+      "llama3.2:1b": 0
+    },
+    "categories": {
+      "factual": {
+        "n": 35,
+        "expensive_correct": 35,
+        "cheap_correct": 31,
+        "expensive_accuracy": 1.0,
+        "cheap_accuracy": 0.8857,
+        "delta": 0.1143
+      },
+      "arithmetic": {
+        "n": 25,
+        "expensive_correct": 19,
+        "cheap_correct": 13,
+        "expensive_accuracy": 0.76,
+        "cheap_accuracy": 0.52,
+        "delta": 0.24
+      },
+      "format": {
+        "n": 25,
+        "expensive_correct": 22,
+        "cheap_correct": 21,
+        "expensive_accuracy": 0.88,
+        "cheap_accuracy": 0.84,
+        "delta": 0.04
+      },
+      "classification": {
+        "n": 30,
+        "expensive_correct": 26,
+        "cheap_correct": 20,
+        "expensive_accuracy": 0.8667,
+        "cheap_accuracy": 0.6667,
+        "delta": 0.2
+      }
+    },
+    "caveat": "One task family, machine-graded, greedy decoding. This is the shed delta on short deterministic-answer tasks and nothing else; it does not transfer to long-form, code or multi-turn workloads.",
+    "max_tokens": 512,
+    "rebuilt_from": "20260801T005937Z.json"
+  },
+  "answers": {
+    "llama3.2:3b": [
+      {
+        "task_id": "fact-01",
+        "category": "factual",
+        "correct": true,
+        "output": "Canberra",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1451
+      },
+      {
+        "task_id": "fact-02",
+        "category": "factual",
+        "correct": true,
+        "output": "Ottawa",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1505
+      },
+      {
+        "task_id": "fact-03",
+        "category": "factual",
+        "correct": true,
+        "output": "Bras\u00edlia.",
+        "completion_tokens": 5,
+        "finish_reason": "stop",
+        "latency_s": 0.1452
+      },
+      {
+        "task_id": "fact-04",
+        "category": "factual",
+        "correct": true,
+        "output": "Ankara",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1189
+      },
+      {
+        "task_id": "fact-05",
+        "category": "factual",
+        "correct": true,
+        "output": "Bern",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1057
+      },
+      {
+        "task_id": "fact-06",
+        "category": "factual",
+        "correct": true,
+        "output": "Wellington",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1168
+      },
+      {
+        "task_id": "fact-07",
+        "category": "factual",
+        "correct": true,
+        "output": "Rabat.",
+        "completion_tokens": 5,
+        "finish_reason": "stop",
+        "latency_s": 0.1375
+      },
+      {
+        "task_id": "fact-08",
+        "category": "factual",
+        "correct": true,
+        "output": "Hanoi",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1246
+      },
+      {
+        "task_id": "fact-09",
+        "category": "factual",
+        "correct": true,
+        "output": "Au",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1063
+      },
+      {
+        "task_id": "fact-10",
+        "category": "factual",
+        "correct": true,
+        "output": "K",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1038
+      },
+      {
+        "task_id": "fact-11",
+        "category": "factual",
+        "correct": true,
+        "output": "Fe",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1041
+      },
+      {
+        "task_id": "fact-12",
+        "category": "factual",
+        "correct": true,
+        "output": "Na",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1149
+      },
+      {
+        "task_id": "fact-13",
+        "category": "factual",
+        "correct": true,
+        "output": "Pb",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1193
+      },
+      {
+        "task_id": "fact-14",
+        "category": "factual",
+        "correct": true,
+        "output": "8",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1084
+      },
+      {
+        "task_id": "fact-15",
+        "category": "factual",
+        "correct": true,
+        "output": "206",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1085
+      },
+      {
+        "task_id": "fact-16",
+        "category": "factual",
+        "correct": true,
+        "output": "6",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1069
+      },
+      {
+        "task_id": "fact-17",
+        "category": "factual",
+        "correct": true,
+        "output": "4",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1047
+      },
+      {
+        "task_id": "fact-18",
+        "category": "factual",
+        "correct": true,
+        "output": "Pacific Ocean",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1197
+      },
+      {
+        "task_id": "fact-19",
+        "category": "factual",
+        "correct": true,
+        "output": "Mercury",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1179
+      },
+      {
+        "task_id": "fact-20",
+        "category": "factual",
+        "correct": true,
+        "output": "Nile River",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1296
+      },
+      {
+        "task_id": "fact-21",
+        "category": "factual",
+        "correct": true,
+        "output": "Carbon dioxide (CO2).",
+        "completion_tokens": 7,
+        "finish_reason": "stop",
+        "latency_s": 0.1637
+      },
+      {
+        "task_id": "fact-22",
+        "category": "factual",
+        "correct": true,
+        "output": "Shakespeare.",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1256
+      },
+      {
+        "task_id": "fact-23",
+        "category": "factual",
+        "correct": true,
+        "output": "Einstein.",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.131
+      },
+      {
+        "task_id": "fact-24",
+        "category": "factual",
+        "correct": true,
+        "output": "Austen",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1404
+      },
+      {
+        "task_id": "fact-25",
+        "category": "factual",
+        "correct": true,
+        "output": "1945",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1128
+      },
+      {
+        "task_id": "fact-26",
+        "category": "factual",
+        "correct": true,
+        "output": "1969",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1236
+      },
+      {
+        "task_id": "fact-27",
+        "category": "factual",
+        "correct": true,
+        "output": "1989",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1171
+      },
+      {
+        "task_id": "fact-28",
+        "category": "factual",
+        "correct": true,
+        "output": "Russia",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1001
+      },
+      {
+        "task_id": "fact-29",
+        "category": "factual",
+        "correct": true,
+        "output": "Vatican City",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1255
+      },
+      {
+        "task_id": "fact-30",
+        "category": "factual",
+        "correct": true,
+        "output": "Mount Everest",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1195
+      },
+      {
+        "task_id": "fact-31",
+        "category": "factual",
+        "correct": true,
+        "output": "Mandarin Chinese",
+        "completion_tokens": 5,
+        "finish_reason": "stop",
+        "latency_s": 0.1382
+      },
+      {
+        "task_id": "fact-32",
+        "category": "factual",
+        "correct": true,
+        "output": "Yen",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1076
+      },
+      {
+        "task_id": "fact-33",
+        "category": "factual",
+        "correct": true,
+        "output": "Z\u0142oty (PLN)",
+        "completion_tokens": 8,
+        "finish_reason": "stop",
+        "latency_s": 0.1652
+      },
+      {
+        "task_id": "fact-34",
+        "category": "factual",
+        "correct": true,
+        "output": "Pancreas",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1259
+      },
+      {
+        "task_id": "fact-35",
+        "category": "factual",
+        "correct": true,
+        "output": "0\u00b0C",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1111
+      },
+      {
+        "task_id": "math-01",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "43",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1068
+      },
+      {
+        "task_id": "math-02",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "45",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0998
+      },
+      {
+        "task_id": "math-03",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "156",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1037
+      },
+      {
+        "task_id": "math-04",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "16",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1033
+      },
+      {
+        "task_id": "math-05",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "60",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1107
+      },
+      {
+        "task_id": "math-06",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "45",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1044
+      },
+      {
+        "task_id": "math-07",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "196",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1031
+      },
+      {
+        "task_id": "math-08",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "13",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1119
+      },
+      {
+        "task_id": "math-09",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "58",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1105
+      },
+      {
+        "task_id": "math-10",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "36",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1042
+      },
+      {
+        "task_id": "math-11",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "32",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1054
+      },
+      {
+        "task_id": "math-12",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "60",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1097
+      },
+      {
+        "task_id": "math-13",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "6",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1152
+      },
+      {
+        "task_id": "math-14",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "210",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1045
+      },
+      {
+        "task_id": "math-15",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "900",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0972
+      },
+      {
+        "task_id": "math-16",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "56",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1017
+      },
+      {
+        "task_id": "math-17",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "563",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1044
+      },
+      {
+        "task_id": "math-18",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "55",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1083
+      },
+      {
+        "task_id": "math-19",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "81",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1077
+      },
+      {
+        "task_id": "math-20",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "63",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1118
+      },
+      {
+        "task_id": "math-21",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "20",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1088
+      },
+      {
+        "task_id": "math-22",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "0.4",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1276
+      },
+      {
+        "task_id": "math-23",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "21",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1019
+      },
+      {
+        "task_id": "math-24",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "To find the end time of the meeting, we need to add 50 minutes to the start time.\n\nStart time: 14:45\nAdd 50 minutes:\n14:45 + 0:50 = 15:35\n\nSo, the meeting ends at 15:35.",
+        "completion_tokens": 60,
+        "finish_reason": "stop",
+        "latency_s": 0.6936
+      },
+      {
+        "task_id": "math-25",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "720",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1052
+      },
+      {
+        "task_id": "fmt-01",
+        "category": "format",
+        "correct": true,
+        "output": "yes",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.11
+      },
+      {
+        "task_id": "fmt-02",
+        "category": "format",
+        "correct": false,
+        "output": "no",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1079
+      },
+      {
+        "task_id": "fmt-03",
+        "category": "format",
+        "correct": true,
+        "output": "no",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1025
+      },
+      {
+        "task_id": "fmt-04",
+        "category": "format",
+        "correct": false,
+        "output": "no",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1107
+      },
+      {
+        "task_id": "fmt-05",
+        "category": "format",
+        "correct": true,
+        "output": "no",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1015
+      },
+      {
+        "task_id": "fmt-06",
+        "category": "format",
+        "correct": true,
+        "output": "no",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1003
+      },
+      {
+        "task_id": "fmt-07",
+        "category": "format",
+        "correct": true,
+        "output": "Yellow",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1038
+      },
+      {
+        "task_id": "fmt-08",
+        "category": "format",
+        "correct": true,
+        "output": "cold",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1018
+      },
+      {
+        "task_id": "fmt-09",
+        "category": "format",
+        "correct": true,
+        "output": "whale",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1131
+      },
+      {
+        "task_id": "fmt-10",
+        "category": "format",
+        "correct": true,
+        "output": "autumn",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1114
+      },
+      {
+        "task_id": "fmt-11",
+        "category": "format",
+        "correct": true,
+        "output": "{\"name\": \"Ada\", \"age\": 36}",
+        "completion_tokens": 13,
+        "finish_reason": "stop",
+        "latency_s": 0.2255
+      },
+      {
+        "task_id": "fmt-12",
+        "category": "format",
+        "correct": true,
+        "output": "{\"city\": \"Lisbon\", \"country\": \"Portugal\"}",
+        "completion_tokens": 16,
+        "finish_reason": "stop",
+        "latency_s": 0.2535
+      },
+      {
+        "task_id": "fmt-13",
+        "category": "format",
+        "correct": true,
+        "output": "{\"result\": 42}",
+        "completion_tokens": 7,
+        "finish_reason": "stop",
+        "latency_s": 0.1548
+      },
+      {
+        "task_id": "fmt-14",
+        "category": "format",
+        "correct": true,
+        "output": "{\"answer\": 42}",
+        "completion_tokens": 7,
+        "finish_reason": "stop",
+        "latency_s": 0.1583
+      },
+      {
+        "task_id": "fmt-15",
+        "category": "format",
+        "correct": true,
+        "output": "{\"is_even\": true}",
+        "completion_tokens": 7,
+        "finish_reason": "stop",
+        "latency_s": 0.1601
+      },
+      {
+        "task_id": "fmt-16",
+        "category": "format",
+        "correct": true,
+        "output": "{\"is_even\": false}",
+        "completion_tokens": 7,
+        "finish_reason": "stop",
+        "latency_s": 0.1539
+      },
+      {
+        "task_id": "fmt-17",
+        "category": "format",
+        "correct": false,
+        "output": "{\n    \"colours\": [\"red\", \"blue\", \"yellow\"]\n}",
+        "completion_tokens": 17,
+        "finish_reason": "stop",
+        "latency_s": 0.2664
+      },
+      {
+        "task_id": "fmt-18",
+        "category": "format",
+        "correct": true,
+        "output": "{\"count\": 365}",
+        "completion_tokens": 7,
+        "finish_reason": "stop",
+        "latency_s": 0.1661
+      },
+      {
+        "task_id": "fmt-19",
+        "category": "format",
+        "correct": true,
+        "output": "{\"symbol\": \"Ag\"}",
+        "completion_tokens": 7,
+        "finish_reason": "stop",
+        "latency_s": 0.1574
+      },
+      {
+        "task_id": "fmt-20",
+        "category": "format",
+        "correct": true,
+        "output": "{\"capital\": \"Oslo\"}",
+        "completion_tokens": 8,
+        "finish_reason": "stop",
+        "latency_s": 0.1645
+      },
+      {
+        "task_id": "fmt-21",
+        "category": "format",
+        "correct": true,
+        "output": "Martin",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1033
+      },
+      {
+        "task_id": "fmt-22",
+        "category": "format",
+        "correct": true,
+        "output": "Copper",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1105
+      },
+      {
+        "task_id": "fmt-23",
+        "category": "format",
+        "correct": true,
+        "output": "South",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1056
+      },
+      {
+        "task_id": "fmt-24",
+        "category": "format",
+        "correct": true,
+        "output": "8",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1028
+      },
+      {
+        "task_id": "fmt-25",
+        "category": "format",
+        "correct": true,
+        "output": "Portuguese",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1278
+      },
+      {
+        "task_id": "cls-01",
+        "category": "classification",
+        "correct": true,
+        "output": "Positive",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1156
+      },
+      {
+        "task_id": "cls-02",
+        "category": "classification",
+        "correct": true,
+        "output": "Negative",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1094
+      },
+      {
+        "task_id": "cls-03",
+        "category": "classification",
+        "correct": true,
+        "output": "Negative",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1117
+      },
+      {
+        "task_id": "cls-04",
+        "category": "classification",
+        "correct": true,
+        "output": "Positive.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1183
+      },
+      {
+        "task_id": "cls-05",
+        "category": "classification",
+        "correct": true,
+        "output": "Negative.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1095
+      },
+      {
+        "task_id": "cls-06",
+        "category": "classification",
+        "correct": true,
+        "output": "Positive.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1105
+      },
+      {
+        "task_id": "cls-07",
+        "category": "classification",
+        "correct": true,
+        "output": "Billing",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1087
+      },
+      {
+        "task_id": "cls-08",
+        "category": "classification",
+        "correct": true,
+        "output": "Technical",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1111
+      },
+      {
+        "task_id": "cls-09",
+        "category": "classification",
+        "correct": true,
+        "output": "Account",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1067
+      },
+      {
+        "task_id": "cls-10",
+        "category": "classification",
+        "correct": false,
+        "output": "Account",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0998
+      },
+      {
+        "task_id": "cls-11",
+        "category": "classification",
+        "correct": false,
+        "output": "Technical",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1071
+      },
+      {
+        "task_id": "cls-12",
+        "category": "classification",
+        "correct": true,
+        "output": "Statement.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1244
+      },
+      {
+        "task_id": "cls-13",
+        "category": "classification",
+        "correct": false,
+        "output": "Statement.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1137
+      },
+      {
+        "task_id": "cls-14",
+        "category": "classification",
+        "correct": true,
+        "output": "German.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1192
+      },
+      {
+        "task_id": "cls-15",
+        "category": "classification",
+        "correct": true,
+        "output": "Spanish.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1217
+      },
+      {
+        "task_id": "cls-16",
+        "category": "classification",
+        "correct": true,
+        "output": "French.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1132
+      },
+      {
+        "task_id": "cls-17",
+        "category": "classification",
+        "correct": true,
+        "output": "Spam.",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1315
+      },
+      {
+        "task_id": "cls-18",
+        "category": "classification",
+        "correct": true,
+        "output": "Legitimate",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1205
+      },
+      {
+        "task_id": "cls-19",
+        "category": "classification",
+        "correct": true,
+        "output": "Politics",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1123
+      },
+      {
+        "task_id": "cls-20",
+        "category": "classification",
+        "correct": true,
+        "output": "Science.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1201
+      },
+      {
+        "task_id": "cls-21",
+        "category": "classification",
+        "correct": true,
+        "output": "Sport.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1285
+      },
+      {
+        "task_id": "cls-22",
+        "category": "classification",
+        "correct": true,
+        "output": "Agreement.",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1206
+      },
+      {
+        "task_id": "cls-23",
+        "category": "classification",
+        "correct": true,
+        "output": "Disagreement.",
+        "completion_tokens": 5,
+        "finish_reason": "stop",
+        "latency_s": 0.1289
+      },
+      {
+        "task_id": "cls-24",
+        "category": "classification",
+        "correct": true,
+        "output": "Informal",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.13
+      },
+      {
+        "task_id": "cls-25",
+        "category": "classification",
+        "correct": true,
+        "output": "Formal",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.121
+      },
+      {
+        "task_id": "cls-26",
+        "category": "classification",
+        "correct": false,
+        "output": "Warning",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1055
+      },
+      {
+        "task_id": "cls-27",
+        "category": "classification",
+        "correct": true,
+        "output": "Warning",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1021
+      },
+      {
+        "task_id": "cls-28",
+        "category": "classification",
+        "correct": true,
+        "output": "Info",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1049
+      },
+      {
+        "task_id": "cls-29",
+        "category": "classification",
+        "correct": true,
+        "output": "modify.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1202
+      },
+      {
+        "task_id": "cls-30",
+        "category": "classification",
+        "correct": true,
+        "output": "read.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.113
+      }
+    ],
+    "llama3.2:1b": [
+      {
+        "task_id": "fact-01",
+        "category": "factual",
+        "correct": true,
+        "output": "Canberra",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1176
+      },
+      {
+        "task_id": "fact-02",
+        "category": "factual",
+        "correct": true,
+        "output": "Ottawa",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1129
+      },
+      {
+        "task_id": "fact-03",
+        "category": "factual",
+        "correct": false,
+        "output": "Rio de Janeiro",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1058
+      },
+      {
+        "task_id": "fact-04",
+        "category": "factual",
+        "correct": true,
+        "output": "Ankara",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1066
+      },
+      {
+        "task_id": "fact-05",
+        "category": "factual",
+        "correct": true,
+        "output": "Bern",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0884
+      },
+      {
+        "task_id": "fact-06",
+        "category": "factual",
+        "correct": false,
+        "output": "Auckland",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1
+      },
+      {
+        "task_id": "fact-07",
+        "category": "factual",
+        "correct": true,
+        "output": "Rabat",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.105
+      },
+      {
+        "task_id": "fact-08",
+        "category": "factual",
+        "correct": true,
+        "output": "Hanoi",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.0985
+      },
+      {
+        "task_id": "fact-09",
+        "category": "factual",
+        "correct": true,
+        "output": "Au",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0983
+      },
+      {
+        "task_id": "fact-10",
+        "category": "factual",
+        "correct": true,
+        "output": "K",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0943
+      },
+      {
+        "task_id": "fact-11",
+        "category": "factual",
+        "correct": true,
+        "output": "Fe",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0914
+      },
+      {
+        "task_id": "fact-12",
+        "category": "factual",
+        "correct": true,
+        "output": "Na",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0954
+      },
+      {
+        "task_id": "fact-13",
+        "category": "factual",
+        "correct": true,
+        "output": "Pb",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1014
+      },
+      {
+        "task_id": "fact-14",
+        "category": "factual",
+        "correct": false,
+        "output": "9",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0937
+      },
+      {
+        "task_id": "fact-15",
+        "category": "factual",
+        "correct": true,
+        "output": "206",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0954
+      },
+      {
+        "task_id": "fact-16",
+        "category": "factual",
+        "correct": true,
+        "output": "6",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0983
+      },
+      {
+        "task_id": "fact-17",
+        "category": "factual",
+        "correct": true,
+        "output": "4",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0965
+      },
+      {
+        "task_id": "fact-18",
+        "category": "factual",
+        "correct": true,
+        "output": "Pacific",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1008
+      },
+      {
+        "task_id": "fact-19",
+        "category": "factual",
+        "correct": true,
+        "output": "Mercury",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1009
+      },
+      {
+        "task_id": "fact-20",
+        "category": "factual",
+        "correct": true,
+        "output": "Nile River.",
+        "completion_tokens": 5,
+        "finish_reason": "stop",
+        "latency_s": 0.1169
+      },
+      {
+        "task_id": "fact-21",
+        "category": "factual",
+        "correct": true,
+        "output": "Carbon dioxide.",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1225
+      },
+      {
+        "task_id": "fact-22",
+        "category": "factual",
+        "correct": true,
+        "output": "Shakespeare",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1005
+      },
+      {
+        "task_id": "fact-23",
+        "category": "factual",
+        "correct": true,
+        "output": "Einstein",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1028
+      },
+      {
+        "task_id": "fact-24",
+        "category": "factual",
+        "correct": false,
+        "output": "Wollstonecraft",
+        "completion_tokens": 5,
+        "finish_reason": "stop",
+        "latency_s": 0.1219
+      },
+      {
+        "task_id": "fact-25",
+        "category": "factual",
+        "correct": true,
+        "output": "1945",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1018
+      },
+      {
+        "task_id": "fact-26",
+        "category": "factual",
+        "correct": true,
+        "output": "1969",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1094
+      },
+      {
+        "task_id": "fact-27",
+        "category": "factual",
+        "correct": true,
+        "output": "1989",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1004
+      },
+      {
+        "task_id": "fact-28",
+        "category": "factual",
+        "correct": true,
+        "output": "Russia",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0922
+      },
+      {
+        "task_id": "fact-29",
+        "category": "factual",
+        "correct": true,
+        "output": "Vatican City",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1216
+      },
+      {
+        "task_id": "fact-30",
+        "category": "factual",
+        "correct": true,
+        "output": "Mount Everest",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.0991
+      },
+      {
+        "task_id": "fact-31",
+        "category": "factual",
+        "correct": true,
+        "output": "Mandarin Chinese",
+        "completion_tokens": 5,
+        "finish_reason": "stop",
+        "latency_s": 0.1095
+      },
+      {
+        "task_id": "fact-32",
+        "category": "factual",
+        "correct": true,
+        "output": "Yen",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1003
+      },
+      {
+        "task_id": "fact-33",
+        "category": "factual",
+        "correct": true,
+        "output": "Z\u0142oty (PLN)",
+        "completion_tokens": 8,
+        "finish_reason": "stop",
+        "latency_s": 0.1286
+      },
+      {
+        "task_id": "fact-34",
+        "category": "factual",
+        "correct": true,
+        "output": "Pancreas",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1156
+      },
+      {
+        "task_id": "fact-35",
+        "category": "factual",
+        "correct": true,
+        "output": "0",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0945
+      },
+      {
+        "task_id": "math-01",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "43",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0965
+      },
+      {
+        "task_id": "math-02",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "45",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0906
+      },
+      {
+        "task_id": "math-03",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "156",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0915
+      },
+      {
+        "task_id": "math-04",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "16",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0922
+      },
+      {
+        "task_id": "math-05",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "12",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0974
+      },
+      {
+        "task_id": "math-06",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "45",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0941
+      },
+      {
+        "task_id": "math-07",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "196",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0926
+      },
+      {
+        "task_id": "math-08",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "12",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0929
+      },
+      {
+        "task_id": "math-09",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "42",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0944
+      },
+      {
+        "task_id": "math-10",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "32",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0915
+      },
+      {
+        "task_id": "math-11",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "$10",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1016
+      },
+      {
+        "task_id": "math-12",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "182",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0957
+      },
+      {
+        "task_id": "math-13",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "$100",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1073
+      },
+      {
+        "task_id": "math-14",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "198",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0975
+      },
+      {
+        "task_id": "math-15",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "840",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0951
+      },
+      {
+        "task_id": "math-16",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "56",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0929
+      },
+      {
+        "task_id": "math-17",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "563",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0937
+      },
+      {
+        "task_id": "math-18",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "11",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0923
+      },
+      {
+        "task_id": "math-19",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "81",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0929
+      },
+      {
+        "task_id": "math-20",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "63",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0944
+      },
+      {
+        "task_id": "math-21",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "63",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0955
+      },
+      {
+        "task_id": "math-22",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "0.4",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1066
+      },
+      {
+        "task_id": "math-23",
+        "category": "arithmetic",
+        "correct": false,
+        "output": "22",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0923
+      },
+      {
+        "task_id": "math-24",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "To find the end time of the meeting, we need to add 50 minutes to the start time.\n\n14:45 + 50 minutes = 15:35\n\nSo, the meeting ends at 15:35.",
+        "completion_tokens": 46,
+        "finish_reason": "stop",
+        "latency_s": 0.4013
+      },
+      {
+        "task_id": "math-25",
+        "category": "arithmetic",
+        "correct": true,
+        "output": "720",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1055
+      },
+      {
+        "task_id": "fmt-01",
+        "category": "format",
+        "correct": true,
+        "output": "yes",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0919
+      },
+      {
+        "task_id": "fmt-02",
+        "category": "format",
+        "correct": true,
+        "output": "yes",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0936
+      },
+      {
+        "task_id": "fmt-03",
+        "category": "format",
+        "correct": true,
+        "output": "no",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.094
+      },
+      {
+        "task_id": "fmt-04",
+        "category": "format",
+        "correct": false,
+        "output": "no",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0951
+      },
+      {
+        "task_id": "fmt-05",
+        "category": "format",
+        "correct": true,
+        "output": "no",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0908
+      },
+      {
+        "task_id": "fmt-06",
+        "category": "format",
+        "correct": true,
+        "output": "no",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0928
+      },
+      {
+        "task_id": "fmt-07",
+        "category": "format",
+        "correct": true,
+        "output": "yellow",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0969
+      },
+      {
+        "task_id": "fmt-08",
+        "category": "format",
+        "correct": true,
+        "output": "cold",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.099
+      },
+      {
+        "task_id": "fmt-09",
+        "category": "format",
+        "correct": false,
+        "output": "Blue whale",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1
+      },
+      {
+        "task_id": "fmt-10",
+        "category": "format",
+        "correct": true,
+        "output": "autumn",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1011
+      },
+      {
+        "task_id": "fmt-11",
+        "category": "format",
+        "correct": true,
+        "output": "{\"name\": \"Ada\", \"age\": 36}",
+        "completion_tokens": 13,
+        "finish_reason": "stop",
+        "latency_s": 0.1733
+      },
+      {
+        "task_id": "fmt-12",
+        "category": "format",
+        "correct": true,
+        "output": "{\"city\": \"Lisbon\", \"country\": \"Portugal\"}",
+        "completion_tokens": 16,
+        "finish_reason": "stop",
+        "latency_s": 0.1943
+      },
+      {
+        "task_id": "fmt-13",
+        "category": "format",
+        "correct": true,
+        "output": "{\"result\":42}",
+        "completion_tokens": 6,
+        "finish_reason": "stop",
+        "latency_s": 0.1155
+      },
+      {
+        "task_id": "fmt-14",
+        "category": "format",
+        "correct": true,
+        "output": "{\"answer\": 42}",
+        "completion_tokens": 7,
+        "finish_reason": "stop",
+        "latency_s": 0.1282
+      },
+      {
+        "task_id": "fmt-15",
+        "category": "format",
+        "correct": true,
+        "output": "{\"is_even\": true}",
+        "completion_tokens": 7,
+        "finish_reason": "stop",
+        "latency_s": 0.1236
+      },
+      {
+        "task_id": "fmt-16",
+        "category": "format",
+        "correct": false,
+        "output": "{\"is_even\": true}",
+        "completion_tokens": 7,
+        "finish_reason": "stop",
+        "latency_s": 0.1275
+      },
+      {
+        "task_id": "fmt-17",
+        "category": "format",
+        "correct": false,
+        "output": "{\"colours\":[\"#ff0000\",\"#00ff00\",\"#0000ff\"]}",
+        "completion_tokens": 21,
+        "finish_reason": "stop",
+        "latency_s": 0.2198
+      },
+      {
+        "task_id": "fmt-18",
+        "category": "format",
+        "correct": true,
+        "output": "{\"count\": 365}",
+        "completion_tokens": 7,
+        "finish_reason": "stop",
+        "latency_s": 0.1298
+      },
+      {
+        "task_id": "fmt-19",
+        "category": "format",
+        "correct": true,
+        "output": "{\"symbol\": \"Ag\"}",
+        "completion_tokens": 7,
+        "finish_reason": "stop",
+        "latency_s": 0.1221
+      },
+      {
+        "task_id": "fmt-20",
+        "category": "format",
+        "correct": true,
+        "output": "{\"capital\": \"Oslo\"}",
+        "completion_tokens": 8,
+        "finish_reason": "stop",
+        "latency_s": 0.1325
+      },
+      {
+        "task_id": "fmt-21",
+        "category": "format",
+        "correct": true,
+        "output": "Martin",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0968
+      },
+      {
+        "task_id": "fmt-22",
+        "category": "format",
+        "correct": true,
+        "output": "copper",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1007
+      },
+      {
+        "task_id": "fmt-23",
+        "category": "format",
+        "correct": true,
+        "output": "south",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.094
+      },
+      {
+        "task_id": "fmt-24",
+        "category": "format",
+        "correct": true,
+        "output": "8",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0974
+      },
+      {
+        "task_id": "fmt-25",
+        "category": "format",
+        "correct": true,
+        "output": "Portuguese",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.107
+      },
+      {
+        "task_id": "cls-01",
+        "category": "classification",
+        "correct": true,
+        "output": "Positive",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.1009
+      },
+      {
+        "task_id": "cls-02",
+        "category": "classification",
+        "correct": true,
+        "output": "Negative",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0948
+      },
+      {
+        "task_id": "cls-03",
+        "category": "classification",
+        "correct": true,
+        "output": "Negative.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1033
+      },
+      {
+        "task_id": "cls-04",
+        "category": "classification",
+        "correct": true,
+        "output": "Positive",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0958
+      },
+      {
+        "task_id": "cls-05",
+        "category": "classification",
+        "correct": true,
+        "output": "Negative",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0975
+      },
+      {
+        "task_id": "cls-06",
+        "category": "classification",
+        "correct": true,
+        "output": "Positive",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0924
+      },
+      {
+        "task_id": "cls-07",
+        "category": "classification",
+        "correct": false,
+        "output": "Technical",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0948
+      },
+      {
+        "task_id": "cls-08",
+        "category": "classification",
+        "correct": true,
+        "output": "Technical",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0909
+      },
+      {
+        "task_id": "cls-09",
+        "category": "classification",
+        "correct": false,
+        "output": "Technical.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1036
+      },
+      {
+        "task_id": "cls-10",
+        "category": "classification",
+        "correct": false,
+        "output": "Technical.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1054
+      },
+      {
+        "task_id": "cls-11",
+        "category": "classification",
+        "correct": false,
+        "output": "Technical",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0972
+      },
+      {
+        "task_id": "cls-12",
+        "category": "classification",
+        "correct": true,
+        "output": "Statement.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.0982
+      },
+      {
+        "task_id": "cls-13",
+        "category": "classification",
+        "correct": true,
+        "output": "Question.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1069
+      },
+      {
+        "task_id": "cls-14",
+        "category": "classification",
+        "correct": true,
+        "output": "German",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0922
+      },
+      {
+        "task_id": "cls-15",
+        "category": "classification",
+        "correct": true,
+        "output": "Spanish",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.0919
+      },
+      {
+        "task_id": "cls-16",
+        "category": "classification",
+        "correct": true,
+        "output": "French",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.089
+      },
+      {
+        "task_id": "cls-17",
+        "category": "classification",
+        "correct": true,
+        "output": "Spam.",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1066
+      },
+      {
+        "task_id": "cls-18",
+        "category": "classification",
+        "correct": false,
+        "output": "Spam.",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1034
+      },
+      {
+        "task_id": "cls-19",
+        "category": "classification",
+        "correct": true,
+        "output": "Politics.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1082
+      },
+      {
+        "task_id": "cls-20",
+        "category": "classification",
+        "correct": true,
+        "output": "Science.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.0967
+      },
+      {
+        "task_id": "cls-21",
+        "category": "classification",
+        "correct": false,
+        "output": "Science.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1092
+      },
+      {
+        "task_id": "cls-22",
+        "category": "classification",
+        "correct": false,
+        "output": "Disagreement.",
+        "completion_tokens": 5,
+        "finish_reason": "stop",
+        "latency_s": 0.1178
+      },
+      {
+        "task_id": "cls-23",
+        "category": "classification",
+        "correct": true,
+        "output": "Disagreement.",
+        "completion_tokens": 5,
+        "finish_reason": "stop",
+        "latency_s": 0.122
+      },
+      {
+        "task_id": "cls-24",
+        "category": "classification",
+        "correct": false,
+        "output": "Formal.",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1103
+      },
+      {
+        "task_id": "cls-25",
+        "category": "classification",
+        "correct": true,
+        "output": "Formal.",
+        "completion_tokens": 4,
+        "finish_reason": "stop",
+        "latency_s": 0.1045
+      },
+      {
+        "task_id": "cls-26",
+        "category": "classification",
+        "correct": true,
+        "output": "Error.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.0961
+      },
+      {
+        "task_id": "cls-27",
+        "category": "classification",
+        "correct": false,
+        "output": "Error.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1001
+      },
+      {
+        "task_id": "cls-28",
+        "category": "classification",
+        "correct": false,
+        "output": "Error.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1038
+      },
+      {
+        "task_id": "cls-29",
+        "category": "classification",
+        "correct": true,
+        "output": "modify.",
+        "completion_tokens": 3,
+        "finish_reason": "stop",
+        "latency_s": 0.1031
+      },
+      {
+        "task_id": "cls-30",
+        "category": "classification",
+        "correct": true,
+        "output": "read",
+        "completion_tokens": 2,
+        "finish_reason": "stop",
+        "latency_s": 0.095
+      }
+    ]
+  }
+}
