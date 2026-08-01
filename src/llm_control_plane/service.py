@@ -1290,10 +1290,10 @@ class GatewayService:
         # has already set this to zero. Recomputing from the replayed usage would
         # charge the tenant for work nobody did -- and because the avoided amount
         # is counted separately, the same money would appear twice in opposite
-        # directions. This line used to run unconditionally; the test that was
-        # meant to catch it asserted zero against `stub-model`, which has no
-        # rate-card entry, so it passed for a model that costs nothing whatever
-        # the code does.
+        # directions. The guard is conditional for that reason, and the test
+        # holding it uses a model that is actually in the rate card: an
+        # assertion that a cache hit costs zero proves nothing against a fixture
+        # that costs zero however the code behaves.
         if not record.cache_hit:
             record.usd_cost = usd_cost(record.model, record.tokens_in, record.tokens_out)
         REQUEST_LATENCY.labels(
