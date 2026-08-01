@@ -48,8 +48,10 @@ fi
 echo "pre-commit: ruff check"
 .venv/bin/ruff check .
 
-# `ruff format` is deliberately not run here. This repo is hand-formatted and
-# the formatter would rewrite nearly every file; see the note in the Makefile.
+# --check, not a rewrite: a hook that edits files mid-commit stages something
+# the author never read. It reports, and `make format` fixes.
+echo "pre-commit: ruff format --check"
+.venv/bin/ruff format --check .
 
 echo "pre-commit: pytest"
 if ! docker compose exec -T postgres pg_isready -U lcp -d lcp >/dev/null 2>&1; then

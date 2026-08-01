@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
-# PreToolUse(Bash) guard for the two prohibitions in this repo that are pure
-# string matches rather than judgement calls.
+# PreToolUse(Bash) guard for the one prohibition in this repo that is a pure
+# string match rather than a judgement call:
 #
-# Both were prose in CLAUDE.md, which means they held only for as long as an
-# agent read and remembered them. These two are worth enforcing because the cost
-# of getting them wrong is not a bad diff:
-#
-#   ruff format             rewrites nearly every file in a repo that has never
-#                           been formatted, burying any real change
 #   docker compose down -v  destroys the Postgres volume holding the decision log
 #                           every published number in the README was read from
+#
+# It is worth enforcing because the cost of getting it wrong is not a bad diff --
+# the data cannot be regenerated. Anything recoverable from git belongs in a
+# convention, not in a guard.
 #
 # Registered in .claude/settings.json. A hook file on its own does nothing.
 #
@@ -25,36 +23,24 @@ tool=$(printf '%s' "$payload" | jq -r '.tool_name // empty')
 command=$(printf '%s' "$payload" | jq -r '.tool_input.command // empty')
 [ -n "$command" ] || exit 0
 
-# Collapse runs of whitespace so "ruff   format" and a line-broken command are
-# matched the same way as the obvious spelling.
-normalised=$(printf '%s' "$command" | tr '\n' ' ' | tr -s '[:space:]' ' ')
-
-# Anchored at a *command* position -- start of line, or after ; && || | ( -- and
-# not merely after a space. Matching anywhere flagged `grep ruff format
-# rules/gate.md`, which is a search, not a formatting run. A guard that blocks
-# reading the rule it enforces gets switched off, and then it guards nothing.
-CMD_START='(^|[;&|(])[[:space:]]*'
-
-if printf '%s' "$normalised" | grep -Eq "${CMD_START}ruff[[:space:]]+format([[:space:]]|$)"; then
-  cat >&2 <<'EOF'
-Blocked: `ruff format` is forbidden in this repository.
-
-This code has never been formatted and is hand-formatted with deliberate line
-grouping; the formatter would rewrite nearly every file. There is no `make
-format` target for this reason. The gate is `ruff check .` only.
-
-See rules/gate.md. If this is genuinely intended, run it outside Claude Code.
-EOF
-  exit 2
-fi
+# One command per line, so each is judged on its own words. Splitting on the
+# separators is what anchors the match at a *command* position: matching across
+# the whole string would flag `grep "docker compose down -v" rules/*.md`, which
+# is a search, not a teardown. A guard that blocks reading the rule it enforces
+# gets switched off -- after which it guards nothing.
+#
+# Runs of horizontal whitespace collapse too, so "docker   compose" is matched
+# the same way as the obvious spelling. Only horizontal: squeezing [:space:]
+# would fold the newlines back into one line and undo the split.
+segments=$(printf '%s' "$command" | tr ';&|()' '\n' | tr -s ' \t' ' ')
 
 # `--volumes` as well as `-v`, and the legacy hyphenated `docker-compose`. The
 # long form is the one a careful person reaches for, so missing it would leave
 # the guard covering only the spelling nobody deliberate uses.
-VOLUME_FLAG='([[:space:]]--volumes([[:space:]]|$)|[[:space:]]-[a-zA-Z]*v([[:space:]]|$))'
+VOLUME_FLAG='( --volumes( |$)| -[a-zA-Z]*v( |$))'
 
-if printf '%s' "$normalised" \
-   | grep -Eq "${CMD_START}docker([[:space:]]+compose|-compose)\b.*[[:space:]]down\b.*${VOLUME_FLAG}"; then
+if printf '%s' "$segments" \
+   | grep -Eq "^ *docker( +compose|-compose)\b.* down\b.*${VOLUME_FLAG}"; then
   cat >&2 <<'EOF'
 Blocked: `docker compose down -v` destroys the Postgres volume.
 

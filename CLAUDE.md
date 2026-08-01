@@ -26,14 +26,15 @@ duplicated between them.
 | `.claude/commands/` | `/gate` runs the commit gate; `/campaign` runs a measurement safely |
 | `.claude/skills/measure/` | How to tell a real measurement from a clean-looking artefact — loads itself when the task matches |
 | `.claude/agents/` | `campaign-auditor` reviews a finished run in its own context |
-| `.claude/hooks/` | `guard-forbidden-commands.sh` blocks `ruff format` and `docker compose down -v` at `PreToolUse` |
+| `.claude/hooks/` | `guard-forbidden-commands.sh` blocks `docker compose down -v` at `PreToolUse` |
 | `CLAUDE.local.md` | Machine-local, gitignored, never committed |
 
-**Two prohibitions are enforced rather than trusted.** `ruff format` would
-rewrite nearly every file here, and `docker compose down -v` destroys the volume
-holding the decision log every published number was read from. Both are pure
-string matches, so a hook settles them instead of hoping an agent remembers —
-registered in `.claude/settings.json`, since a hook file alone does nothing.
+**One prohibition is enforced rather than trusted.** `docker compose down -v`
+destroys the volume holding the decision log every published number was read
+from, and that data cannot be regenerated. It is a pure string match, so a hook
+settles it instead of hoping an agent remembers — registered in
+`.claude/settings.json`, since a hook file alone does nothing. Anything
+recoverable from git stays a convention; a guard is for what git cannot undo.
 
 ## Project overview
 

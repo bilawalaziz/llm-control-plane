@@ -9,8 +9,8 @@ stand*.
 Everything planned is built. The README's *What it does* is the capability list
 and is not repeated here; this file carries only what is still open.
 
-The gate is `make check` — `ruff check .` and the suite, 281 tests. **Never
-`ruff format`**; see `rules/gate.md`.
+The gate is `make check` — `ruff check .`, `ruff format --check .`, and the
+suite, 281 tests. `make format` applies the formatting; see `rules/gate.md`.
 
 Three layers can serve an answer other than the one asked for — the semantic
 cache, semantic coalescing and shedding — and **all three are off by default**.

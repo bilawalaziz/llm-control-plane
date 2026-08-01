@@ -1,10 +1,7 @@
 # Project tasks. `make check` is the gate: it runs exactly what a commit must pass.
 #
-# There is deliberately **no `format` target**. This repo has never been
-# `ruff format`ted -- it is hand-formatted with line grouping chosen to keep
-# related arguments together -- and running the formatter would rewrite nearly
-# every file, burying real changes in reflow. `make lint` checks; nothing here
-# rewrites your source.
+# `make format` rewrites; `make lint` only reports, so the gate never edits your
+# source out from under you.
 
 PY := .venv/bin/python
 RUFF := .venv/bin/ruff
@@ -17,7 +14,7 @@ WARM_MODELS := qwen3.5:0.8b llama3.2:1b
 OLLAMA := http://localhost:11434
 
 .DEFAULT_GOAL := help
-.PHONY: help setup check lint test up down infra warm hooks gpu
+.PHONY: help setup check lint format test up down infra warm hooks gpu
 
 help:  ## Show this help
 	@grep -hE '^[a-z-]+:.*?##' $(MAKEFILE_LIST) \
@@ -39,8 +36,12 @@ hooks:  ## Install the repo's git hooks (idempotent)
 
 check: lint test  ## The commit gate: lint then the full suite
 
-lint:  ## ruff check only. Never ruff format -- see the note at the top.
+lint:  ## ruff check and a formatting check. Reports; never rewrites.
 	$(RUFF) check .
+	$(RUFF) format --check .
+
+format:  ## Apply ruff's formatting
+	$(RUFF) format .
 
 test: infra  ## Full suite. Needs Postgres and Redis up.
 	$(PY) -m pytest -q
