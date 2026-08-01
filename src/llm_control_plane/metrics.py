@@ -127,7 +127,16 @@ QUOTA_REJECTIONS = Counter(
     labelnames=("reason",),
 )
 SHED_EVENTS = Counter(
-    "lcp_shed_events_total", "Requests shed rather than forwarded.", labelnames=("reason",)
+    "lcp_shed_events_total",
+    "Requests answered by a cheaper model than the router would otherwise have "
+    "chosen. Not a rejection: the caller got an answer, from somewhere else.",
+    labelnames=("reason", "from_model", "to_model"),
+)
+SHEDDING_BACKENDS = Gauge(
+    "lcp_shedding_backends",
+    "1 while a backend's traffic is being diverted to a cheaper one. A latch, "
+    "not a threshold crossing: it stays set between the two watermarks.",
+    labelnames=("backend",),
 )
 AUTH_FAILURES = Counter(
     "lcp_auth_failures_total", "Rejected credentials.", labelnames=("reason",)

@@ -54,6 +54,17 @@ TRACE_HEADER = "x-trace-id"
 # wire rather than in a metric only the operator can see.
 CACHE_HEADER = "x-lcp-cache"
 SIMILARITY_HEADER = "x-lcp-cache-similarity"
+# Present only when this answer came from a cheaper model than the one asked
+# for, naming both ends of the substitution and why it happened. Same reasoning
+# as the cache header above and a stronger case for it: a caller comparing two
+# answers from "the same model" has to be able to find out that they were not.
+SHED_HEADER = "x-lcp-shed"
+SHED_REASON_HEADER = "x-lcp-shed-reason"
+# The caller's consent to be answered by a cheaper model when it named one.
+# Opt-in rather than opt-out: a caller that has not heard of this feature has
+# not agreed to it.
+DOWNGRADE_HEADER = "x-lcp-allow-downgrade"
+_TRUTHY = {"1", "true", "yes", "on"}
 
 
 class TraceMiddleware:
@@ -99,6 +110,20 @@ def _quota_headers(admission) -> dict[str, str]:
     if admission is None:
         return {}
     return admission.quota.headers()
+
+
+def _shed_headers(record) -> dict[str, str]:
+    """Absent unless a substitution happened. A downgrade is never silent."""
+    if not record.shed_from:
+        return {}
+    return {
+        SHED_HEADER: f"{record.shed_from}->{record.model}",
+        SHED_REASON_HEADER: record.shed_reason or "",
+    }
+
+
+def _allows_downgrade(headers) -> bool:
+    return (headers.get(DOWNGRADE_HEADER) or "").strip().lower() in _TRUTHY
 
 
 def _decision_for(exc: GatewayError) -> str:
@@ -223,7 +248,10 @@ def create_app(
             # GatewayService.check_rate for why both edges are deliberate.
             rate = await service.check_rate(principal, record)
             service.validate(payload)
-            candidates = service.select_candidates(payload, principal, record)
+            candidates = service.select_candidates(
+                payload, principal, record,
+                allow_downgrade=_allows_downgrade(request.headers),
+            )
             lookup = await service.lookup_cache(principal, record, payload)
             cached = lookup.hit
             admission = None
@@ -302,6 +330,7 @@ def create_app(
                     "cache-control": "no-cache",
                     "x-accel-buffering": "no",  # nginx would otherwise buffer away the TTFT
                     CACHE_HEADER: "miss",
+                    **_shed_headers(record),
                     **_quota_headers(admission),
                     **rate.headers(),
                 },
@@ -326,6 +355,7 @@ def create_app(
             content=body,
             headers={
                 TRACE_HEADER: trace_id, CACHE_HEADER: "miss",
+                **_shed_headers(record),
                 **_quota_headers(admission),
                 **rate.headers(),
             },
