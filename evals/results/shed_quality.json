@@ -1,0 +1,73 @@
+{
+  "generated_at": "2026-08-01T00:18:10+00:00",
+  "task_file": "shed_tasks.json",
+  "expensive_model": "phi3:mini",
+  "cheap_model": "llama3.2:1b",
+  "n": 115,
+  "temperature": 0.0,
+  "expensive_accuracy": 0.9217,
+  "cheap_accuracy": 0.7391,
+  "delta": 0.1826,
+  "delta_ci95_low": 0.0908,
+  "delta_ci95_high": 0.2744,
+  "discordant": {
+    "only_expensive_correct": 25,
+    "only_cheap_correct": 4,
+    "both_correct": 81,
+    "both_wrong": 5
+  },
+  "mcnemar_p": 0.0001,
+  "tolerance_used_at_measurement": 0.1,
+  "within_tolerance": false,
+  "median_latency_s": {
+    "phi3:mini": 0.059,
+    "llama3.2:1b": 0.103
+  },
+  "median_completion_tokens": {
+    "phi3:mini": 4,
+    "llama3.2:1b": 3
+  },
+  "cheaper_per_answer": true,
+  "faster_per_answer": false,
+  "latency_caveat": "single-request, idle GPU, few-token answers: overhead-dominated and not evidence about behaviour under load",
+  "truncated": {
+    "phi3:mini": 0,
+    "llama3.2:1b": 0
+  },
+  "categories": {
+    "factual": {
+      "n": 35,
+      "expensive_correct": 35,
+      "cheap_correct": 31,
+      "expensive_accuracy": 1.0,
+      "cheap_accuracy": 0.8857,
+      "delta": 0.1143
+    },
+    "arithmetic": {
+      "n": 25,
+      "expensive_correct": 23,
+      "cheap_correct": 13,
+      "expensive_accuracy": 0.92,
+      "cheap_accuracy": 0.52,
+      "delta": 0.4
+    },
+    "format": {
+      "n": 25,
+      "expensive_correct": 20,
+      "cheap_correct": 21,
+      "expensive_accuracy": 0.8,
+      "cheap_accuracy": 0.84,
+      "delta": -0.04
+    },
+    "classification": {
+      "n": 30,
+      "expensive_correct": 28,
+      "cheap_correct": 20,
+      "expensive_accuracy": 0.9333,
+      "cheap_accuracy": 0.6667,
+      "delta": 0.2667
+    }
+  },
+  "caveat": "One task family, machine-graded, greedy decoding. This is the shed delta on short deterministic-answer tasks and nothing else; it does not transfer to long-form, code or multi-turn workloads.",
+  "max_tokens": 512
+}

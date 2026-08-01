@@ -392,6 +392,12 @@ def _register_ops(app: FastAPI, settings: Settings) -> None:
                 backend=name,
                 state=breaker.state.value,
                 failures=breaker.consecutive_failures,
+                # Same argument as the state above: shedding is a latch held in
+                # the running controller, and the log can only say that requests
+                # were shed some time ago, not that they are being shed now.
+                shedding=(
+                    service.shedder is not None and service.shedder.is_shedding(name)
+                ),
             )
             for name, breaker in service.breakers.items()
         ]
