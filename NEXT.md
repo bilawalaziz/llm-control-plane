@@ -185,10 +185,10 @@ Use `--rebuild` on an archive to replay a report without spending GPU time.
 One line each, written when found and ticked when fixed. A finding that lives
 only in a session's context is lost when the session ends.
 
-- [ ] `release_slot` awaits Redis inside the streaming teardown, so a client
+- [x] `release_slot` awaits Redis inside the streaming teardown, so a client
       disconnect cancels it and **`finish` never runs**: no decision row, no
       latency metric, and no quota settlement — `service.py:1222`
-- [ ] A disconnected request's quota reservation is therefore never returned;
+- [x] A disconnected request's quota reservation is therefore never returned;
       `schedule_settlement` is cancellation-proof but is called from the code
       that gets skipped
 - [ ] The in-flight counter's TTL is refreshed on every acquire, so an abandoned
