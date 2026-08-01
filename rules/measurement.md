@@ -46,3 +46,11 @@ Warming models before an arm is an account-wide rule — here it is `make warm`.
 - **The locustfile in the cache campaign fires two events per request** (total
   latency and TTFT), so locust's own request count and req/s are exactly **2×**
   the real figures. The gateway's Prometheus counters are authoritative.
+- **A new campaign writes to a new directory.** The single-flight run reused
+  `loadtest/results/cache/` under different arm names, and git recorded the
+  earlier campaign's raw files as deleted — leaving two published tables pointing
+  a reader at output no longer in the tree. Re-running an *existing* arm may
+  overwrite it; a different campaign may not share its directory.
+- **Quote a number by reading it, never by recall** — including when restating
+  one that already exists in another file. The account-wide rule explains why.
+  Anything you publish must name the raw file it came from.

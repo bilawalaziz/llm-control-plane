@@ -110,19 +110,31 @@ Check a recorded gap against the code before working it — entries go stale.
 The repository is configured so an agent working here inherits the same
 constraints a person would: standing rules in `rules/*.md`, commands for the gate
 and for running a campaign safely, a skill covering how to tell a real
-measurement from a clean-looking artefact, two review agents, and one hook.
+measurement from a clean-looking artefact, three review agents, and one hook.
 **[`CLAUDE.md`](../CLAUDE.md) lists what each extension point holds** and is the
 single place that mapping lives.
 
-Two things about it are worth knowing before you rely on them.
+Reviewing the repo is **detect → plan → apply**, and the first two are different
+agents writing different files:
 
-`.claude/agents/` is read **when a session starts**. An agent added during a
-session is not available in that session — which is exactly the "configuration
-that does nothing" case in `rules/smells.md`, arriving from the tool rather than
-from the repo.
+1. `smell-auditor` sweeps the tree — a mechanical pass first (wider ruff
+   selection, link resolution, hand-maintained counts, claims traced back to
+   code), then the judgement pass against `rules/smells.md` — and writes
+   `SMELLS.local.md`.
+2. `remediation-planner` re-verifies each finding against the current tree, drops
+   the ones that no longer hold, and writes `FIXPLAN.local.md`.
+3. Applying is a person's call, from that plan.
 
-`/smell` writes `SMELLS.local.md`, which is gitignored. It reports and does not
-fix: a finding repaired in the same pass is a finding nobody reviewed.
+Both files are gitignored. The split is deliberate: a finding repaired in the
+same pass is a finding nobody reviewed, and an agent that plans its own findings
+grades its own homework.
+
+Two things worth knowing before relying on any of it. `.claude/agents/` is read
+**when a session starts**, so an agent added mid-session is invisible to that
+session — the "configuration that does nothing" case in `rules/smells.md`,
+arriving from the tool rather than the repo. And no definition may carry a
+measured constant: they go stale unwatched, which happened here to a
+decision-log drop rate that a re-run had superseded.
 
 ## Commits and PRs
 

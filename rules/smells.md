@@ -58,6 +58,17 @@ date") is what let each of them through.
 - **Prose standing in for enforcement, or enforcement standing in for prose.** A
   rule that costs data if forgotten deserves a hook. Everything recoverable from
   git is a convention, and putting it in a hook is friction with no payoff.
+- **A measured constant baked into a definition.** `campaign-auditor` carried a
+  decision-log drop rate that a re-run had superseded; the number that replaced
+  it was baked in the same way, in the same edit. A definition is checked in and
+  read months later, and a figure inside one is a hand-maintained count with no
+  owner and no test. Definitions state *how to derive* the number and *which file
+  to read it from*. The same goes for `.claude/commands/` and any skill.
+- **A results directory reused by a later campaign.** The single-flight run wrote
+  into `loadtest/results/cache/` under new arm names, and git recorded the
+  earlier campaign's files as deleted. Two published tables then pointed a reader
+  at output that was no longer in the tree, and nobody noticed for a week. New
+  campaign, new directory.
 
 ## Design
 

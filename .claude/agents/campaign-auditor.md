@@ -26,10 +26,15 @@ the upstream's own call count. Treat the gateway's own counters as a report.
 Where a figure rests only on a counter, say so.
 
 **3. Was the decision log complete for this arm?**
-Check `lcp_decision_log_write_failures_total`. The writer sheds rows under a
-rejection storm — 65% in the in-flight-capped arm, 66% in the quota one — so
+Read `lcp_decision_log_write_failures_total` from that arm's own committed
+`.metrics.txt`, divide by the requests the arm actually made, and cite the file.
+Under a rejection storm the writer sheds a large fraction — enough that
 per-tenant percentiles from a storm arm must come from the client side, not the
 log.
+
+**Derive that rate; never carry one in.** A drop rate written into this
+definition was superseded by a re-run once already, and reporting it would have
+described an arm that no longer exists.
 
 **4. Do the stated numbers match the raw output?**
 Read the raw files under `loadtest/results/` or `evals/results/` and compare them
