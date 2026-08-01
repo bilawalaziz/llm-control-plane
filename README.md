@@ -856,7 +856,7 @@ second Ollama on 11435 belonging to another project; do not point this at it.
 
 ## Status
 
-**Minimum credible: complete.** 259 tests, ruff clean.
+**Minimum credible: complete.** 271 tests, ruff clean.
 
 - [x] Step 1 — committed baseline load test, no gateway in the path
 - [x] Step 2 — streaming gateway + Postgres decision log
