@@ -229,15 +229,18 @@ only in a session's context is lost when the session ends.
   migrate data, and it never drops anything — those still need real tooling. (An
   earlier version of this entry said there was no tooling at all; that has been
   wrong since `f1ba25d`.)
-- **No request coalescing across *distinct* prompts.** Two callers asking the
-  same thing in different words still generate twice; only an identical request
-  hash coalesces. Doing better means treating a paraphrase as the same request
-  before either answer exists, which is the semantic threshold decision made on
-  a live request — and the labelled set says that threshold is not safe. Not a
-  gap to close by building harder.
-  **Concurrent *identical* prompts no longer duplicate the embedding**, which
-  they did until 2026-08-01: the embed happens before the single-flight lock, so
-  8 concurrent misses paid 8 round trips. One call per prepared text now.
+- **Request coalescing across distinct prompts is built and off by default**
+  (`LCP_SEMANTIC_COALESCE_ENABLED`, 2026-08-01). A paraphrase arriving while a
+  near-enough request is generating waits for that answer instead of starting a
+  second generation: measured 2 generations → 1. It is off for the same reason
+  the semantic cache is — it accepts the same false-hit rate on a different
+  corpus, and the labelled set says that threshold is not safe to run hot.
+  What it does **not** do: two paraphrases arriving genuinely simultaneously both
+  find an empty registry and both generate. Best effort by design; closing that
+  means holding a lock across the embedding.
+  **Concurrent *identical* prompts no longer duplicate the embedding** either,
+  which they did until 2026-08-01: the embed happens before the single-flight
+  lock, so 8 concurrent misses paid 8 round trips. One call per prepared text now.
 - **The rate limit relocates a storm's cost** one stage earlier rather than
   removing it. The floor is auth plus one Redis call, and bounding it needs
   something in front of this process.

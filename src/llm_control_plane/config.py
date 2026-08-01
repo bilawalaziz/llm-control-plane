@@ -119,6 +119,22 @@ class Settings(BaseSettings):
     # every entry, so this bounds both lookup cost and the memory each gateway
     # process holds.
     semantic_max_entries: int = 512
+    # Coalesce a request onto a *near* one that is already generating, rather
+    # than only onto an identical one.
+    #
+    # This is the window the semantic cache structurally cannot cover: while the
+    # leader is still generating there is no stored answer, so the index has
+    # nothing to find and every paraphrase arriving in that window goes upstream.
+    # Measured: two concurrent paraphrases produce two generations. On a
+    # serialising GPU each duplicate is ~1 s, which is two orders of magnitude
+    # more than the embedding round trip.
+    #
+    # Off by default, and requires the semantic cache, because it accepts the
+    # *same* false-hit rate on a different corpus. A wrong answer here is a
+    # neighbour's answer served to a request that never had one of its own --
+    # identical in kind to a semantic hit, and marked identically. Turning it on
+    # is a decision about that rate, not a free optimisation.
+    semantic_coalesce_enabled: bool = False
 
     # --- embeddings ----------------------------------------------------------
     # Prompt embeddings, for the semantic cache. Blank base_url means "the same
