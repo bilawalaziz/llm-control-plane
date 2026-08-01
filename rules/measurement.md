@@ -1,0 +1,44 @@
+# Measurement rules — this is the part that is graded
+
+**A change to the request path is not finished until it has been measured**, and
+the measurement goes in the README next to the claim it supports. This is the
+standing consequence of what the repo claims to be; see `CLAUDE.md`.
+
+Warming models before an arm is an account-wide rule — here it is `make warm`.
+
+- **Check the workload can produce the effect before running the campaign.**
+  Before the semantic run, the paraphrase families were measured for
+  within-family similarity: 74% / 61% / 35% of pairs clear 0.90 / 0.93 / 0.95.
+  Without that, zero hits would have been indistinguishable from a workload that
+  could never hit.
+- **Every arm that exists to observe a refusal must assert the refusal
+  happened.** The A3 quota arm ran clean for two campaigns while testing nothing:
+  the tenant settled at 91% of its ceiling, was never refused, and the isolation
+  table was empty while every other table looked normal. **An arm cannot detect
+  its own misconfiguration.** The same defect recurred in the semantic arms —
+  three ran 110 lookups each, hit nothing, and were reported clean because
+  "misses > 0".
+- **Counters are a report, not ground truth.** Store counters are incremented
+  after the write awaits; when those awaits do not survive, Redis has the data
+  and the counter does not. Count keys directly from Redis, from outside the
+  process. That is what caught the lost cache writes and it is the same method
+  that should catch the next one.
+- **Check `lcp_decision_log_write_failures_total` per arm.** Under a rejection
+  storm the writer sheds rows — 46,010 of 104,176 (44%) in one arm. Reading the
+  log at face value there would report a recovery as partial. Use locust's
+  client-side view for any arm with heavy rejections.
+- **Instrument before you campaign.** Gateway overhead took three campaigns and
+  was finally answered by `lcp_stage_duration_seconds`, which never touches the
+  backend's variance. Two of those chased a 4 ms signal through a backend with
+  seconds of noise. Reach for the stage histograms first.
+- **Cost is modelled, never billed.** These are local models; real spend is zero.
+  Rates live in `cost.py` and every published figure says "modelled" next to it.
+  A fabricated cost presented as measured would sink the whole artifact.
+- **A test asserting a cost must use a model that is in the rate card**, and
+  should assert the fixture is priced. `test_a_hit_records_zero_spend` passed for
+  the entire life of a defect because `stub-model` has no `RATE_CARD` entry and
+  costs zero however the code behaves. When an assertion expects zero, check
+  whether zero is also what a broken-but-different system would produce.
+- **The locustfile in the cache campaign fires two events per request** (total
+  latency and TTFT), so locust's own request count and req/s are exactly **2×**
+  the real figures. The gateway's Prometheus counters are authoritative.
