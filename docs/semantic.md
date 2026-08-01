@@ -117,6 +117,37 @@ rate at the default threshold comes from the labelled set, not from here. A
 campaign that mixed them would be measuring two things at once and reporting
 neither well.
 
+**Could this workload have produced a hit at all?** Asked before the campaign
+ran, because a zero result from a corpus whose paraphrases never converge is
+indistinguishable from a broken cache. Eight families, five wordings each, 80
+same-family pairs and 700 cross-family, rendered exactly as the gateway renders
+them — `evals/family_similarity.py`, raw output in
+[`family-similarity/nomic-embed-text.json`](../evals/results/family-similarity/nomic-embed-text.json):
+
+| threshold | same-family pairs clearing it | cross-family pairs clearing it |
+|---|---|---|
+| 0.90 | 73.8% (59/80) | **0%** (0/700) |
+| 0.93 | 61.3% (49/80) | **0%** (0/700) |
+| **0.95** | **35.0% (28/80)** | **0%** (0/700) |
+
+So the workload can produce hits, and at the operating point roughly a third of
+its paraphrase pairs are close enough — which is why the table above shows the
+families collapsing rather than one prompt per answer.
+
+Two things this says that the aggregate hides. **The populations do technically
+overlap**: the lowest same-family pair scores 0.7855 and the highest
+cross-family pair 0.7929, so full separation does not hold. But that crossing
+sits far below any usable threshold — at 0.90 and above, *no* cross-family pair
+clears, and the overlap involves the loosest paraphrases rather than the tightest
+non-matches. And **the per-family spread is wide**: family 5 ("read replica")
+clears 0.95 on 2 of its 10 pairs, family 2 and 4 on 5. An aggregate would have
+hidden a family that never converges, which would depress the campaign's hit rate
+for a reason having nothing to do with the cache.
+
+This check was quoted in the repo's own rules for weeks with **no committed
+script behind it**. The numbers turned out to be right to within a rounding —
+and that was luck, not evidence. Unverifiable is unusable.
+
 #### Two defects this found, both invisible from the outside
 
 **The embedding backend could not tell prompts apart.** `nomic-embed-text` served
