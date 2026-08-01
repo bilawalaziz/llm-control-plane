@@ -3,7 +3,7 @@
 Working state, so the next session resumes cold. Read `CLAUDE.md` first for the
 rules and the environment traps; this file is only *where things stand*.
 
-Last updated 2026-08-01 (step 11).
+Last updated 2026-08-01 (step 11, then cost attribution).
 
 ## Where `main` is
 
@@ -128,6 +128,31 @@ mechanism under load. **That value must not reach a deployment**; it exists so
 the campaign can observe a code path the evidence otherwise keeps closed, and
 the script says so at the top and in its output.
 
+## Cost attribution — fixed, branch `failover-pricing`
+
+`record.model` was seeded from the request and never updated, so a row's cost was
+computed from the model the caller *named* rather than the one that generated the
+tokens. Three paths were wrong and the biggest was not the one that was recorded
+as a known gap:
+
+- **a request that named no model was free.** `model` stayed `""`, `usd_cost("")`
+  is 0.0, so it recorded zero spend and refunded its whole quota reservation. The
+  routing policy exists to serve exactly these requests;
+- **a failed-over request was priced at the tier it failed away from**;
+- **a cache hit was billed as spend** — `finish` recomputed `usd_cost` from the
+  replayed token counts, overwriting the zero `lookup_cache` had set. $2.53e-6 per
+  hit on phi3:mini, counted as spend *and* as cost-avoided.
+
+The cache one had a test asserting `usd_cost == 0.0`. It used `stub-model`, which
+has no rate-card entry and costs zero however the code behaves, so it passed for
+the whole life of the defect. **When a cost assertion uses a fixture model, check
+the fixture is priced** — the test now asserts that too.
+
+`model` now always names what answered; `requested_model` is a new nullable column
+for what was asked. Failover and shedding stay distinguishable: `shed_from` marks
+a deliberate substitution under pressure, `attempts > 1` marks a fallback after a
+break.
+
 ## Next, in order
 
 1. **The noisy-neighbour re-run with shedding available** is the obvious follow
@@ -139,10 +164,8 @@ the script says so at the top and in its output.
 
 ## Known gaps carried forward
 
-- **Failover across tiers still prices at the requested model's rate.** Shedding
-  fixed this for itself by rewriting `record.model`, but a request that fails
-  over from an expensive backend to a cheap one is still costed at the expensive
-  rate. Pre-existing, out of step 11's scope, and now the only path with the bug.
+- **Cost attribution is fixed as of 2026-08-01** — see the section below. The
+  gap recorded here (failover pricing) turned out to be one of three.
 - **`Path("")` is `Path(".")`, which exists.** A blank `LCP_POLICY_FILE` makes
   the loader try to parse the working directory instead of falling back to the
   allow-list. Use a named-but-absent path until this is guarded.
