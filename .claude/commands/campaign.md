@@ -39,9 +39,10 @@ edit between arms means different arms ran different code.
 - **Count effects from outside the process.** Counters are a report, not ground
   truth: they are incremented after the write awaits, so when those awaits do not
   survive, Redis has the data and the counter does not. Read Redis keys directly.
-- **Check `lcp_decision_log_write_failures_total` per arm.** Under a rejection
-  storm the writer sheds rows — 121,880 of 186,382 (65%) in the in-flight-capped
-  arm — and reading the log at face value there reports a recovery as partial.
+- **Check `lcp_decision_log_write_failures_total` per arm**, reading it from that
+  arm's own `.metrics.txt` rather than from memory. Under a rejection storm the
+  writer sheds a large fraction of rows, and reading the log at face value there
+  reports a recovery as partial. Use locust's client-side view instead.
 - **Say what the workload does not contain.** The semantic campaign has no near
   misses, so it measures the benefit and none of the risk. State that next to the
   number rather than leaving a reader to assume otherwise.

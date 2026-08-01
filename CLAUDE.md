@@ -28,7 +28,7 @@ duplicated between them.
 | `rules/*.md` | Standing constraints, `@`-imported above so they always load |
 | `.claude/commands/` | `/gate` runs the commit gate, `/campaign` runs a measurement safely, `/smell` audits the repo |
 | `.claude/skills/measure/` | How to tell a real measurement from a clean-looking artefact — loads itself when the task matches |
-| `.claude/agents/` | `campaign-auditor` reviews a finished run; `smell-auditor` sweeps the tree, both in their own context |
+| `.claude/agents/` | `smell-auditor` detects, `remediation-planner` plans the repairs, `campaign-auditor` judges whether numbers can be trusted — each in its own context |
 | `.claude/hooks/` | `guard-forbidden-commands.sh` blocks `docker compose down -v` at `PreToolUse` |
 | `*.local.md` | Machine-local, gitignored, refused by the pre-commit hook |
 
