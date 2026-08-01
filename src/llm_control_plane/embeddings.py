@@ -48,13 +48,14 @@ answers rather than no answers.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 import time
 
 import httpx
 
-from .metrics import EMBEDDING_FAILURES, EMBEDDING_LATENCY
+from .metrics import EMBEDDING_COALESCED, EMBEDDING_FAILURES, EMBEDDING_LATENCY
 
 log = logging.getLogger(__name__)
 
@@ -131,6 +132,8 @@ class EmbeddingClient:
         # meaning the model was trained to use.
         self.lowercase = lowercase
         self.timeout_s = timeout_s
+        # One in-flight call per prepared text. See embed().
+        self._in_flight: dict[str, asyncio.Task] = {}
         self._client = client or httpx.AsyncClient(
             base_url=self.base_url,
             timeout=httpx.Timeout(connect=2.0, read=timeout_s, write=timeout_s,
@@ -155,13 +158,48 @@ class EmbeddingClient:
 
         Never raises. Every failure path returns None, is counted, and leaves the
         caller to treat the request as a semantic miss.
+
+        **One call per prepared text at a time.** The gateway embeds before it
+        takes the cache's single-flight lock, so the lock coalesced the upstream
+        generation and did nothing about the embedding: measured at 8 concurrent
+        identical misses, one generation and *eight* embedding round trips. On
+        the semantic campaign the embedding is ~95% of what the layer costs, so
+        the duplicates are most of the bill for the requests least likely to
+        benefit -- and they arrive together precisely when the backend is busiest.
+
+        Keyed on the **prepared** text rather than the raw one, so two prompts
+        that differ only in case coalesce when ``lowercase`` is on. That is not
+        an approximation: they are the same string by the time the model sees
+        them, which is the whole reason ``prepare`` exists in one place.
+
+        In-process, like the router's latency window and unlike ``quota.py``.
+        Coalescing through Redis would need a round trip to save a round trip.
+        Several workers therefore each embed once, which is a real limit and the
+        right one to accept here.
         """
         if not text:
             return None
+        prepared = self.prepare(text)
+        existing = self._in_flight.get(prepared)
+        if existing is not None:
+            EMBEDDING_COALESCED.inc()
+            # Shielded: this waiter being cancelled must not cancel the call the
+            # other waiters are also on. The task is not ours to abandon.
+            return await asyncio.shield(existing)
+
+        task = asyncio.create_task(
+            self._embed_prepared(prepared), name=f"embed-{hash(prepared) & 0xffff:04x}"
+        )
+        self._in_flight[prepared] = task
+        task.add_done_callback(lambda _t: self._in_flight.pop(prepared, None))
+        return await asyncio.shield(task)
+
+    async def _embed_prepared(self, prepared: str) -> list[float] | None:
+        """The round trip itself. ``prepared`` has already been through prepare()."""
         started = time.perf_counter()
         try:
             response = await self._client.post(
-                "/api/embed", json={"model": self.model, "input": self.prepare(text)}
+                "/api/embed", json={"model": self.model, "input": prepared}
             )
             if response.status_code >= 400:
                 # A 404 here almost always means the model was never pulled, and

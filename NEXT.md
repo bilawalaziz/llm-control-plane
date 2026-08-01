@@ -185,6 +185,9 @@ Use `--rebuild` on an archive to replay a report without spending GPU time.
 One line each, written when found and ticked when fixed. A finding that lives
 only in a session's context is lost when the session ends.
 
+- [x] `lookup_semantic` embeds **before** `cache.acquire`, so N concurrent
+      identical misses pay N embedding round trips; single-flight coalesces the
+      upstream call and not the embedding — `service.py:640`. Measured 8→1
 - [x] `_add_missing_columns` adds a column without its `NOT NULL` or its
       default, so a **migrated** database's schema differs from a **fresh** one
       — `db.py:246`. Preventive: the live database has no drift today, checked
@@ -226,8 +229,15 @@ only in a session's context is lost when the session ends.
   migrate data, and it never drops anything — those still need real tooling. (An
   earlier version of this entry said there was no tooling at all; that has been
   wrong since `f1ba25d`.)
-- **No request coalescing across distinct prompts** — measured, documented, not
-  fixed.
+- **No request coalescing across *distinct* prompts.** Two callers asking the
+  same thing in different words still generate twice; only an identical request
+  hash coalesces. Doing better means treating a paraphrase as the same request
+  before either answer exists, which is the semantic threshold decision made on
+  a live request — and the labelled set says that threshold is not safe. Not a
+  gap to close by building harder.
+  **Concurrent *identical* prompts no longer duplicate the embedding**, which
+  they did until 2026-08-01: the embed happens before the single-flight lock, so
+  8 concurrent misses paid 8 round trips. One call per prepared text now.
 - **The rate limit relocates a storm's cost** one stage earlier rather than
   removing it. The floor is auth plus one Redis call, and bounding it needs
   something in front of this process.

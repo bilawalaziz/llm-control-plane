@@ -86,6 +86,13 @@ EMBEDDING_LATENCY = Histogram(
     "the two a semantic cache actually costs you.",
     buckets=STAGE_BUCKETS,
 )
+EMBEDDING_COALESCED = Counter(
+    "lcp_embedding_coalesced_total",
+    "Embedding calls that joined one already in flight for the same prepared "
+    "text instead of making their own round trip. Against "
+    "lcp_embedding_duration_seconds_count this is the share of the semantic "
+    "stage's cost that duplicate concurrent prompts were paying twice.",
+)
 EMBEDDING_FAILURES = Counter(
     "lcp_embedding_failures_total",
     "Embedding calls that produced no usable vector. Each one is a semantic "
