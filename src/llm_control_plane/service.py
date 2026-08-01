@@ -43,6 +43,7 @@ from .estimation import effective_max_tokens, estimate_prompt_tokens
 from .hashing import request_hash, variant_hash
 from .metrics import (
     ALL_BACKENDS_OPEN,
+    ANSWERLESS_RESPONSES,
     CACHE_COST_AVOIDED,
     FAILOVER_EXHAUSTED,
     FAILOVERS,
@@ -1304,6 +1305,7 @@ class GatewayService:
         record.tokens_out = outcome.tokens_out
         if outcome.ttft_s is not None:
             record.ttft_ms = outcome.ttft_s * 1000.0
+        _warn_if_answerless(record, outcome)
 
 
 def _sse_error(message: str) -> bytes:
@@ -1314,6 +1316,42 @@ def _sse_error(message: str) -> bytes:
 
 
 __all__ = ["GatewayService", "GatewayError"]
+
+
+def _warn_if_answerless(record: DecisionRecord, outcome: StreamOutcome) -> None:
+    """Notice a 200 that carries no answer, and charge for it honestly.
+
+    A reasoning model emits its preamble in a separate field and only then the
+    content the caller sees. If the output cap is smaller than that preamble the
+    request completes normally -- 200, tokens billed, `finish_reason: "length"` --
+    and `content` is the empty string. Nothing anywhere in the request path is an
+    error, and the caller receives silence.
+
+    This is not hypothetical and it is not exotic. Measured on this host,
+    `qwen3.5:0.8b` -- **the cheap tier this project ships as a default** -- spends
+    134 tokens deciding to say "Paris", and under the default 512-token cap it
+    returns empty content for roughly half of a set of one-line questions. It was
+    found by an eval that reported the model at 0.000 accuracy; the gateway
+    serving it had nothing to say about it at all.
+
+    Deliberately a counter and a log line rather than an error. The upstream did
+    what it was asked and the tokens were really spent, so failing the request
+    would be inventing a fault and refunding a real cost. What the operator needs
+    is to know the cap is wrong for this model, which is a configuration question,
+    not a request outcome.
+    """
+    if not outcome.tokens_out or outcome.text.strip():
+        return
+    ANSWERLESS_RESPONSES.labels(model=record.model or "unknown").inc()
+    log.warning(
+        "backend %s billed %d output tokens for model %r and returned no content "
+        "(finish_reason=%r). The output cap is almost certainly below what this "
+        "model spends before it starts answering -- a reasoning model's preamble "
+        "counts against max_tokens. Raise LCP_MAX_OUTPUT_TOKENS_CAP or route this "
+        "traffic elsewhere; the caller received an empty answer and was charged "
+        "for it.",
+        record.backend, outcome.tokens_out, record.model, outcome.finish_reason,
+    )
 
 
 def load_policy(settings: Settings) -> PolicyEngine | None:
