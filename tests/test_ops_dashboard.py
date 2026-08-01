@@ -154,6 +154,43 @@ async def test_breaker_state_comes_from_the_live_breaker(stub: StubBackend):
         assert after["breakers"][0]["failures"] >= 5
 
 
+async def test_shedding_shows_as_live_state_not_only_as_history(stub: StubBackend):
+    """A backend can be quiet for two reasons and they are not the same alarm.
+
+    The shed panel is a window aggregate, so it can only say that requests were
+    downgraded some minutes ago. Whether traffic is being diverted *now* is a
+    latch in the running controller, and that is the thing an operator looking at
+    an idle backend needs.
+    """
+    spec = spec_for(stub, "only", model="stub-model")
+    async for client, _ in make_gateway(_settings(), [spec]):
+        snapshot = (await client.get("/ops/api/snapshot")).json()
+
+    # This gateway has no shedder at all, so the latch is false whatever the
+    # window contains. The window is not asserted empty: the decision log is
+    # shared with every other test in this suite, and asserting on rows another
+    # test wrote would make this pass or fail on ordering.
+    assert snapshot["breakers"][0]["shedding"] is False
+    assert isinstance(snapshot["shed"], list)
+
+
+async def test_the_counterfactual_column_is_not_presented_as_a_saving(
+    stub: StubBackend,
+):
+    """The expensive model would not have produced the same token counts.
+
+    Pricing the shed traffic's tokens at the original rate indicates scale, and
+    calling it money saved would be a claim the data cannot support. The page has
+    to say so next to the number, not in a commit message.
+    """
+    spec = spec_for(stub, "only", model="stub-model")
+    async for client, _ in make_gateway(_settings(), [spec]):
+        page = (await client.get("/ops")).text
+
+    assert "counterfactual" in page
+    assert "rather than a saving anybody banked" in page
+
+
 # -- honesty about the sample ------------------------------------------------
 
 

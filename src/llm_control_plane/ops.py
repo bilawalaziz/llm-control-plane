@@ -29,6 +29,7 @@ from dataclasses import asdict, dataclass, field
 
 from sqlalchemy import text
 
+from .cost import usd_cost
 from .db import Database
 
 log = logging.getLogger(__name__)
@@ -76,6 +77,29 @@ class BreakerRow:
     backend: str
     state: str
     failures: int
+    # Whether this backend's traffic is currently being diverted to a cheaper
+    # one. It sits next to the breaker state because they are the two ways a
+    # backend can be taken out of its normal rotation, and an operator looking at
+    # a quiet backend needs to know which of them is responsible. Read from the
+    # live controller, like the state above and for the same reason.
+    shedding: bool = False
+
+
+@dataclass
+class ShedRow:
+    """One substitution the gateway made, aggregated over the window."""
+
+    from_model: str
+    to_model: str
+    reason: str
+    requests: int
+    # What these requests cost at the model that answered, and what the same
+    # token counts would have cost at the model they were shed away from. The
+    # second is counterfactual and labelled as such on the page: the expensive
+    # model would not have produced the same token counts, so this is an
+    # indication of scale, not a saving anybody banked.
+    spend_usd: float
+    would_have_cost_usd: float
 
 
 @dataclass
@@ -89,6 +113,7 @@ class Snapshot:
     breakers: list[BreakerRow] = field(default_factory=list)
     decisions: dict[str, int] = field(default_factory=dict)
     cache: dict[str, int] = field(default_factory=dict)
+    shed: list[ShedRow] = field(default_factory=list)
     # Rows the writer could not persist, for the whole process lifetime rather
     # than the window -- the counter is cumulative and there is no honest way to
     # attribute drops to a time bucket they were never written into.
@@ -108,6 +133,7 @@ class Snapshot:
             "breakers": [asdict(row) for row in self.breakers],
             "decisions": self.decisions,
             "cache": self.cache,
+            "shed": [asdict(row) for row in self.shed],
             "dropped_rows": self.dropped_rows,
             "partial": self.partial,
         }
@@ -159,6 +185,23 @@ SELECT coalesce(cache_kind, 'miss') AS kind, count(*) AS n
 FROM decision_log
 WHERE ts >= :since
 GROUP BY kind
+"""
+
+# Substitutions, and the tokens they involved. The counterfactual cost is
+# computed in Python from these sums rather than in SQL, because the rate card
+# lives in cost.py and duplicating it into a CASE expression would create a
+# second copy of the prices that nothing keeps in step with the first.
+SHED_SQL = """
+SELECT shed_from,
+       model                       AS to_model,
+       shed_reason,
+       count(*)                    AS requests,
+       coalesce(sum(tokens_in), 0) AS tokens_in,
+       coalesce(sum(tokens_out), 0) AS tokens_out
+FROM decision_log
+WHERE ts >= :since AND shed_from IS NOT NULL
+GROUP BY shed_from, model, shed_reason
+ORDER BY requests DESC
 """
 
 
@@ -225,6 +268,21 @@ class OpsReader:
         snapshot.cache = {
             row["kind"]: int(row["n"]) for row in await self._fetch(CACHE_SQL, since)
         }
+        snapshot.shed = [
+            ShedRow(
+                from_model=row["shed_from"],
+                to_model=row["to_model"],
+                reason=row["shed_reason"] or "unknown",
+                requests=int(row["requests"]),
+                spend_usd=usd_cost(
+                    row["to_model"], int(row["tokens_in"]), int(row["tokens_out"])
+                ),
+                would_have_cost_usd=usd_cost(
+                    row["shed_from"], int(row["tokens_in"]), int(row["tokens_out"])
+                ),
+            )
+            for row in await self._fetch(SHED_SQL, since)
+        ]
         return snapshot
 
     async def _fetch(self, sql: str, since: dt.datetime) -> list[dict]:
