@@ -6,21 +6,11 @@ stand*.
 
 ## Where `main` is
 
-**All twelve planned steps are complete**, plus the per-tenant concurrency cap
-and rate limit. The gate is `make check` — `ruff check .` and the suite, 281
-tests. **Never `ruff format`**; see `rules/gate.md`.
+Everything planned is built. The README's *What it does* is the capability list
+and is not repeated here; this file carries only what is still open.
 
-| | |
-|---|---|
-| 1–2 | baseline load test with no gateway in the path, then a streaming gateway + Postgres decision log |
-| 3–4 | JWT auth and principals; pre-flight quota admission |
-| 5–6 | three backends with routing; per-backend circuit breakers |
-| 7 | exact-match cache with single-flight |
-| 8 | declarative policy engine, hand-rolled |
-| 9 | ops dashboard, off by default |
-| 10 | semantic cache, threshold measured before it was built |
-| 11 | shed-to-cheaper, gated on a measured delta |
-| 12 | noisy-neighbour isolation experiment |
+The gate is `make check` — `ruff check .` and the suite, 281 tests. **Never
+`ruff format`**; see `rules/gate.md`.
 
 Three layers can serve an answer other than the one asked for — the semantic
 cache, semantic coalescing and shedding — and **all three are off by default**.

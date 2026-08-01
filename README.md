@@ -1,7 +1,9 @@
 # llm-control-plane
 
-An OpenAI-compatible LLM gateway with JWT auth, pre-flight quota admission,
-per-backend circuit breaking and an exact-match cache.
+An OpenAI-compatible LLM gateway: JWT auth with server-side entitlements, a
+declarative policy engine, pre-flight spend admission, per-tenant rate and
+concurrency limits, routing with circuit breaking across local Ollama backends,
+and a response cache that matches exactly or semantically.
 
 **The proxy is not the contribution — the measurement is.** LiteLLM and Portkey
 already exist. What follows is a cost and latency study of what a control plane
@@ -868,24 +870,41 @@ second Ollama on 11435 belonging to another project; do not point this at it.
 
 ---
 
-## Status
+## What it does
 
-**Minimum credible: complete.** 281 tests, ruff clean.
+281 tests, ruff clean. Every capability below is measured somewhere above.
 
-- [x] Step 1 — committed baseline load test, no gateway in the path
-- [x] Step 2 — streaming gateway + Postgres decision log
-- [x] Step 3 — JWT auth and principals
-- [x] Step 4 — pre-flight admission control
-- [x] Step 5 — three backends and routing
-- [x] Step 6 — per-backend circuit breaker
-- [x] Step 7 — exact-match cache, with single-flight
-- [x] Step 12 — noisy-neighbour isolation experiment
-- [x] Per-tenant in-flight concurrency cap
-- [x] Per-tenant request-rate limit
-- [x] Step 8 — declarative policy engine, with delegation that only subtracts
-- [x] Step 9 — ops dashboard, off by default, honest about a partial log
-- [x] Step 10 — semantic cache, with a measured threshold and false-hit rate
-- [x] Step 11 — shed-to-cheaper, gated on a measured delta that refuses it here
+**Who may call what.** JWT auth with entitlements resolved server-side, and a
+declarative policy engine over YAML rules: deny beats allow whatever the order,
+no match is a deny, overlapping allows intersect rather than relax, and a
+malformed file stops the gateway rather than degrading to "no policy".
+Delegation is strictly subtractive, so a forged claim cannot escalate.
+
+**What it may cost.** Pre-flight spend admission — a tiktoken estimate, an atomic
+Redis check-and-reserve, then settlement against real usage. Every request is
+priced at the model that actually answered it.
+
+**How much of the backend one tenant may hold.** A per-tenant in-flight cap and a
+per-tenant request rate limit. These bound different resources and neither
+substitutes for the other; see below.
+
+**Where the request goes.** Routing across three configured Ollama backends by
+`cheapest | fastest | quality`, with a per-backend circuit breaker and failover
+that is only possible before the first byte reaches the client.
+
+**What it can avoid doing twice.** An exact-match cache with single-flight, and a
+semantic cache with a threshold measured before the layer was built. Concurrent
+identical prompts share one embedding round trip; a paraphrase can optionally
+wait for a near-enough answer already generating.
+
+**What it will not do quietly.** Load shedding to a cheaper model, built and
+gated on a measured quality delta — which on this hardware refuses to arm. An
+`/ops` view, off by default because it shows every tenant's spend, which marks
+its own snapshot partial when the decision log has dropped rows.
+
+**Three layers can serve an answer other than the one asked for** — the semantic
+cache, semantic coalescing and shedding — and **all three are off by default**.
+Each is a decision about a measured error rate, not a flag to flip.
 
 **Three limits, three different resources**, and the campaign measures each
 against the others rather than asserting they are complementary: `quota.py`
