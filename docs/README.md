@@ -7,7 +7,7 @@ Two kinds of document: how the gateway is built, and what measuring it found.
 | | |
 |---|---|
 | [architecture.md](architecture.md) | Components, the request path stage by stage, failure semantics, the decision-log schema, the HTTP contract |
-| [design.md](design.md) | Sixteen decisions that could have gone the other way, why each went this way, and what it costs |
+| [design.md](design.md) | The decisions that could have gone the other way, why each went this way, and what it costs |
 | [workflow.md](workflow.md) | Setup, the gate, adding a capability, running a measurement, agent tooling |
 
 ## The campaigns

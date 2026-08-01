@@ -23,8 +23,9 @@ to expose. It carries no authentication of its own: the JWTs here identify
 callers, not operators.
 
 **It says when it is looking at a partial sample.** The decision-log writer sheds
-rows under load — 44% in one measured arm — and it sheds hardest during exactly
-the incidents this page exists for. A non-zero drop count puts a banner at the
+rows under load — **121,880 of 186,382 (65%)** in the in-flight-capped storm arm
+([isolation](isolation.md)) — and it sheds hardest during exactly the incidents
+this page exists for. A non-zero drop count puts a banner at the
 top stating that every number below is a floor rather than a total. Rendering a
 floor as a total would produce confident wrong conclusions, which is worse than
 an obvious gap.

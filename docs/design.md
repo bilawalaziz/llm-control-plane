@@ -87,7 +87,7 @@ queue, `ratelimit.py` bounds its share of the gateway. They are not
 substitutes, and the campaign measured each against the others rather than
 asserting they were complementary:
 
-- a spend ceiling did **not** protect the victim's latency (p95 956 ms → 6314 ms);
+- a spend ceiling did **not** protect the victim's latency (p95 780 ms → 5800 ms);
 - only the in-flight cap recovered it;
 - only the rate limit kept a rejection storm out of the pipeline — and it
   **relocates** that cost rather than removing it.

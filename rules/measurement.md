@@ -7,10 +7,13 @@ standing consequence of what the repo claims to be; see `CLAUDE.md`.
 Warming models before an arm is an account-wide rule — here it is `make warm`.
 
 - **Check the workload can produce the effect before running the campaign.**
-  Before the semantic run, the paraphrase families were measured for
-  within-family similarity: 74% / 61% / 35% of pairs clear 0.90 / 0.93 / 0.95.
-  Without that, zero hits would have been indistinguishable from a workload that
-  could never hit.
+  Without a within-family similarity check on the paraphrase corpus, zero
+  semantic hits would have been indistinguishable from a workload that could
+  never hit. Note the standard this sets for itself: no committed script
+  reproduces that check, so its numbers are **not quotable** — `NEXT.md` carries
+  fixing that. The threshold sweep in `evals/results/threshold-sweep/` is the
+  measurement that *is* backed, and is what [semantic](../docs/semantic.md)
+  reports.
 - **Every arm that exists to observe a refusal must assert the refusal
   happened.** The A3 quota arm ran clean for two campaigns while testing nothing:
   the tenant settled at 91% of its ceiling, was never refused, and the isolation
@@ -24,8 +27,9 @@ Warming models before an arm is an account-wide rule — here it is `make warm`.
   process. That is what caught the lost cache writes and it is the same method
   that should catch the next one.
 - **Check `lcp_decision_log_write_failures_total` per arm.** Under a rejection
-  storm the writer sheds rows — 46,010 of 104,176 (44%) in one arm. Reading the
-  log at face value there would report a recovery as partial. Use locust's
+  storm the writer sheds rows — 121,880 of 186,382 (65%) in the in-flight-capped
+  arm, 66% in the quota one. Reading the log at face value there would report a
+  recovery as partial. Use locust's
   client-side view for any arm with heavy rejections.
 - **Instrument before you campaign.** Gateway overhead took three campaigns and
   was finally answered by `lcp_stage_duration_seconds`, which never touches the

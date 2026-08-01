@@ -27,8 +27,9 @@ Where a figure rests only on a counter, say so.
 
 **3. Was the decision log complete for this arm?**
 Check `lcp_decision_log_write_failures_total`. The writer sheds rows under a
-rejection storm — 44% in one recorded arm — so per-tenant percentiles from a
-storm arm must come from the client side, not the log.
+rejection storm — 65% in the in-flight-capped arm, 66% in the quota one — so
+per-tenant percentiles from a storm arm must come from the client side, not the
+log.
 
 **4. Do the stated numbers match the raw output?**
 Read the raw files under `loadtest/results/` or `evals/results/` and compare them

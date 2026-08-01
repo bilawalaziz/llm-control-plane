@@ -66,6 +66,13 @@ Same ramp, same prompts, same model requested, 6 users, 90 s per arm:
 | off | 241 | 0 | 0 | $0.002942 |
 | on | 155 | 85 | 85 (all latency) | $0.002505 |
 
+Cost is **modelled, never billed** — these are local models and real spend is
+zero. This run predates the 2026-08-01 pricing fix, so both figures are floors
+rather than totals; see
+[Honesty of these numbers](../README.md#honesty-of-these-numbers). The 14.9%
+*ratio* below is the claim, and it survives the correction because both arms
+were priced the same wrong way.
+
 Shedding fired, moved 35% of the traffic, and cut modelled spend **14.9%**. Split
 by whether the request was actually shed, from the decision log:
 
