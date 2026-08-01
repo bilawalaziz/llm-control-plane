@@ -91,6 +91,13 @@ class StubBackend:
         self.retry_after: str | None = None
         # Lets a test produce a truncated generation, which must never be cached.
         self.finish_reason = "stop"
+        # Bills output tokens the content does not account for. A reasoning model
+        # emits its preamble in a separate field and charges for it, so `tokens`
+        # (what the caller sees) and `completion_tokens` (what is billed) come
+        # apart -- and when the cap lands inside the preamble, the caller sees
+        # nothing at all. None means "as many as there are tokens", the ordinary
+        # case.
+        self.billed_completion_tokens: int | None = None
         self.fail_with: Exception | None = None
         # embedding knobs, for the semantic cache. Served from the same stub
         # rather than a second one because the real deployment shares one Ollama
@@ -160,6 +167,12 @@ class StubBackend:
             self._stream(include_usage), media_type="text/event-stream"
         )
 
+    def _billed(self) -> int:
+        """Output tokens charged for, which is not always the number returned."""
+        if self.billed_completion_tokens is None:
+            return len(self.tokens)
+        return self.billed_completion_tokens
+
     def _blocking_body(self) -> dict:
         text = "".join(self.tokens)
         return {
@@ -173,8 +186,8 @@ class StubBackend:
             }],
             "usage": {
                 "prompt_tokens": self.prompt_tokens,
-                "completion_tokens": len(self.tokens),
-                "total_tokens": self.prompt_tokens + len(self.tokens),
+                "completion_tokens": self._billed(),
+                "total_tokens": self.prompt_tokens + self._billed(),
             },
         }
 
@@ -206,8 +219,8 @@ class StubBackend:
                     "model": "stub-model", "choices": [],
                     "usage": {
                         "prompt_tokens": self.prompt_tokens,
-                        "completion_tokens": len(self.tokens),
-                        "total_tokens": self.prompt_tokens + len(self.tokens),
+                        "completion_tokens": self._billed(),
+                        "total_tokens": self.prompt_tokens + self._billed(),
                     },
                 }) + "\n\n"
             ).encode()
