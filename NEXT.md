@@ -185,6 +185,14 @@ Use `--rebuild` on an archive to replay a report without spending GPU time.
 One line each, written when found and ticked when fixed. A finding that lives
 only in a session's context is lost when the session ends.
 
+- [x] `_add_missing_columns` adds a column without its `NOT NULL` or its
+      default, so a **migrated** database's schema differs from a **fresh** one
+      — `db.py:246`. Preventive: the live database has no drift today, checked
+      column by column
+- [x] The suite only ever builds fresh databases, so no test can see that drift;
+      `_add_missing_columns` has no test at all
+- [x] The gaps list below claimed `decision_log` has no migration tooling —
+      stale since `f1ba25d`, which added exactly that
 - [x] `release_slot` awaits Redis inside the streaming teardown, so a client
       disconnect cancels it and **`finish` never runs**: no decision row, no
       latency metric, and no quota settlement — `service.py:1222`
@@ -212,9 +220,12 @@ only in a session's context is lost when the session ends.
   normalised to absent; a path that is set but is not a file is fatal. The
   workaround (use a named-but-absent path) is no longer needed.
 
-- **`decision_log` has no migration tooling.** A new column needs a manual
-  `ALTER TABLE … ADD COLUMN IF NOT EXISTS` on any existing database; `attempts`
-  needed it once already.
+- **`decision_log` gets additive migration only.** `Database._add_missing_columns`
+  adds declared-but-absent columns at startup, with their `NOT NULL` and their
+  default, backfilling rows that are already there. It cannot rename, retype or
+  migrate data, and it never drops anything — those still need real tooling. (An
+  earlier version of this entry said there was no tooling at all; that has been
+  wrong since `f1ba25d`.)
 - **No request coalescing across distinct prompts** — measured, documented, not
   fixed.
 - **The rate limit relocates a storm's cost** one stage earlier rather than
