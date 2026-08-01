@@ -13,3 +13,7 @@ htmlcov/
 loadtest/results/**/*.html
 loadtest/results/**/gateway.log
 config/principals.json
+
+# Local, machine-specific agent instructions: commit identity and anything else
+# that belongs to this machine rather than to the project.
+CLAUDE.local.md
