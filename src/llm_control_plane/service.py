@@ -578,11 +578,9 @@ class GatewayService:
 
         record.shed_from = head.model
         record.shed_reason = reason.value
-        # `model` becomes what was actually served. Cost, quota settlement and
-        # the ops percentiles are all computed from it, and leaving the
-        # requested model here would price a shed request at the rate of the
-        # model it was shed away from -- which would make spend shedding save
-        # nothing at all in the one place anybody would look to check.
+        # Dispatch sets this too, on every attempt. It is set here as well
+        # because a streaming response's headers are built before the generator
+        # runs, and `x-lcp-shed` names both ends of the substitution.
         record.model = target.model
         record.routing_rule = f"{record.routing_rule}|shed:{reason.value}"[:128]
         SHED_EVENTS.labels(
@@ -664,6 +662,11 @@ class GatewayService:
             record.cache_kind = kind or "exact"
             record.similarity = similarity
             record.backend = hit.backend
+            # The model whose answer is being replayed, which is not necessarily
+            # the one this request would have reached. Without it a hit on a
+            # request that named no model logs an empty model and disappears from
+            # the per-model panel.
+            record.model = hit.model or record.model
             record.decision = "cache_hit"
             record.status_code = 200
             record.tokens_in = hit.tokens_in
@@ -1077,9 +1080,14 @@ class GatewayService:
     # -- lifecycle ------------------------------------------------------------
 
     def begin(self, trace_id: str, payload: dict) -> DecisionRecord:
+        requested = str(payload.get("model") or "") or None
         return DecisionRecord(
             trace_id=trace_id,
-            model=str(payload.get("model") or ""),
+            # Seeded from the request so a row finalised before dispatch -- a
+            # denial, a cache hit -- still names a model. Dispatch overwrites it
+            # with the backend that actually answered.
+            model=requested or "",
+            requested_model=requested,
             request_hash=request_hash(payload),
             variant=variant_hash(payload),
         )
@@ -1095,7 +1103,16 @@ class GatewayService:
         point.
         """
         record.latency_ms = (time.perf_counter() - started) * 1000.0
-        record.usd_cost = usd_cost(record.model, record.tokens_in, record.tokens_out)
+        # A cache hit generated no tokens, so it cost nothing, and lookup_cache
+        # has already set this to zero. Recomputing from the replayed usage would
+        # charge the tenant for work nobody did -- and because the avoided amount
+        # is counted separately, the same money would appear twice in opposite
+        # directions. This line used to run unconditionally; the test that was
+        # meant to catch it asserted zero against `stub-model`, which has no
+        # rate-card entry, so it passed for a model that costs nothing whatever
+        # the code does.
+        if not record.cache_hit:
+            record.usd_cost = usd_cost(record.model, record.tokens_in, record.tokens_out)
         REQUEST_LATENCY.labels(
             backend=record.backend or "none", outcome=record.decision
         ).observe(record.latency_ms / 1000.0)
@@ -1135,6 +1152,10 @@ class GatewayService:
             while True:
                 outcome = StreamOutcome()
                 record.backend = spec.name
+                # Both, on every attempt. Failover can cross tiers, and a row
+                # that named the backend but kept the requested model priced the
+                # answer at the rate of a model that never ran.
+                record.model = spec.model
                 ROUTED.labels(backend=spec.name).inc()
                 upstream_started = time.perf_counter()
                 failure_kind: str | None = None
@@ -1230,6 +1251,7 @@ class GatewayService:
         for index, spec in enumerate(candidates):
             outcome = StreamOutcome()
             record.backend = spec.name
+            record.model = spec.model
             record.attempts = index + 1
             ROUTED.labels(backend=spec.name).inc()
             upstream_started = time.perf_counter()
