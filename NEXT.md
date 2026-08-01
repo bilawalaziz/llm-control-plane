@@ -153,14 +153,32 @@ for what was asked. Failover and shedding stay distinguishable: `shed_from` mark
 a deliberate substitution under pressure, `attempts > 1` marks a fallback after a
 break.
 
+## Three shed candidates, none of them viable — and that is the finding
+
+    llama3.2:1b -> qwen3.5:0.8b   disqualified: empty answers under the cap
+    phi3:mini   -> llama3.2:1b    +0.183  95% CI [+0.091, +0.274]
+    llama3.2:3b -> llama3.2:1b    +0.148  95% CI [+0.066, +0.230]
+
+Against a 10-point tolerance fixed before any of them ran. **The cheap side is
+the anchor**: `llama3.2:1b` sits at 0.739 and every partner that fits this GPU
+beats it by more than the tolerance allows. Arithmetic is the recurring hole —
+0.520, against 0.760 even for the same-family 3B.
+
+The conclusion is not "keep hunting". At this parameter scale the quality step
+between adjacent tiers is larger than any tolerance worth shipping, so shedding
+between them cannot be made safe by picking a different pair. It becomes viable
+when the expensive side is large enough that a small model is a *near* substitute
+rather than a different capability — which this 8 GB card cannot hold two of.
+
+Use `--rebuild` on an archive to replay a report without spending GPU time.
+
 ## Next, in order
 
-1. **The noisy-neighbour re-run with shedding available** is the obvious follow
-   on, but only once a shed target passes the gate on this hardware. Nothing
-   currently does.
-2. **A shed target worth having.** Both candidates failed for different reasons.
-   A non-reasoning model between 1B and 3.8B would be the thing to measure next;
-   the eval takes one command and about fifteen minutes.
+1. **Nothing is blocking.** The plan's steps 1–12 are complete and the known
+   gaps below are the remaining work, in no forced order.
+2. **The noisy-neighbour re-run with shedding available** needs a shed target
+   that passes, and per the section above that is a hardware question rather
+   than a search problem.
 
 ## Known gaps carried forward
 
