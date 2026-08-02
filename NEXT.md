@@ -50,7 +50,7 @@ only in a session's context is lost when the session ends.
       `/api/snapshot` — not a route. `tests/test_ops_dashboard.py` asks for
       `/ops/api/snapshot` directly and the page test only greps the HTML, so the
       suite is green either way.
-- [ ] `ops.py`'s module docstring still quotes the superseded decision-log drop
+- [x] `ops.py`'s module docstring still quotes the superseded decision-log drop
       rate (46,010 of 104,176, 44%); `docs/ops.md` says 121,880 of 186,382 (65%).
       The sweep that fixed this covered the docs and three rule files and missed
       the source. It should cite `docs/ops.md`, not carry a second copy.
@@ -78,6 +78,23 @@ only in a session's context is lost when the session ends.
       effort" in terms that read as far more pessimistic than the measurement:
       at 0 ms designed spread it absorbed **10 of 35, more than at any wider
       spread**. The pairwise race is real; the aggregate claim was not.
+- [x] `scripts/merge-pr.sh` read the repo slug with `([^/]+/[^/]+?)(\.git)?$`.
+      ERE has no lazy quantifier — `+?` is "one or more, optionally", still
+      greedy — so the slug came out `owner/repo.git` and **every merge 404'd**.
+      Stripping `.git` in its own expression fixes it; the guard now rejects any
+      slug without a `/` instead of accepting a non-empty string.
+- [x] `tests/test_ops_dashboard.py`'s module docstring carried the same
+      superseded 44% drop rate as `ops.py` — the sweep that fixed the docs and
+      three rule files missed both. Neither should hold a second copy.
+- [x] `rules/gate.md` stated the suite size as a hand-maintained count (281
+      tests), which is the "number maintained by hand" smell the same rule set
+      lists. It now says how to get the figure instead of carrying one.
+- [x] Four rules were prose with no enforcement, all of them mechanically
+      decidable: hooks registered in `.claude/settings.json`, `capture_env.sh`
+      called with both arguments and without `|| true`, documents citing results
+      that exist, and load-tested models being priced in `RATE_CARD`.
+      `tests/test_repo_hygiene.py` now holds them, and the paragraphs describing
+      them came out of the always-loaded rule files.
 
 ## Known limits
 

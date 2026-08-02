@@ -20,9 +20,10 @@ before: two described defects that had already been fixed.
   effort by design — closing it means holding a lock across the embedding.
   Concurrent *identical* prompts share one embedding round trip.
 - **A rate limit inside the process relocates work rather than removing it.**
-  99.6% fewer requests reach policy/cache/admission, but total gateway stage time
-  fell only 6% — the limiter's own Redis round trip absorbs it. Bounding the
-  floor needs something in front of this process.
+  Far fewer requests reach policy/cache/admission, and total gateway stage time
+  barely moves — the limiter's own Redis round trip absorbs it. Both figures are
+  in [isolation](../docs/isolation.md). Bounding the floor needs something in
+  front of this process.
 - **The in-flight counter's TTL saves an idle tenant, not a busy one.** It is
   refreshed on every acquire, so a tenant still sending traffic renews the key
   holding its own leaked slot. Deliberate, and pinned by a test.

@@ -5,7 +5,9 @@ make format       # ruff format . -- run it before the gate, not during
 make check        # ruff check . && ruff format --check . && pytest
 ```
 
-The suite is 281 tests, ~120s, and needs Postgres and Redis up.
+The suite takes ~2 minutes and needs Postgres and Redis up. Its size is whatever
+`make test` reports — a count written here is a hand-maintained number that goes
+stale on the next test added, which is a smell this repo lists.
 
 There is **no `.github/workflows/` in this repo**, so that is the whole gate.
 `.githooks/pre-commit` runs it before every commit — `make setup` points
