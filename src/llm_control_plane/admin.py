@@ -99,6 +99,22 @@ class AdminUnavailable(Exception):
     """A write attempted on a deployment that has not been given a token."""
 
 
+class AdminReloadFailed(Exception):
+    """The files were written and the process could not load them back.
+
+    Its own type because it is the one failure here that cannot be undone by
+    refusing. The previous objects are still bound and still deciding traffic, so
+    the process is *running* fine -- and the tree no longer describes it. Saying
+    "500" and nothing else would leave an operator believing the change did not
+    land, when it landed everywhere except in memory.
+    """
+
+    def __init__(self, applied: list[Applied], cause: Exception) -> None:
+        super().__init__(str(cause))
+        self.applied = applied
+        self.cause = cause
+
+
 # -- reading what is there ---------------------------------------------------
 
 
@@ -675,7 +691,15 @@ def apply(
         applied.append(Applied(kind=kind, path=str(path), backup=backup))
         log.info("admin: wrote %s (backup: %s)", path, backup or "none, the file was new")
 
-    reload_from_disk(settings, service)
+    try:
+        reload_from_disk(settings, service)
+    except Exception as exc:
+        # The files are already written. Refusing cannot un-write them, so the
+        # only honest move is to say exactly that: the tree changed, the process
+        # did not, and the two now disagree until somebody restarts it or fixes
+        # the file. The old objects are still bound and still deciding traffic.
+        log.exception("admin: wrote %s but could not load it back", [a.path for a in applied])
+        raise AdminReloadFailed(applied, exc) from exc
     return proposal, applied
 
 
