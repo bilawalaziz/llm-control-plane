@@ -36,8 +36,12 @@ fi
 #
 # Deletions are excluded (--diff-filter=ACM) so that removing one from the index
 # is still possible.
+#
+# .claude/prompts/ is the same kind of file for the same reason -- a record of
+# how this working copy was worked on rather than of what the project is -- so it
+# is guarded here too rather than trusted to the ignore rule alone.
 staged_local=$(git diff --cached --name-only --diff-filter=ACM \
-               | grep -E '(^|/)[^/]+\.local\.md$' || true)
+               | grep -E '(^|/)[^/]+\.local\.md$|(^|/)\.claude/prompts/' || true)
 if [[ -n "$staged_local" ]]; then
   echo "pre-commit: refusing to commit a machine-local file:" >&2
   echo "$staged_local" | sed 's/^/  /' >&2
