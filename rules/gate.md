@@ -13,6 +13,12 @@ There is **no `.github/workflows/` in this repo**, so that is the whole gate.
 **refuses to run rather than skipping** when Postgres or Redis is down, so a
 green commit always means the suite actually ran.
 
+**Merging runs this same gate twice**, through `make merge PR=<n>` — once on the
+branch and once on the updated base, because a base that moved underneath a
+branch is exactly what a branch-only run cannot see. The checks around it, and
+why none of them is optional, are the account-wide `~/.claude/rules/pr-merge.md`;
+`scripts/merge-pr.sh` is the implementation. Never run its steps by hand.
+
 `.githooks/commit-msg` is where the account-wide `Co-Authored-By: Claude`
 prohibition is actually enforced; it also rejects empty and contentless subjects.
 
