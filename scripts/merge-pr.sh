@@ -70,8 +70,15 @@ PATTERNS="${LOCAL_PATTERNS:-(^|/)[^/]+\.local\.md\$|(^|/)\.claude/prompts/|(^|/)
 
 command -v gh >/dev/null || die "gh is not installed"
 REMOTE_URL="$(git remote get-url origin 2>/dev/null)" || die "no 'origin' remote"
-SLUG="$(printf '%s' "$REMOTE_URL" | sed -E 's#^.*[:/]([^/]+/[^/]+?)(\.git)?$#\1#')"
-[ -n "$SLUG" ] || die "could not read owner/repo from $REMOTE_URL"
+# Strip `.git` in its own expression rather than as an optional group. ERE has no
+# lazy quantifier -- `[^/]+?` reads as "one or more, optionally", still greedy --
+# so the one-expression version silently yielded `owner/repo.git` and every merge
+# 404'd. Handles scp, https and ssh:// forms.
+SLUG="$(printf '%s' "$REMOTE_URL" | sed -E 's#\.git$##; s#^.*[:/]([^/]+/[^/]+)$#\1#')"
+case "$SLUG" in
+  */*) : ;;
+  *) die "could not read owner/repo from $REMOTE_URL (got '$SLUG')" ;;
+esac
 
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 if [ -z "$PR" ]; then
