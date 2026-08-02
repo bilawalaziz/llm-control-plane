@@ -39,6 +39,45 @@ only in a session's context is lost when the session ends.
       committed script**. `evals/family_similarity.py` now reproduces it —
       73.8% / 61.3% / 35.0%, with the cross-family population the original never
       reported.
+- [x] A locust task overridden in a subclass **without `@task`** silently runs
+      the parent's: `tasks[0]` holds the parent function object, so the first
+      coalescing run measured a random-prompt tight loop (79,304 requests for an
+      expected 35) and still printed a clean table. `StreamingChatUser.pick_prompt`
+      is the hook to override instead, and `run_coalesce.sh` now asserts its own
+      request count.
+- [ ] The ops page has never worked in a browser. `ops_page.py` fetches
+      `"api/snapshot"` **relative**, which from `/ops` resolves to
+      `/api/snapshot` — not a route. `tests/test_ops_dashboard.py` asks for
+      `/ops/api/snapshot` directly and the page test only greps the HTML, so the
+      suite is green either way.
+- [ ] `ops.py`'s module docstring still quotes the superseded decision-log drop
+      rate (46,010 of 104,176, 44%); `docs/ops.md` says 121,880 of 186,382 (65%).
+      The sweep that fixed this covered the docs and three rule files and missed
+      the source. It should cite `docs/ops.md`, not carry a second copy.
+- [x] `summarize_coalesce.py` counted a cache hit as a refusal: the predicate was
+      `decision <> 'allow'` and a served-from-cache row is `cache_hit`. Every arm
+      of a clean run was flagged "not measuring what they claim", the count being
+      exactly `coalesced + semantic hits`. It cried wolf on every run, which is
+      how a real refusal would get read as noise.
+- [x] The coalescing campaign ran **one control, at the middle spread**, on the
+      stated ground that "generations with coalescing off do not depend on arrival
+      timing". They do: the control took 11 semantic cache hits out of 35, and
+      which paraphrases hit depends entirely on whether the leader stored its
+      answer before the next arrival. Now a control at every spread, each treated
+      arm compared only against the one sharing its timing.
+- [x] **`capture_env.sh` was called wrongly by two runners and failed silently in
+      both.** It takes `<label> <output-file>`; `run_coalesce.sh` passed one
+      argument and `run_noisy.sh` passed none, both with `|| true`. Both fixed,
+      and the coalescing campaign now captures per arm.
+- [ ] All six committed `loadtest/results/noisy/*.env.txt` contain only that bash
+      usage error instead of GPU residency and clocks. The noisy campaign is where
+      the README's victim p95 780 → 5800 ms comes from, so its headline numbers
+      have no machine state recorded beside them. **Not recoverable without
+      re-running that campaign** — listed as a documented gap, not a pending fix.
+- [x] The README and `docs/design.md` called cross-prompt coalescing "best
+      effort" in terms that read as far more pessimistic than the measurement:
+      at 0 ms designed spread it absorbed **10 of 35, more than at any wider
+      spread**. The pairwise race is real; the aggregate claim was not.
 
 ## Known limits
 
@@ -58,11 +97,15 @@ so a fourth candidate will not change it.
 
 1. **Nothing is blocking.** The limits above are the remaining work, in no
    forced order, and several are hardware questions rather than code ones.
-2. **The noisy-neighbour re-run with shedding available** needs a shed target
-   that passes, which this 8 GB card cannot supply.
-3. **A campaign for semantic coalescing.** The published semantic table is one
-   user per prompt, so it can neither show nor refute the feature; measuring it
-   needs a workload with concurrent paraphrases.
+2. **The operator surface.** The `/ops` page is a single flat cross-tenant table
+   with a fetch bug that means it has never worked in a browser, and there is no
+   way to change a rule without restarting the process. Planned in three parts: a
+   per-tenant drill-down, an admin surface that validates a config change and
+   shows its blast radius before writing the file, and an MCP server over that
+   same API. See `~/.claude/plans/steady-dancing-zebra.md`.
+3. **The noisy-neighbour re-run with shedding available** needs a shed target
+   that passes, which this 8 GB card cannot supply. A re-run would also replace
+   that campaign's six empty environment captures.
 4. **Re-run `evals.family_similarity` against a cased embedding model.** The
    same-family and cross-family populations overlap at the bottom (0.7855 against
    0.7929) on `nomic-embed-text`; whether that is the corpus or the model is

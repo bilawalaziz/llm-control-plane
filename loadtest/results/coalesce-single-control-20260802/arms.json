@@ -1,0 +1,5 @@
+[
+{"name":"off","coalescing":false,"stagger_ms":250,"started_at":"2026-08-02T08:38:18.753820268Z","ended_at":"2026-08-02T08:39:55.146879285Z"},
+{"name":"on-000","coalescing":true,"stagger_ms":0,"started_at":"2026-08-02T08:39:56.736324158Z","ended_at":"2026-08-02T08:41:33.91799667Z"},
+{"name":"on-250","coalescing":true,"stagger_ms":250,"started_at":"2026-08-02T08:41:34.681457493Z","ended_at":"2026-08-02T08:43:11.23439701Z"},
+{"name":"on-500","coalescing":true,"stagger_ms":500,"started_at":"2026-08-02T08:43:12.557912654Z","ended_at":"2026-08-02T08:44:48.908891012Z"}]
