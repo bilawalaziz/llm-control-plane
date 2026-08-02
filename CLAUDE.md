@@ -22,7 +22,8 @@ audit's findings. `.claude/prompts/` is local for the same reason.
 ## How this repo is configured for agents
 
 Each extension point holds the kind of thing it is actually for, and nothing is
-duplicated between them.
+duplicated between them. Which layer a rule belongs at is the account-wide rule;
+this is where each one landed here.
 
 | | |
 |---|---|
@@ -36,24 +37,18 @@ duplicated between them.
 | `.claude/prompts/` | What each subagent was asked and what came back — see `rules/delegation.md` |
 | `*.local.md` | Machine-local, gitignored, refused by the pre-commit hook |
 
-**Put every rule at the cheapest layer that can decide it.** A rule stated in
-`rules/*.md` is paid for in tokens at the start of every session and enforced in
-none of them; the same rule as an assertion costs nothing until it fires. So:
+**One prohibition is a hook rather than a rule.** `docker compose down -v`
+destroys the volume holding the decision log every published number was read
+from, and that data cannot be regenerated. It is a pure string match, so
+`guard-forbidden-commands.sh` settles it — registered in `.claude/settings.json`,
+since a hook file alone does nothing. Anything git can undo stays a convention.
 
-- **A hook** for what git cannot undo. `docker compose down -v` destroys the
-  volume holding the decision log every published number was read from. It is a
-  pure string match, so `guard-forbidden-commands.sh` settles it instead of hoping
-  an agent remembers — registered in `.claude/settings.json`, since a hook file
-  alone does nothing.
-- **A test** for anything else mechanically decidable —
-  `tests/test_repo_hygiene.py`, which runs in `make check` like any other test and
-  adds ~2s because it only reads files. Each check carries, in its docstring, the
-  incident that used to be a paragraph in `rules/`.
-- **A rule file** only for what needs judgement. That is what is left there, and
-  what should stay.
-
-Anything recoverable from git stays a convention; a guard is for what git cannot
-undo.
+**Everything else mechanically decidable is a test**, in
+`tests/test_repo_hygiene.py`: hooks that are actually registered, environment
+captures that hold machine state, documents citing results still in the tree,
+load-tested models being priced, and no rule file quoting a figure without naming
+its source. It reads files only, so it costs ~2s in `make check`, and each check's
+docstring carries the incident that used to be a paragraph in `rules/`.
 
 ## Project overview
 

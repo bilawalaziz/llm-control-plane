@@ -44,10 +44,5 @@ first is `make warm`.
   that already exists in another file. Anything published names the raw file it
   came from.
 
-**What is checked rather than trusted** is in `tests/test_repo_hygiene.py`: that
-no document cites a results path missing from the tree, that every load-tested
-model is priced in `RATE_CARD`, that environment captures hold machine state
-rather than a usage message, and that nothing in this directory quotes a figure
-without naming its source. Each replaced a paragraph that used to be here, and
-the defect each one prevents is written in its docstring — read once, when it
-fires, instead of every session.
+The mechanically checkable half of these lives in `tests/test_repo_hygiene.py`,
+one docstring per incident.
