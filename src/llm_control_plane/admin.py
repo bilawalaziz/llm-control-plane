@@ -228,13 +228,22 @@ class Verdict:
 
 
 def verdict(
-    settings: Settings, policy: PolicyEngine | None, principal: Principal, model: str
+    settings: Settings,
+    policy: PolicyEngine | None,
+    principal: Principal,
+    model: str,
+    delegator: Principal | None = None,
 ) -> Verdict:
     """Evaluate one pair the way the gateway would, ceilings included.
 
-    Delegation is not applied: ``on_behalf_of`` is a property of a call, not of a
-    principal, and there is no call here. Delegation only ever subtracts, so
-    every ceiling shown is an upper bound on what a delegated call would get.
+    ``delegator`` is the principal named by an ``act`` claim -- the party this
+    call would be made on behalf of. Omitted for the impact table, which is about
+    what a *principal* may do rather than what one particular call may do; a
+    delegated call can only ever get less, so those rows are an upper bound.
+
+    Both delegated forms are here rather than in a second function, because there
+    is one place in the gateway that answers this (``GatewayService.entitlements``)
+    and a preview split across two functions is two things to keep in step with it.
     """
     own = Constraints(
         max_output_tokens=principal.max_output_tokens,
@@ -242,12 +251,36 @@ def verdict(
         max_in_flight=principal.max_in_flight,
     )
     if policy is None:
+        # service.py:442, the legacy branch: delegation intersects the two
+        # allow-lists and tightens by the delegator's own ceilings. Applying it
+        # here too matters -- doing it only under the policy engine would mean
+        # turning policy off silently widened a delegated agent.
         allowed = principal.may_use(model)
         rule_id = "legacy-allow-list"
         reason = "" if allowed else f"{model!r} is not in this principal's allowed_models"
+        if allowed and delegator is not None:
+            allowed = delegator.may_use(model)
+            rule_id = f"legacy-allow-list|via:{delegator.subject}"
+            if not allowed:
+                reason = f"the delegator {delegator.subject!r} is not permitted {model!r}"
         ceiling = own
+        if delegator is not None:
+            ceiling = ceiling.tighten(
+                Constraints(
+                    max_output_tokens=delegator.max_output_tokens,
+                    max_in_flight=delegator.max_in_flight,
+                )
+            )
     else:
-        decision = policy.evaluate(principal.subject, principal.tenant_id, model)
+        # evaluate_delegated *is* the attenuation: the delegate's grant
+        # intersected with the delegator's, evaluated independently and then
+        # combined, so no rule on the delegate can raise it.
+        decision = policy.evaluate_delegated(
+            principal.subject,
+            principal.tenant_id,
+            model,
+            delegator.subject if delegator is not None else None,
+        )
         allowed, rule_id, reason = decision.allowed, decision.rule_id, decision.reason
         # Policy first, because ``tighten`` resolves routing_policy as "the first
         # one stated" and service.py:545 gives the rule precedence over the
@@ -280,6 +313,208 @@ def verdict(
         routing_policy=ceiling.routing_policy or settings.routing_policy,
         max_in_flight=in_flight,
     )
+
+
+# -- would this call be permitted --------------------------------------------
+
+
+@dataclass(frozen=True)
+class Simulation:
+    """Whether one hypothetical call would be permitted, and what would stop it.
+
+    The question an agent holding these tools actually has, and the one it cannot
+    otherwise answer without *making* the call. Every refusal the request path can
+    produce before a token is generated is reachable here, and each is reported as
+    the stage that would produce it -- "the model is not served" and "no rule
+    permits it" are both refusals and they are fixed in different files.
+    """
+
+    subject: str
+    model: str
+    on_behalf_of: str | None
+    tenant_id: str | None
+    known: bool
+    served: bool
+    allowed: bool
+    stage: str
+    reason: str
+    verdict: Verdict | None
+
+    def to_dict(self) -> dict:
+        return {
+            "subject": self.subject,
+            "model": self.model,
+            "on_behalf_of": self.on_behalf_of,
+            "tenant_id": self.tenant_id,
+            "known": self.known,
+            "served": self.served,
+            "allowed": self.allowed,
+            "stage": self.stage,
+            "reason": self.reason,
+            "verdict": self.verdict.to_dict() if self.verdict is not None else None,
+        }
+
+
+def simulate(
+    settings: Settings,
+    policy: PolicyEngine | None,
+    store: PrincipalStore,
+    served: tuple[str, ...],
+    subject: str,
+    model: str,
+    on_behalf_of: str | None = None,
+) -> Simulation:
+    """Answer "would this call be permitted" without making it.
+
+    Checked in the order the request path checks them, because the first refusal
+    is the one the caller would see and reporting a later one would send somebody
+    to the wrong file.
+
+    **Quota, rate and concurrency are deliberately not simulated.** They depend on
+    what the tenant has already spent and is already running, so the answer is
+    true for a moment rather than a property of the configuration -- and an agent
+    told "permitted" that then gets a 429 has been told something worse than
+    nothing. What this answers is the part that is a property of the rules.
+    """
+    principal = store.get(subject)
+    if principal is None:
+        return Simulation(
+            subject=subject,
+            model=model,
+            on_behalf_of=on_behalf_of,
+            tenant_id=None,
+            known=False,
+            served=model in served,
+            allowed=False,
+            stage="auth",
+            reason=(
+                f"{subject!r} is not a principal in the running configuration, so a "
+                f"structurally valid token for it is refused as an unknown principal"
+            ),
+            verdict=None,
+        )
+
+    delegator: Principal | None = None
+    if on_behalf_of:
+        delegator = store.get(on_behalf_of)
+        if delegator is None:
+            return Simulation(
+                subject=subject,
+                model=model,
+                on_behalf_of=on_behalf_of,
+                tenant_id=principal.tenant_id,
+                known=True,
+                served=model in served,
+                allowed=False,
+                stage="auth",
+                reason=f"the delegator {on_behalf_of!r} is not a known principal",
+                verdict=None,
+            )
+        if delegator.tenant_id != principal.tenant_id:
+            # auth.py:108. Cross-tenant delegation is indistinguishable from
+            # cross-tenant access, and a delegation feature is a poor place to
+            # introduce one.
+            return Simulation(
+                subject=subject,
+                model=model,
+                on_behalf_of=on_behalf_of,
+                tenant_id=principal.tenant_id,
+                known=True,
+                served=model in served,
+                allowed=False,
+                stage="auth",
+                reason=(
+                    f"cross-tenant delegation is refused: {subject!r} is on "
+                    f"{principal.tenant_id!r} and {on_behalf_of!r} is on "
+                    f"{delegator.tenant_id!r}"
+                ),
+                verdict=None,
+            )
+
+    decided = verdict(settings, policy, principal, model, delegator)
+    if not decided.allowed:
+        return Simulation(
+            subject=subject,
+            model=model,
+            on_behalf_of=on_behalf_of,
+            tenant_id=principal.tenant_id,
+            known=True,
+            served=model in served,
+            allowed=False,
+            stage="policy",
+            reason=decided.reason or f"refused by {decided.rule_id!r}",
+            verdict=decided,
+        )
+
+    if model not in served:
+        # Permitted and unrunnable. The router answers 404 for a model no enabled
+        # backend serves, so reporting this as "allowed" would be true of the
+        # policy and false of the call -- which is the answer that wastes the
+        # most time, because the rules look right.
+        return Simulation(
+            subject=subject,
+            model=model,
+            on_behalf_of=on_behalf_of,
+            tenant_id=principal.tenant_id,
+            known=True,
+            served=False,
+            allowed=False,
+            stage="routing",
+            reason=(
+                f"the rules permit {model!r} but no enabled backend serves it "
+                f"(serving: {', '.join(served) or 'nothing'})"
+            ),
+            verdict=decided,
+        )
+
+    return Simulation(
+        subject=subject,
+        model=model,
+        on_behalf_of=on_behalf_of,
+        tenant_id=principal.tenant_id,
+        known=True,
+        served=True,
+        allowed=True,
+        stage="allowed",
+        reason="",
+        verdict=decided,
+    )
+
+
+def running_state(
+    policy: PolicyEngine | None, store: PrincipalStore, served: tuple[str, ...]
+) -> dict:
+    """The configuration in force, structured.
+
+    Distinct from ``read_current``, which reports the *files*. A reader that
+    parsed those files itself would be answering "what does the tree say" while
+    believing it had asked "what is being enforced" -- and those differ exactly
+    when it matters, which is the ``drift`` case. Anything asking what the rules
+    are should be told what is deciding traffic.
+    """
+    return {
+        "policy_active": policy is not None,
+        "models": list(served),
+        "rules": (
+            [rule.model_dump(mode="json") for rule in policy.document.rules]
+            if policy is not None
+            else []
+        ),
+        "principals": [
+            {
+                "subject": principal.subject,
+                "tenant_id": principal.tenant_id,
+                "monthly_usd_quota": _jsonable(principal.monthly_usd_quota),
+                "allowed_models": list(principal.allowed_models),
+                "max_output_tokens": principal.max_output_tokens,
+                "routing_policy": principal.routing_policy,
+                "max_in_flight": principal.max_in_flight,
+                "requests_per_second": principal.requests_per_second,
+                "rate_burst": principal.rate_burst,
+            }
+            for principal in sorted(store.principals.values(), key=lambda p: p.subject)
+        ],
+    }
 
 
 # -- the impact table --------------------------------------------------------

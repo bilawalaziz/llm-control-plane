@@ -20,6 +20,12 @@ config/principals.json
 # See admin.write_atomic.
 config/*.bak
 
+# The MCP client registration, which carries LCP_ADMIN_TOKEN in an env block --
+# the same operator secret config/principals.json is protected for, in a file
+# docs/mcp.md tells you to create by copying the committed example. The example
+# holds an empty token and is tracked; this one never is.
+.mcp.json
+
 # Anything ending .local.md belongs to this working copy, not to the project:
 # CLAUDE.local.md holds the commit identity, SMELLS.local.md holds the smell
 # audit's findings. The pre-commit hook is what actually enforces this -- an

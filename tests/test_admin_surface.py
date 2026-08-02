@@ -186,6 +186,63 @@ async def test_a_deployment_with_no_operator_token_says_so_before_it_is_asked(
         assert (await client.get("/admin/api/config")).json()["writable"] is False
 
 
+# -- what is running, and what it would decide -------------------------------
+
+
+async def test_the_state_read_reports_what_is_running_not_what_is_on_disk(admin_gateway, tmp_path):
+    """`/admin/api/config` is the files; this is what is deciding traffic.
+
+    A reader that parsed the files itself would be answering "what does the tree
+    say" while believing it had asked "what is being enforced", and those differ
+    exactly in the case worth being told about — an edit nobody applied.
+    """
+    client, _ = admin_gateway
+    (tmp_path / "policy.yaml").write_text("version: 1\nrules: []\n")
+
+    state = (await client.get("/admin/api/state")).json()
+
+    assert state["policy_active"] is True
+    assert [rule["id"] for rule in state["rules"]] == ["allow-everything"]
+    assert [p["subject"] for p in state["principals"]] == ["acme-prod"]
+    assert state["models"] == ["stub-model"]
+
+
+async def test_simulate_answers_without_touching_the_backend(admin_gateway, stub: StubBackend):
+    client, _ = admin_gateway
+    before = stub.call_count
+
+    answer = (
+        await client.post(
+            "/admin/api/simulate", json={"subject": "acme-prod", "model": "stub-model"}
+        )
+    ).json()
+
+    assert answer["allowed"] is True
+    assert answer["stage"] == "allowed"
+    assert answer["tenant_id"] == "acme"
+    assert stub.call_count == before
+
+
+async def test_simulate_insists_on_a_subject_and_a_model(admin_gateway):
+    """A missing field is a caller that got the protocol wrong, and guessing a
+    default for either would answer a question nobody asked."""
+    client, _ = admin_gateway
+    for body in ({}, {"subject": "acme-prod"}, {"model": "stub-model"}, {"subject": 1}):
+        response = await client.post("/admin/api/simulate", json=body)
+        assert response.status_code == 400, body
+
+
+async def test_simulate_needs_no_operator_token(admin_gateway):
+    """It discloses strictly less than `/admin/api/state` already does, and it is
+    the question somebody has *before* they have a reason to hold a credential
+    that can change anything."""
+    response = await admin_gateway[0].post(
+        "/admin/api/simulate", json={"subject": "nobody", "model": "stub-model"}
+    )
+    assert response.status_code == 200
+    assert response.json()["stage"] == "auth"
+
+
 # -- validate ----------------------------------------------------------------
 
 

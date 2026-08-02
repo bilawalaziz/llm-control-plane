@@ -63,8 +63,11 @@ gate_command() {
   echo ""
 }
 
-# Paths that belong to a working copy and must never reach the remote.
-PATTERNS="${LOCAL_PATTERNS:-(^|/)[^/]+\.local\.md\$|(^|/)\.claude/prompts/|(^|/)\.env\$}"
+# Paths that belong to a working copy and must never reach the remote. `.mcp.json`
+# is here rather than only in .gitignore because it carries an operator token and
+# the documentation tells you to create it by copying a tracked example -- which
+# is the shape of mistake an ignore rule cut after the fact does not cover.
+PATTERNS="${LOCAL_PATTERNS:-(^|/)[^/]+\.local\.md\$|(^|/)\.claude/prompts/|(^|/)\.env\$|(^|/)\.mcp\.json\$}"
 
 # ------------------------------------------------------------------- identity
 
