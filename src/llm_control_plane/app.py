@@ -33,8 +33,9 @@ from .errors import (
     RequestTooLarge,
     TenantAtCapacity,
 )
-from .ops import BreakerRow, OpsReader
+from .ops import BreakerRow, OpsReader, SubjectRow
 from .ops_page import PAGE as OPS_PAGE
+from .ops_page import TENANT_PAGE as OPS_TENANT_PAGE
 from .principals import ANONYMOUS, PrincipalStore
 from .ratelimit import RateDecision
 from .service import CacheLookup, GatewayService
@@ -412,6 +413,35 @@ def _register_ops(app: FastAPI, settings: Settings) -> None:
         )
         return JSONResponse(snapshot.to_dict())
 
+    @app.get("/ops/t/{tenant_id}", response_class=HTMLResponse, include_in_schema=False)
+    async def ops_tenant_page(tenant_id: str) -> HTMLResponse:
+        return HTMLResponse(OPS_TENANT_PAGE)
+
+    @app.get("/ops/api/tenant/{tenant_id}", include_in_schema=False)
+    async def ops_tenant(
+        request: Request, tenant_id: str, window: int | None = None
+    ) -> JSONResponse:
+        """One tenant's traffic and the limits actually being enforced on it.
+
+        An unknown tenant is an empty detail with ``known: false``, not a 404.
+        The page has to distinguish a tenant that sent nothing from a tenant that
+        does not exist, and a status code cannot carry that difference into a
+        panel -- the same reason ``_fetch`` answers with an empty list rather
+        than raising.
+        """
+        service: GatewayService = request.app.state.service
+        reader: OpsReader = request.app.state.ops
+
+        detail = await reader.tenant(
+            tenant_id,
+            window_minutes=_window(window, settings.ops_window_minutes),
+            subjects=_tenant_subjects(service, tenant_id),
+            quota_usd=_tenant_quotas(service).get(tenant_id),
+            in_flight=await _tenant_in_flight(service, tenant_id),
+            dropped_rows=_dropped_rows(),
+        )
+        return JSONResponse(detail.to_dict())
+
 
 def _window(requested: int | None, default: int) -> int:
     """Clamp the caller-supplied window.
@@ -438,6 +468,63 @@ def _tenant_quotas(service: GatewayService) -> dict[str, float]:
             continue
         quotas[principal.tenant_id] = max(quotas.get(principal.tenant_id, 0.0), quota)
     return quotas
+
+
+def _tenant_subjects(service: GatewayService, tenant_id: str) -> list[SubjectRow]:
+    """Every credential on this tenant, with the limits that are *enforced*.
+
+    Resolved through ``effective_rate_limit`` and ``effective_in_flight_limit``
+    rather than by reading the principal's own fields, because a limit can come
+    from the entitlement, from a policy rule or from the service default, and
+    those disagree. Showing the configured value where a default is doing the
+    work is how a page reports a limit nobody is applying.
+
+    The policy engine is not consulted here: its constraints are per (subject,
+    model) and this table is per subject, so a rule that tightens one model's
+    ceiling has no single value to show in this column. Per-model resolution is
+    what the request path does, and the drill-down does not repeat it.
+    """
+    rows: list[SubjectRow] = []
+    for principal in service.principals.principals.values():
+        if principal.tenant_id != tenant_id:
+            continue
+        rate, burst = service.effective_rate_limit(principal)
+        rows.append(
+            SubjectRow(
+                subject=principal.subject,
+                quota_usd=(
+                    None
+                    if principal.monthly_usd_quota == float("inf")
+                    else principal.monthly_usd_quota
+                ),
+                allowed_models=principal.allowed_models,
+                max_output_tokens=principal.max_output_tokens,
+                routing_policy=principal.routing_policy,
+                max_in_flight=service.effective_in_flight_limit(principal),
+                requests_per_second=rate,
+                rate_burst=burst,
+            )
+        )
+    return sorted(rows, key=lambda row: row.subject)
+
+
+async def _tenant_in_flight(service: GatewayService, tenant_id: str) -> int | None:
+    """What this tenant is running right now, counted in Redis.
+
+    None when no concurrency limiter is configured -- which is different from
+    zero, and the page renders it differently. Read from the store rather than
+    from the process's own gauge for the reason `rules/measurement.md` gives:
+    the gauge is incremented alongside the writes it describes, and the store is
+    where the decision is actually made.
+    """
+    limiter = getattr(service, "limiter", None)
+    if limiter is None:
+        return None
+    try:
+        return await limiter.peek(tenant_id)
+    except Exception:  # pragma: no cover - an ops read must not break the page
+        log.warning("could not read in-flight for %s", tenant_id, exc_info=True)
+        return None
 
 
 def _dropped_rows() -> int:

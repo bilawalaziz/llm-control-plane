@@ -14,6 +14,44 @@ and the cache split by kind. No template engine, no static directory, nothing
 fetched from a CDN — an ops page that goes blank when the network is unhappy is
 backwards, since the network being unhappy is when you want to look at it.
 
+**It had never worked in a browser.** The page fetched `"api/snapshot"`
+*relative*, and `/ops` has no trailing slash, so a browser drops the last segment
+and asks for `/api/snapshot` — not a route. Thirteen tests covered this surface
+and every one was green, because they all requested `/ops/api/snapshot` directly.
+An assertion that names a URL can only prove that route works; it cannot notice
+the page asking for a different one. The check that covers it now reads the fetch
+target *out of the served HTML*, resolves it the way a browser does, and requests
+that.
+
+### One tenant, in detail
+
+Tenant names on the overview link to `/ops/t/{tenant}`, which polls
+`/ops/api/tenant/{tenant}`: the limits actually enforced on each of that tenant's
+credentials, its outcomes broken down by the `deny_*` vocabulary, its models, its
+cache split, and a sparkline of request volume across the window.
+
+**The limits shown are the enforced ones, not the configured ones.** A ceiling
+can come from the principal's entitlement, from a policy rule, or from the
+service default, and those disagree. The page resolves them through the same
+`effective_rate_limit` and `effective_in_flight_limit` the request path uses, so
+a tenant running under a service default does not read as unlimited. Policy
+constraints are per `(subject, model)`, so a per-subject table has no single
+value to show for them and does not pretend to.
+
+**An unknown tenant is `known: false`, not a 404.** A tenant that sent nothing
+and a tenant that does not exist render identically — every panel empty — so the
+difference is carried in the payload and stated on the page. A status code cannot
+say it, and it is the first thing an operator needs to know.
+
+Every query behind the drill-down filters on `tenant_id` as well as `ts`, which
+is the leading edge of `ix_decision_log_tenant_ts`. This is the page somebody
+opens while an incident is happening, on the tenant with the most rows in it.
+
+In-flight is read from Redis rather than from the process's own gauge, for the
+reason `rules/measurement.md` gives about counters. `None` — no limiter
+configured — and `0` render differently, because an unbounded tenant displayed as
+zero reads as a quiet one.
+
 **It is off by default** (`LCP_OPS_DASHBOARD_ENABLED`). The page shows every
 tenant's spend and volume in one table, which is exactly the cross-tenant view
 the rest of the gateway works to prevent. When disabled the routes are not
