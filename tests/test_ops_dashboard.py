@@ -7,8 +7,9 @@ which is the cross-tenant view the rest of the gateway works to prevent, so it
 must not appear by accident.
 
 **It never claims a partial sample is a total.** The decision-log writer sheds
-rows under load — 44% in one measured arm — and it sheds hardest during exactly
-the incidents somebody opens this page to understand.
+rows under load, hardest during exactly the incidents somebody opens this page to
+understand. The measured rate is in `docs/ops.md`; a second copy here is a copy
+that goes stale, and did.
 
 **It cannot become a way to hurt the gateway.** A window is a query string, and
 an unbounded one is a full-table aggregate written in a URL.

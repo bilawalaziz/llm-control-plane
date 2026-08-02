@@ -11,6 +11,14 @@
 #
 # So: residency and clocks get written down next to every number now.
 #   usage: capture_env.sh <label> <output-file>
+#
+# It checks its own output before returning. Every command below falls back to
+# "unknown" rather than failing, which is right -- a missing nvidia-smi should not
+# abort a campaign midway -- but it means a file full of "unknown" is
+# indistinguishable, to `ls` and to git, from a real capture. Six committed
+# captures for the noisy-neighbour campaign held nothing but this script's usage
+# message and nobody noticed until the campaign was long over. So the last thing
+# it does is read back what it wrote.
 set -uo pipefail
 
 LABEL="${1:?label required}"
@@ -34,3 +42,17 @@ if not d.get('models'):
     print('  none resident')" 2>/dev/null || echo "  unavailable"
   echo "llama-server args: $(pgrep -a llama-server | head -1 || echo none)"
 } >> "$OUT"
+
+# The point of the file is GPU residency next to the number. A capture whose gpu
+# line reads "unknown" records the machine state of a machine it could not see,
+# and the campaign that writes it should stop rather than publish a figure with a
+# blank beside it. `tests/test_repo_hygiene.py` holds the committed files to the
+# same shape.
+if ! grep -Fq -- "--- ${LABEL} @" "$OUT"; then
+  echo "capture_env.sh: wrote no header to ${OUT}" >&2
+  exit 1
+fi
+if grep -q '^gpu: unknown$' "$OUT"; then
+  echo "capture_env.sh: nvidia-smi told us nothing; ${OUT} records no GPU state" >&2
+  exit 1
+fi

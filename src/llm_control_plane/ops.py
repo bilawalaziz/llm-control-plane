@@ -8,12 +8,12 @@ liability dressed as visibility.
 Two things shape the whole file.
 
 **The decision log is not a complete record and this must not pretend it is.**
-The writer sheds rows when it cannot keep up -- 46,010 of 104,176 in one
-noisy-neighbour arm, 44% -- and it is exactly the interesting moments, the
-rejection storms, where it sheds most. So every response carries the drop count
-alongside the numbers, and the page says so. A dashboard that renders a partial
-sample as a total is worse than no dashboard, because it produces confident
-wrong conclusions instead of an obvious gap.
+The writer sheds rows when it cannot keep up, and it is exactly the interesting
+moments -- the rejection storms -- where it sheds most; ``docs/ops.md`` holds the
+measured rate and names the arm it came from. So every response carries the drop
+count alongside the numbers, and the page says so. A dashboard that renders a
+partial sample as a total is worse than no dashboard, because it produces
+confident wrong conclusions instead of an obvious gap.
 
 **Percentiles come from Postgres, not from Python.** ``percentile_cont`` over an
 indexed window is one query; pulling rows out to sort them here would move
