@@ -27,7 +27,8 @@ duplicated between them.
 | | |
 |---|---|
 | `rules/*.md` | Standing constraints, `@`-imported above so they always load |
-| `.claude/commands/` | `/gate` runs the commit gate, `/campaign` runs a measurement safely, `/smell` audits the repo |
+| `.claude/commands/` | `/gate` runs the commit gate, `/merge` merges a PR through its checks, `/campaign` runs a measurement safely, `/smell` audits the repo |
+| `scripts/merge-pr.sh` | The merge gate: `make merge PR=<n>`. Portable — copy it into any repo |
 | `.claude/skills/measure/` | How to tell a real measurement from a clean-looking artefact — loads itself when the task matches |
 | `.claude/agents/` | `smell-auditor` detects, `remediation-planner` plans the repairs, `campaign-auditor` judges whether numbers can be trusted — each in its own context |
 | `.claude/hooks/` | `guard-forbidden-commands.sh` blocks `docker compose down -v` at `PreToolUse` |
