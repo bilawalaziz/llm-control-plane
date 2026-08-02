@@ -70,6 +70,7 @@ links to how it was arrived at — including the runs that were thrown away.
 | **A spend ceiling does not buy latency isolation.** A neighbour's burst took the victim's p95 from 780 ms to 5800 ms; only a concurrency cap recovered it, and only a rate limit kept a rejection storm out of the pipeline | [isolation](docs/isolation.md) |
 | **Shed-to-cheaper is built and refuses to arm.** Three candidate pairs, one tolerance fixed before any run, all three failed — the cheap tier anchors the comparison, so a fourth would not help | [shedding](docs/shedding.md) |
 | **A semantic cache is the only layer that can be wrong**, so the threshold was measured first: paraphrases and adversarial near-misses overlap almost entirely, and 0.95 is a knee rather than a safe point | [semantic](docs/semantic.md) |
+| **Coalescing makes cost stop depending on arrival timing.** The same 35 paraphrases cost 35, 24 or 18 generations with it off, decided only by how they happened to arrive; with it on, 25, 18, 18. It is worth most exactly where the semantic cache is worth nothing — the two cover disjoint windows | [coalescing](docs/coalescing.md) |
 | **Three defects were found by running rather than reading** — an embedding backend that returned identical vectors for different words, cache writes lost in a teardown, and arms that reported clean while measuring nothing | [semantic](docs/semantic.md) |
 | **Policy evaluation costs 0.031 ms** and is swept against rule count | [policy](docs/policy.md) |
 | **The ops view marks its own snapshot partial** when the decision log has shed rows — which it does hardest during the incidents somebody opens it to understand | [ops](docs/ops.md) |
@@ -160,11 +161,14 @@ Not done, and deliberately not claimed:
   with it on**, the second marked `x-lcp-cache: semantic` with its similarity
   recorded. Off by default because it accepts the *same* false-hit rate as the
   semantic cache on a different corpus, and 0.95 is the knee rather than a safe
-  point. It is **best effort**: two paraphrases arriving genuinely simultaneously
-  both find an empty registry and both generate, and closing that would mean
-  holding a lock across the embedding — the cost this layer exists not to pay
-  twice. No campaign number for it yet; the published semantic table is one user
-  per prompt, so it cannot show this either way.
+  point. It is **best effort**: a pair arriving genuinely simultaneously both find
+  an empty registry and both generate, and closing that would mean holding a lock
+  across the embedding — the cost this layer exists not to pay twice. **In
+  aggregate that pairwise limit matters far less than it sounds**: at 0 ms
+  designed spread, where the semantic cache serves nothing at all, coalescing
+  still absorbed 10 of 35 requests. It is the only arm whose result moves between
+  replicates, because there it is a race — see
+  [coalescing](docs/coalescing.md).
 - **A 200 can carry no answer, and the gateway now counts it.** A reasoning
   model's preamble is billed against `max_tokens`, so a cap smaller than it
   returns empty content with `finish_reason: length` and a real charge. Verified
