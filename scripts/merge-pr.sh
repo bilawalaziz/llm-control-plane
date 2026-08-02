@@ -112,8 +112,24 @@ ok "PR is open"
 [ "$BRANCH" = "$HEAD" ] || die "on branch '$BRANCH' but the PR's head is '$HEAD'"
 ok "on the PR's head branch"
 
-[ -z "$(git status --porcelain --untracked-files=no)" ] \
-  || die "working tree has uncommitted changes; commit or stash them first"
+# Untracked files count. The gate runs against the *working tree*, not against
+# what the PR contains, so an untracked file decides the result of a PR that does
+# not contain it -- `ruff format --check .` reads every Python file it finds, and
+# a stray one turns somebody else's work in progress into this PR's verdict.
+# `--untracked-files=no` hid exactly that and let a merge get as far as the gate.
+#
+# Not noisy: git already excludes anything .gitignore covers, so what is left is
+# precisely the set the gate will see. ALLOW_DIRTY=1 overrides, and owns it.
+DIRTY="$(git status --porcelain)"
+if [ -n "$DIRTY" ] && [ "${ALLOW_DIRTY:-0}" != "1" ]; then
+  printf '%s\n' "$DIRTY" | sed 's/^/      /' >&2
+  die "the working tree is not clean (above).
+
+    The gate runs against this tree, so these decide the result of a PR that
+    does not contain them. Commit them, stash them, or add them to .gitignore.
+    If they are someone else's work in progress, leave them alone and merge
+    later -- ALLOW_DIRTY=1 skips this check and owns whatever the gate then says."
+fi
 ok "working tree clean"
 
 git fetch --quiet origin
