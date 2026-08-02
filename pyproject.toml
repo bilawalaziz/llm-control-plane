@@ -32,6 +32,12 @@ dev = [
     "locust>=2.32",
     "ruff>=0.7",
 ]
+# An extra, not a dependency: the MCP server is an HTTP *client* of the admin
+# API, so nothing in the request path imports it and a deployment that does not
+# want an agent-facing surface should not be installing one. Pinned to 2.x
+# because the server class moved -- 1.x had mcp.server.fastmcp.FastMCP, which
+# does not exist in 2.0 -- and mcp_server.py is written against one of them.
+mcp = ["mcp>=2.0"]
 
 [build-system]
 requires = ["setuptools>=68"]
