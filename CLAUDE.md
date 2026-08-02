@@ -13,10 +13,11 @@ not repeated here. What follows is this repository only.
 @rules/smells.md
 @rules/data-and-secrets.md
 @rules/rough-edges.md
+@rules/delegation.md
 
 Anything named `*.local.md` belongs to this working copy and is gitignored:
 `CLAUDE.local.md` holds the commit identity, `SMELLS.local.md` holds the smell
-audit's findings.
+audit's findings. `.claude/prompts/` is local for the same reason.
 
 ## How this repo is configured for agents
 
@@ -30,6 +31,7 @@ duplicated between them.
 | `.claude/skills/measure/` | How to tell a real measurement from a clean-looking artefact — loads itself when the task matches |
 | `.claude/agents/` | `smell-auditor` detects, `remediation-planner` plans the repairs, `campaign-auditor` judges whether numbers can be trusted — each in its own context |
 | `.claude/hooks/` | `guard-forbidden-commands.sh` blocks `docker compose down -v` at `PreToolUse` |
+| `.claude/prompts/` | What each subagent was asked and what came back — see `rules/delegation.md` |
 | `*.local.md` | Machine-local, gitignored, refused by the pre-commit hook |
 
 **One prohibition is enforced rather than trusted.** `docker compose down -v`
