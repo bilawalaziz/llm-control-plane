@@ -97,6 +97,31 @@ only in a session's context is lost when the session ends.
       that exist, and load-tested models being priced in `RATE_CARD`.
       `tests/test_repo_hygiene.py` now holds them, and the paragraphs describing
       them came out of the always-loaded rule files.
+- [x] **`Authenticator` keeps its own reference to the principal store**, bound
+      at construction (`service.py:162`). Nothing rebound the store, so it was
+      latent until the admin surface reloaded entitlements — at which point
+      assigning `service.principals` alone left authentication deciding from the
+      old file while `entitlements()` and the ops page read the new one, and a
+      credential added by a reload came back **401 unknown principal** from a
+      gateway that had just been told about it. Confirmed by patching the reload
+      to the naive form and watching the test fail. `reload_from_disk` swaps the
+      dict inside the one shared object instead, so every holder of the
+      reference sees the whole new set or the whole old one.
+
+- [x] `test_a_leader_that_fails_does_not_strand_the_paraphrase` raced on a fixed
+      `sleep(0.1)` before flipping the stub back to 200. The stub reads
+      `status_code` at handler entry (`stub_backend.py:154`), *before*
+      `first_chunk_delay`, so on a busy machine the leader reached it after the
+      flip, succeeded, stored an answer, and the paraphrase came back `semantic`
+      instead of `miss`. Passed alone and failed in the full suite. Found while
+      running the gate for the admin surface; it now waits for `call_count` to
+      move rather than for an interval.
+
+- [x] `README.md:27` opened with **"281 tests"** while the suite was at 347 —
+      the same hand-maintained count `rules/gate.md` was corrected for, missed by
+      that sweep, in the most-read file in the repo. It now says the size is
+      whatever `make test` reports, and `test_repo_hygiene.py` refuses any
+      document that writes a suite size down.
 
 ## Known limits
 

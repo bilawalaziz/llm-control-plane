@@ -233,6 +233,19 @@ class Settings(BaseSettings):
     # by history nobody is looking at.
     ops_window_minutes: int = 15
 
+    # --- admin surface -------------------------------------------------------
+    # Separate from ops_dashboard_enabled, and deliberately not folded into it:
+    # reading every tenant's spend and rewriting every tenant's entitlements are
+    # not the same risk, and an operator who wants the first should not have to
+    # accept the second. Off by default, and the routes are not registered when
+    # it is off -- see _register_admin for why a 404 is not good enough.
+    admin_enabled: bool = False
+    # Shared secret for the write endpoints, compared with compare_digest.
+    # **Unset means every write is refused with 503**, not that writes are open:
+    # a surface that rewrites who may call what must not be reachable by anything
+    # that can reach the page. Reads carry no credential, like /ops.
+    admin_token: str = ""
+
     # --- limits --------------------------------------------------------------
     max_request_bytes: int = 256 * 1024
 

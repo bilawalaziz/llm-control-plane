@@ -16,10 +16,10 @@ push channel would be machinery in service of nothing.
 
 from __future__ import annotations
 
-# Shared by both pages, substituted rather than interpolated: the pages are full
-# of `${...}` template literals, so an f-string would need every one of them
-# escaped and the next edit would forget one.
-_STYLE = """
+# Shared by every page here and by the admin panel, substituted rather than
+# interpolated: the pages are full of `${...}` template literals, so an f-string
+# would need every one of them escaped and the next edit would forget one.
+STYLE = """
   :root {
     color-scheme: light dark;
     --bg: #fbfbfa; --fg: #1b1b19; --muted: #6b6b66; --line: #e2e2dd;
@@ -231,7 +231,7 @@ setInterval(refresh, 5000);
 </script>
 </body>
 </html>
-""".replace("__STYLE__", _STYLE)
+""".replace("__STYLE__", STYLE)
 
 
 TENANT_PAGE = """<!doctype html>
@@ -415,4 +415,4 @@ setInterval(refresh, 5000);
 </script>
 </body>
 </html>
-""".replace("__STYLE__", _STYLE)
+""".replace("__STYLE__", STYLE)
