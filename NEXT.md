@@ -6,8 +6,10 @@ stand*.
 
 ## Where `main` is
 
-Everything planned is built. The README's *What it does* is the capability list
-and is not repeated here; this file carries only what is still open.
+Everything planned is built, including the operator surface: `/ops` with a
+per-tenant drill-down, `/admin` for changing the rules at runtime, and an MCP
+server over the admin API. The README's *What it does* is the capability list and
+is not repeated here; this file carries only what is still open.
 
 The gate is `make check` — `ruff check .`, `ruff format --check .`, and the full
 suite. `make format` applies the formatting; see `rules/gate.md`.
@@ -141,16 +143,24 @@ so a fourth candidate will not change it.
 
 1. **Nothing is blocking.** The limits above are the remaining work, in no
    forced order, and several are hardware questions rather than code ones.
-2. **The operator surface.** The `/ops` page is a single flat cross-tenant table
-   with a fetch bug that means it has never worked in a browser, and there is no
-   way to change a rule without restarting the process. Planned in three parts: a
-   per-tenant drill-down, an admin surface that validates a config change and
-   shows its blast radius before writing the file, and an MCP server over that
-   same API. See `~/.claude/plans/steady-dancing-zebra.md`.
-3. **The noisy-neighbour re-run with shedding available** needs a shed target
+2. **The noisy-neighbour re-run with shedding available** needs a shed target
    that passes, which this 8 GB card cannot supply. A re-run would also replace
    that campaign's six empty environment captures.
-4. **Re-run `evals.family_similarity` against a cased embedding model.** The
+3. **Re-run `evals.family_similarity` against a cased embedding model.** The
    same-family and cross-family populations overlap at the bottom (0.7855 against
    0.7929) on `nomic-embed-text`; whether that is the corpus or the model is
    unanswered, and it takes ~40 s to find out.
+
+**The operator surface is finished** and is no longer on this list. The plan at
+`~/.claude/plans/steady-dancing-zebra.md` is complete in all four phases: the
+coalescing campaign, the per-tenant drill-down at `/ops/t/{id}`, the admin
+surface at `/admin`, and the MCP server over that same API. What each decided and
+why is in [`docs/ops.md`](docs/ops.md), [`docs/admin.md`](docs/admin.md) and
+[`docs/mcp.md`](docs/mcp.md) rather than repeated here.
+
+Three things it left deliberately unbuilt, so they are not rediscovered as gaps:
+**no rollback button** in the admin panel (the `.bak` files and git are a better
+revert), **no replay of the decision log against a candidate policy** (the log
+does not store prompts, deliberately), and **no audit log of who changed what** —
+there is one operator credential and no operator identity, so attributing every
+change to "the token holder" would read as accountability and provide none.
