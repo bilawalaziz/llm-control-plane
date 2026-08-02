@@ -10,6 +10,7 @@ Two kinds of document: how the gateway is built, and what measuring it found.
 | [design.md](design.md) | The decisions that could have gone the other way, why each went this way, and what it costs |
 | [workflow.md](workflow.md) | Setup, the gate, adding a capability, running a measurement, agent tooling |
 | [admin.md](admin.md) | The write side of the operator surface: it writes the file, and says what the file would do before you commit to it |
+| [mcp.md](mcp.md) | The same surface as MCP tools, so an agent can ask whether a call would be permitted without making it |
 
 ## The campaigns
 
