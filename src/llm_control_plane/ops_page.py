@@ -158,7 +158,9 @@ function rows(el, items, render) {
 async function refresh() {
   let d;
   try {
-    d = await (await fetch("api/snapshot")).json();
+    // Absolute. Relative would be resolved against `/ops`, which has no trailing
+    // slash, so the browser drops the last segment and asks for `/api/snapshot`.
+    d = await (await fetch("/ops/api/snapshot")).json();
   } catch (e) {
     document.getElementById("meta").textContent = "cannot reach the gateway";
     return;

@@ -45,11 +45,13 @@ only in a session's context is lost when the session ends.
       expected 35) and still printed a clean table. `StreamingChatUser.pick_prompt`
       is the hook to override instead, and `run_coalesce.sh` now asserts its own
       request count.
-- [ ] The ops page has never worked in a browser. `ops_page.py` fetches
+- [x] The ops page had never worked in a browser. `ops_page.py` fetched
       `"api/snapshot"` **relative**, which from `/ops` resolves to
-      `/api/snapshot` — not a route. `tests/test_ops_dashboard.py` asks for
-      `/ops/api/snapshot` directly and the page test only greps the HTML, so the
-      suite is green either way.
+      `/api/snapshot` — not a route. `tests/test_ops_dashboard.py` asked for
+      `/ops/api/snapshot` directly and the page test only grepped the HTML, so
+      the suite was green either way. The new check reads the URL *out of the
+      served page* and requests that, so it cannot pass for an unrelated reason;
+      it was confirmed failing before the fix.
 - [x] `ops.py`'s module docstring still quotes the superseded decision-log drop
       rate (46,010 of 104,176, 44%); `docs/ops.md` says 121,880 of 186,382 (65%).
       The sweep that fixed this covered the docs and three rule files and missed

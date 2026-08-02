@@ -17,6 +17,9 @@ an unbounded one is a full-table aggregate written in a URL.
 
 from __future__ import annotations
 
+import re
+from urllib.parse import urljoin
+
 import pytest
 
 from llm_control_plane.config import Settings
@@ -80,6 +83,37 @@ async def test_the_page_fetches_nothing_from_the_network(stub: StubBackend):
 
     for marker in ("http://", "https://", "//cdn", "<script src"):
         assert marker not in page, f"the page reaches out for {marker!r}"
+
+
+async def test_every_url_the_page_fetches_actually_resolves(stub: StubBackend):
+    """Ask for the URL *the page asks for*, resolved the way a browser resolves it.
+
+    The dashboard shipped for weeks unable to load its own data: it fetched
+    ``"api/snapshot"`` relative, which from ``/ops`` — no trailing slash, so the
+    base is ``/`` — resolves to ``/api/snapshot``, a route that does not exist.
+    The page rendered its shell and then said "cannot reach the gateway".
+
+    Every test here was green throughout, because they all requested
+    ``/ops/api/snapshot`` directly. An assertion that names the URL itself can
+    only ever prove that route works; it cannot notice that the page asks for a
+    different one. So this reads the URL out of the served HTML instead.
+    """
+    spec = spec_for(stub, "only", model="stub-model")
+    async for client, _ in make_gateway(_settings(), [spec]):
+        page = (await client.get("/ops")).text
+        targets = re.findall(r"""fetch\(\s*["'`]([^"'`]+)["'`]""", page)
+
+        # Without this the test passes on a page that fetches nothing at all,
+        # which is the failure it exists to catch.
+        assert targets, "no fetch() found in the page; this test would prove nothing"
+
+        for target in targets:
+            resolved = urljoin("/ops", target)
+            response = await client.get(resolved)
+            assert response.status_code == 200, (
+                f"the page fetches {target!r}, which a browser at /ops resolves to "
+                f"{resolved!r} — and that returns {response.status_code}"
+            )
 
 
 # -- what it reports ---------------------------------------------------------
