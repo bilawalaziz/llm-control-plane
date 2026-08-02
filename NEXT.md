@@ -97,6 +97,14 @@ only in a session's context is lost when the session ends.
       that exist, and load-tested models being priced in `RATE_CARD`.
       `tests/test_repo_hygiene.py` now holds them, and the paragraphs describing
       them came out of the always-loaded rule files.
+- [ ] **`Authenticator` keeps its own reference to the principal store**, bound
+      at construction (`service.py:162`). Nothing rebinds the store today, so it
+      is latent rather than live — but the moment anything reloads entitlements,
+      assigning `service.principals` alone leaves authentication deciding from
+      the old file while `entitlements()` and the ops page read the new one. A
+      credential added by a reload would be refused as an unknown principal by a
+      gateway that had just been told about it. Found while building the admin
+      surface.
 
 ## Known limits
 
