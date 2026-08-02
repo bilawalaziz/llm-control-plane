@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shlex
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -201,6 +202,55 @@ def test_the_rate_card_prices_every_model_the_load_tests_warm():
             f"{model} is load-tested but absent from cost.RATE_CARD, so every "
             f"cost it produces is 0.0 whatever the code does"
         )
+
+
+def _tracked(pattern: str) -> list[str]:
+    """Repo-relative paths git tracks, matching ``pattern``.
+
+    Asking git is the difference between "the project's files" and "the files in
+    this directory". A working copy also holds `*.local.md` and
+    `.claude/prompts/`, both gitignored and both somebody's scratch, and a check
+    that read them would fail on one machine and pass on another.
+    """
+    listed = subprocess.run(
+        ["git", "-C", str(REPO), "ls-files", "-z", pattern],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if listed.returncode != 0:
+        pytest.skip("not a git checkout, so there is no list of tracked files to read")
+    return [name for name in listed.stdout.split("\0") if name]
+
+
+_A_SUITE_COUNT = re.compile(r"\b\d+ tests\b")
+
+
+def test_no_document_states_the_suite_size_as_a_number():
+    """`README.md` opened with "281 tests" while the suite was at 347.
+
+    `rules/gate.md` carried the same figure and was corrected to say how to
+    derive it instead; the sweep that did it missed the README, which is the
+    most-read file in the repo. That is the failure mode of a hand-maintained
+    count exactly: it gets fixed in one place and left in the other, and the one
+    left behind is the one strangers read first. The number is whatever
+    `make test` prints, and no file should hold a second copy of it.
+
+    Only tracked documents are checked, and git is asked which those are rather
+    than a list of the machine-local conventions being kept here — `*.local.md`
+    and `.claude/prompts/` are both scratch belonging to a working copy, and a
+    hand-maintained exclusion list would be the same defect this check is about.
+    `NEXT.md` is exempt on its own terms: it is the defect log, and the entry
+    recording this one has to be able to quote the figure that was wrong."""
+    offenders = []
+    for name in _tracked("*.md"):
+        if name == "NEXT.md":
+            continue
+        for found in _A_SUITE_COUNT.findall((REPO / name).read_text()):
+            offenders.append(f"{name} says {found!r}")
+    assert not offenders, (
+        "a suite size written down is a number with no owner and no test:\n" + "\n".join(offenders)
+    )
 
 
 def _blocks(text: str) -> list[str]:

@@ -117,6 +117,12 @@ only in a session's context is lost when the session ends.
       running the gate for the admin surface; it now waits for `call_count` to
       move rather than for an interval.
 
+- [x] `README.md:27` opened with **"281 tests"** while the suite was at 347 —
+      the same hand-maintained count `rules/gate.md` was corrected for, missed by
+      that sweep, in the most-read file in the repo. It now says the size is
+      whatever `make test` reports, and `test_repo_hygiene.py` refuses any
+      document that writes a suite size down.
+
 ## Known limits
 
 **`rules/rough-edges.md` is the list**, and it is `@`-imported so it always
