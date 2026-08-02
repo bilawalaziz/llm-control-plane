@@ -1,0 +1,136 @@
+{
+  "run_at": "2026-08-01T21:54:38.157916+00:00",
+  "model": "nomic-embed-text",
+  "base_url": "http://localhost:11434",
+  "prefix": "search_query: ",
+  "lowercase": true,
+  "canary_similarity": 0.7938812222950649,
+  "dims": 768,
+  "cold_call_seconds": 1.491,
+  "families": 8,
+  "prompts": 40,
+  "populations": [
+    {
+      "population": "same_family",
+      "n": 80,
+      "min": 0.7855,
+      "p05": 0.8523,
+      "median": 0.9416,
+      "p95": 0.984,
+      "max": 0.9861
+    },
+    {
+      "population": "cross_family",
+      "n": 700,
+      "min": 0.4621,
+      "p05": 0.5321,
+      "median": 0.6395,
+      "p95": 0.7216,
+      "max": 0.7929
+    }
+  ],
+  "thresholds": [
+    {
+      "threshold": 0.9,
+      "same_family_cleared": 59,
+      "same_family_total": 80,
+      "same_family_rate": 0.7375,
+      "cross_family_cleared": 0,
+      "cross_family_total": 700,
+      "cross_family_rate": 0.0
+    },
+    {
+      "threshold": 0.93,
+      "same_family_cleared": 49,
+      "same_family_total": 80,
+      "same_family_rate": 0.6125,
+      "cross_family_cleared": 0,
+      "cross_family_total": 700,
+      "cross_family_rate": 0.0
+    },
+    {
+      "threshold": 0.95,
+      "same_family_cleared": 28,
+      "same_family_total": 80,
+      "same_family_rate": 0.35,
+      "cross_family_cleared": 0,
+      "cross_family_total": 700,
+      "cross_family_rate": 0.0
+    }
+  ],
+  "per_family": [
+    {
+      "family": 0,
+      "prompt": "In one sentence, what is a load balancer?",
+      "n": 10,
+      "median": 0.9442,
+      "min": 0.8405,
+      "cleared_095": 4,
+      "rate_095": 0.4
+    },
+    {
+      "family": 1,
+      "prompt": "In one sentence, what is a circuit breaker in distributed systems?",
+      "n": 10,
+      "median": 0.9271,
+      "min": 0.7855,
+      "cleared_095": 3,
+      "rate_095": 0.3
+    },
+    {
+      "family": 2,
+      "prompt": "In one sentence, what does a reverse proxy do?",
+      "n": 10,
+      "median": 0.946,
+      "min": 0.8523,
+      "cleared_095": 5,
+      "rate_095": 0.5
+    },
+    {
+      "family": 3,
+      "prompt": "In one sentence, what is exponential backoff?",
+      "n": 10,
+      "median": 0.9438,
+      "min": 0.8824,
+      "cleared_095": 3,
+      "rate_095": 0.3
+    },
+    {
+      "family": 4,
+      "prompt": "In one sentence, what is a token bucket rate limiter?",
+      "n": 10,
+      "median": 0.9492,
+      "min": 0.8963,
+      "cleared_095": 5,
+      "rate_095": 0.5
+    },
+    {
+      "family": 5,
+      "prompt": "In one sentence, what is a read replica?",
+      "n": 10,
+      "median": 0.9317,
+      "min": 0.8321,
+      "cleared_095": 2,
+      "rate_095": 0.2
+    },
+    {
+      "family": 6,
+      "prompt": "In one sentence, what is idempotency?",
+      "n": 10,
+      "median": 0.9305,
+      "min": 0.865,
+      "cleared_095": 3,
+      "rate_095": 0.3
+    },
+    {
+      "family": 7,
+      "prompt": "In one sentence, what is a bloom filter?",
+      "n": 10,
+      "median": 0.9479,
+      "min": 0.8587,
+      "cleared_095": 3,
+      "rate_095": 0.3
+    }
+  ],
+  "separated": false
+}

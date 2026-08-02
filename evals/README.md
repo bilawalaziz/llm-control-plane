@@ -8,10 +8,18 @@ enough, so the number is measured against labelled data before it is chosen.
 ```bash
 .venv/bin/python -m evals.threshold_sweep --write            # the working configuration
 .venv/bin/python -m evals.threshold_sweep --no-lowercase     # reproduces the defect below
+.venv/bin/python -m evals.family_similarity --write          # can the campaign corpus hit at all?
 ```
 
 Needs Ollama on 11434 with `nomic-embed-text` pulled. Nothing here starts a
 gateway or touches Redis.
+
+**Two different questions.** The sweep asks *where should the threshold sit*, on
+a labelled set built to be adversarial. `family_similarity` asks *can the
+campaign's own workload produce a hit*, on the paraphrase families the load test
+actually sends — a pre-flight check, run before a campaign rather than before the
+feature. Both render prompts exactly as the gateway does, and
+`family_similarity` reuses the sweep's `embed_all` so that stays true of both.
 
 ## The data
 

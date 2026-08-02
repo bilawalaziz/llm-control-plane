@@ -21,6 +21,7 @@ that were thrown away.
 | [overhead.md](overhead.md) | What the gateway costs: ~10 ms, visible only at concurrency 1, resolved per stage because end-to-end could not see it |
 | [caching.md](caching.md) | 59× throughput swing on the same hardware, and why that is a statement about queueing rather than about caches |
 | [semantic.md](semantic.md) | Threshold measured *before* the layer was built; paraphrases and adversarial near-misses overlap almost entirely |
+| [coalescing.md](coalescing.md) | The window the cache cannot cover: the two layers are disjoint, and together they make cost stop depending on arrival timing |
 | [isolation.md](isolation.md) | A spend ceiling does not buy latency isolation; three limits, three different resources |
 | [shedding.md](shedding.md) | Built, and refuses to arm: three candidate pairs against a tolerance fixed before any run |
 | [policy.md](policy.md) | Evaluation cost swept against rule count — 0.031 ms |

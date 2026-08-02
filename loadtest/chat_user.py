@@ -47,6 +47,22 @@ class StreamingChatUser(User):
     def auth_headers(self) -> dict:
         return {}
 
+    def pick_prompt(self) -> str:
+        """Which prompt this iteration sends. **Override this, never the task.**
+
+        Locust resolves tasks once, to the function object it finds decorated,
+        and accumulates them across base classes. A subclass that overrides
+        ``chat_completion`` without ``@task`` leaves the parent's method
+        registered and its own never called; adding ``@task`` registers *both*
+        and locust picks between them at random. One campaign lost a full run to
+        the first of those before this hook existed.
+
+        A subclass may also block here -- the coalescing campaign waits for its
+        wave boundary -- or raise ``locust.exception.StopUser`` to retire the
+        user cleanly when its workload is exhausted.
+        """
+        return self._rng.choice(self._prompts)
+
     def _fire(
         self, name: str, start_time: float, elapsed_s: float, length: int, exc: Exception | None
     ) -> None:
@@ -63,7 +79,7 @@ class StreamingChatUser(User):
 
     @task
     def chat_completion(self) -> None:
-        prompt = self._rng.choice(self._prompts)
+        prompt = self.pick_prompt()
         payload = chat_payload(self.model, prompt, stream=True)
         wall_start = time.time()
         started = time.perf_counter()

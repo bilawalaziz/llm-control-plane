@@ -18,11 +18,11 @@ Work through the checks below **before** starting the run, and stop if one fails
 2. **Warm every model the arm will touch.** `make warm`. Cold measured 54.5 s
    against ~1 s warm.
 3. **Can the workload even produce the effect?** Check this explicitly, say what
-   you checked, and **commit the script that checked it**. Without a
-   within-family similarity check on the paraphrase corpus, a zero semantic
-   result would have been indistinguishable from a workload that could never have
-   produced a non-zero one — and that check was never committed, so its numbers
-   cannot be quoted. Do not repeat that.
+   you checked, and **commit the script that checked it**.
+   `evals/family_similarity.py` is the worked example: without it, a zero
+   semantic result would have been indistinguishable from a workload that could
+   never have produced a non-zero one. It also scores the population the workload
+   must *not* match, which is the half that is usually skipped.
 4. **Does each arm assert the thing it exists to observe?** An arm that is
    supposed to see a refusal must fail if no refusal happened. An arm cannot
    detect its own misconfiguration, and three semantic arms once ran 110 lookups

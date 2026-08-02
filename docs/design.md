@@ -179,4 +179,7 @@ sampling is one that gets quoted as if it were complete.
 - **Cross-prompt coalescing that is not best-effort.** Two paraphrases arriving
   genuinely simultaneously both find an empty registry and both generate.
   Closing that means holding a lock across the embedding — the cost this layer
-  exists not to pay twice.
+  exists not to pay twice. Measured, that pairwise limit costs less than it
+  reads: at 0 ms designed spread coalescing still absorbed 10 of 35 requests,
+  more than at any wider spread, because jitter between concurrent HTTP requests
+  is enough for a leader to announce. See [coalescing](coalescing.md).
