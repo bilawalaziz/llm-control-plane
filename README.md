@@ -63,6 +63,12 @@ policy engine was designed around — and shows what the change would do to ever
 operator token that is separate from tenant auth. See
 [admin](docs/admin.md).
 
+**How an agent asks.** An MCP server over that same API — an HTTP client of it,
+not a second copy — whose most useful tool answers **"would this call be
+permitted"** without making it, naming the stage that would refuse it. `mcp` is an
+optional extra; the gateway's runtime dependencies are unchanged. See
+[mcp](docs/mcp.md).
+
 **Three layers can serve an answer other than the one asked for** — the semantic
 cache, semantic coalescing and shedding — and **all three are off by default**.
 Each is a decision about a measured error rate, not a flag to flip.
@@ -84,6 +90,7 @@ links to how it was arrived at — including the runs that were thrown away.
 | **Policy evaluation costs 0.031 ms** and is swept against rule count | [policy](docs/policy.md) |
 | **The ops view marks its own snapshot partial** when the decision log has shed rows — which it does hardest during the incidents somebody opens it to understand | [ops](docs/ops.md) |
 | **An admin panel and a git workflow are not a trade-off.** The panel writes the file and reloads from it, so it can do nothing a diff cannot show; what it adds is the impact table — which credential loses which model — computed before the write | [admin](docs/admin.md) |
+| **"Would this call be permitted" is answerable without making it**, and worth answering: otherwise the only way to ask is to try, which spends quota, takes a slot, and writes a refusal somebody has to interpret later | [mcp](docs/mcp.md) |
 
 ## Honesty of these numbers
 

@@ -1,0 +1,30 @@
+{
+  "_comment": [
+    "Copy to .mcp.json to register the gateway's admin tools with an MCP client.",
+    "",
+    "The server is an HTTP client of a *running* gateway -- it answers nothing",
+    "while that gateway is down, which is deliberate: the alternative is",
+    "answering questions about a configuration file rather than about the",
+    "configuration deciding traffic.",
+    "",
+    "Both surfaces it needs are off by default. Start the gateway with",
+    "LCP_ADMIN_ENABLED=true, and LCP_OPS_DASHBOARD_ENABLED=true as well if you",
+    "want tenant_snapshot.",
+    "",
+    "LCP_ADMIN_TOKEN is the same secret the gateway was started with. Leave it",
+    "out and every read still works while apply_config refuses -- which is a",
+    "reasonable way to hand an agent this server. See docs/mcp.md.",
+    "",
+    "Install the extra first: pip install -e '.[mcp]'"
+  ],
+  "mcpServers": {
+    "llm-control-plane": {
+      "command": ".venv/bin/python",
+      "args": ["-m", "llm_control_plane.mcp_server"],
+      "env": {
+        "LCP_MCP_GATEWAY_URL": "http://127.0.0.1:8080",
+        "LCP_ADMIN_TOKEN": ""
+      }
+    }
+  }
+}
