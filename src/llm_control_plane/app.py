@@ -565,6 +565,57 @@ def _register_admin(app: FastAPI, settings: Settings) -> None:
             }
         )
 
+    @app.get("/admin/api/state", include_in_schema=False)
+    async def admin_state(request: Request) -> JSONResponse:
+        """The configuration in force, structured — not the files.
+
+        A reader that parsed the files itself would be answering "what does the
+        tree say" while believing it had asked "what is being enforced", and
+        those differ exactly when it matters. `/admin/api/config` is the files;
+        this is what is deciding traffic.
+        """
+        service: GatewayService = request.app.state.service
+        return JSONResponse(
+            admin.running_state(service.policy, service.principals, admin.served_models(service))
+        )
+
+    @app.post("/admin/api/simulate", include_in_schema=False)
+    async def admin_simulate(request: Request) -> JSONResponse:
+        """Would this call be permitted? Answered without making it.
+
+        Unauthenticated, like the other reads: it discloses strictly less than
+        `/admin/api/state` already does, and it is the question an operator or an
+        agent has *before* they have a reason to hold a write credential.
+        """
+        service: GatewayService = request.app.state.service
+        raw = await request.body()
+        try:
+            payload = json.loads(raw or b"{}")
+        except json.JSONDecodeError as exc:
+            raise AdminError(f"request body is not valid JSON: {exc.msg}") from exc
+        if not isinstance(payload, dict):
+            raise AdminError("request body must be a JSON object")
+        subject, model = payload.get("subject"), payload.get("model")
+        if not isinstance(subject, str) or not subject:
+            raise AdminError("'subject' is required and must be a string")
+        if not isinstance(model, str) or not model:
+            raise AdminError("'model' is required and must be a string")
+        on_behalf_of = payload.get("on_behalf_of")
+        if on_behalf_of is not None and not isinstance(on_behalf_of, str):
+            raise AdminError("'on_behalf_of' must be a string or omitted")
+
+        return JSONResponse(
+            admin.simulate(
+                settings,
+                service.policy,
+                service.principals,
+                admin.served_models(service),
+                subject,
+                model,
+                on_behalf_of or None,
+            ).to_dict()
+        )
+
     @app.post("/admin/api/validate", include_in_schema=False)
     async def admin_validate(request: Request) -> JSONResponse:
         """What this change would do. Writes nothing, and needs no token.
