@@ -22,11 +22,13 @@ audit's findings. `.claude/prompts/` is local for the same reason.
 ## How this repo is configured for agents
 
 Each extension point holds the kind of thing it is actually for, and nothing is
-duplicated between them.
+duplicated between them. Which layer a rule belongs at is the account-wide rule;
+this is where each one landed here.
 
 | | |
 |---|---|
-| `rules/*.md` | Standing constraints, `@`-imported above so they always load |
+| `rules/*.md` | Standing constraints that need judgement, `@`-imported above so they always load |
+| `tests/test_repo_hygiene.py` | The constraints that do not need judgement, as assertions in the ordinary gate |
 | `.claude/commands/` | `/gate` runs the commit gate, `/merge` merges a PR through its checks, `/campaign` runs a measurement safely, `/smell` audits the repo |
 | `scripts/merge-pr.sh` | The merge gate: `make merge PR=<n>`. Portable — copy it into any repo |
 | `.claude/skills/measure/` | How to tell a real measurement from a clean-looking artefact — loads itself when the task matches |
@@ -35,12 +37,18 @@ duplicated between them.
 | `.claude/prompts/` | What each subagent was asked and what came back — see `rules/delegation.md` |
 | `*.local.md` | Machine-local, gitignored, refused by the pre-commit hook |
 
-**One prohibition is enforced rather than trusted.** `docker compose down -v`
+**One prohibition is a hook rather than a rule.** `docker compose down -v`
 destroys the volume holding the decision log every published number was read
-from, and that data cannot be regenerated. It is a pure string match, so a hook
-settles it instead of hoping an agent remembers — registered in
-`.claude/settings.json`, since a hook file alone does nothing. Anything
-recoverable from git stays a convention; a guard is for what git cannot undo.
+from, and that data cannot be regenerated. It is a pure string match, so
+`guard-forbidden-commands.sh` settles it — registered in `.claude/settings.json`,
+since a hook file alone does nothing. Anything git can undo stays a convention.
+
+**Everything else mechanically decidable is a test**, in
+`tests/test_repo_hygiene.py`: hooks that are actually registered, environment
+captures that hold machine state, documents citing results still in the tree,
+load-tested models being priced, and no rule file quoting a figure without naming
+its source. It reads files only, so it costs ~2s in `make check`, and each check's
+docstring carries the incident that used to be a paragraph in `rules/`.
 
 ## Project overview
 
