@@ -14,7 +14,7 @@ WARM_MODELS := qwen3.5:0.8b llama3.2:1b
 OLLAMA := http://localhost:11434
 
 .DEFAULT_GOAL := help
-.PHONY: help setup check lint format test up down infra warm hooks gpu
+.PHONY: help setup check lint format test up down infra warm hooks gpu preflight merge
 
 help:  ## Show this help
 	@grep -hE '^[a-z-]+:.*?##' $(MAKEFILE_LIST) \
@@ -42,6 +42,13 @@ lint:  ## ruff check and a formatting check. Reports; never rewrites.
 
 format:  ## Apply ruff's formatting
 	$(RUFF) format .
+
+# PR= is optional; without it the script infers the PR from the current branch.
+preflight:  ## Everything checked before a merge, without merging. PR=<n>
+	@scripts/merge-pr.sh --preflight $(PR)
+
+merge:  ## Preflight, merge with a merge commit, then re-run the gate on the base. PR=<n>
+	@scripts/merge-pr.sh $(PR)
 
 test: infra  ## Full suite. Needs Postgres and Redis up.
 	$(PY) -m pytest -q
