@@ -126,10 +126,23 @@ if [ "$LOCAL" != "$REMOTE" ]; then
 fi
 ok "local matches origin (${LOCAL:0:8})"
 
+# GitHub computes mergeability asynchronously and answers UNKNOWN until it has.
+# A push immediately before a merge is the normal case, so treating UNKNOWN as a
+# warning made this check advisory almost every time it ran -- a check that never
+# fires. Poll instead, and only give up after a bounded wait.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  [ "$MERGEABLE" != "UNKNOWN" ] && break
+  sleep 2
+  MERGEABLE="$(gh pr view "$PR" --json mergeable | gh_field mergeable)"
+  MERGESTATE="$(gh pr view "$PR" --json mergeStateStatus | gh_field mergeStateStatus)"
+done
 case "$MERGEABLE" in
   MERGEABLE) ok "GitHub reports it mergeable ($MERGESTATE)" ;;
-  CONFLICTING) die "PR has conflicts. Resolve by merging the base in -- never by discarding the other side." ;;
-  *) warn "mergeable state is '$MERGEABLE' ($MERGESTATE); GitHub may still be computing it" ;;
+  CONFLICTING)
+    die "PR has conflicts. Resolve by merging the base in -- never by discarding
+    the other side, and keep the divergent branch." ;;
+  *) die "mergeable is still '$MERGEABLE' ($MERGESTATE) after 20s. Not merging on
+    an unknown state -- re-run once GitHub has computed it." ;;
 esac
 
 TRACKED_LOCAL="$(git ls-files | grep -E "$PATTERNS" || true)"
