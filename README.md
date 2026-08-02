@@ -24,7 +24,8 @@ measurement is run so its result can be trusted.
 
 ## What it does
 
-281 tests, ruff clean. Every capability here is measured in [`docs/`](docs/).
+`make check` is the gate — ruff, formatting, and a suite whose size is whatever
+`make test` reports. Every capability here is measured in [`docs/`](docs/).
 
 **Who may call what.** JWT auth with entitlements resolved server-side, and a
 declarative policy engine over YAML rules: deny beats allow whatever the order,
@@ -52,7 +53,15 @@ wait for a near-enough answer already generating.
 **What it will not do quietly.** Load shedding to a cheaper model, built and
 gated on a measured quality delta — which on this hardware refuses to arm. An
 `/ops` view, off by default because it shows every tenant's spend, which marks
-its own snapshot partial when the decision log has dropped rows.
+its own snapshot partial when the decision log has dropped rows, and drills down
+to one tenant's traffic and the limits actually enforced on it.
+
+**How the rules change.** An `/admin` panel that edits policy and entitlements at
+runtime by **writing the file** — so a change stays the reviewable diff the
+policy engine was designed around — and shows what the change would do to every
+(subject, model) pair before it is made. Off by default, writes gated on an
+operator token that is separate from tenant auth. See
+[admin](docs/admin.md).
 
 **Three layers can serve an answer other than the one asked for** — the semantic
 cache, semantic coalescing and shedding — and **all three are off by default**.
@@ -74,6 +83,7 @@ links to how it was arrived at — including the runs that were thrown away.
 | **Three defects were found by running rather than reading** — an embedding backend that returned identical vectors for different words, cache writes lost in a teardown, and arms that reported clean while measuring nothing | [semantic](docs/semantic.md) |
 | **Policy evaluation costs 0.031 ms** and is swept against rule count | [policy](docs/policy.md) |
 | **The ops view marks its own snapshot partial** when the decision log has shed rows — which it does hardest during the incidents somebody opens it to understand | [ops](docs/ops.md) |
+| **An admin panel and a git workflow are not a trade-off.** The panel writes the file and reloads from it, so it can do nothing a diff cannot show; what it adds is the impact table — which credential loses which model — computed before the write | [admin](docs/admin.md) |
 
 ## Honesty of these numbers
 

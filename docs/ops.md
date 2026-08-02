@@ -1,6 +1,6 @@
 # The ops view
 
-A read-only dashboard, off by default because it shows every tenant's spend, and honest about a decision log that sheds rows under exactly the incidents somebody opens it to understand.
+A read-only dashboard, off by default because it shows every tenant's spend, and honest about a decision log that sheds rows under exactly the incidents somebody opens it to understand. Changing the rules is a separate surface behind a separate switch — see [admin.md](admin.md).
 
 Part of the [llm-control-plane](../README.md) measurement write-up.
 
