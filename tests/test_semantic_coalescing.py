@@ -193,7 +193,15 @@ async def test_a_leader_that_fails_does_not_strand_the_paraphrase(stub: StubBack
         _settings(stub), [spec_for(stub, "only", model="stub-model")]
     ):
         leader = asyncio.create_task(client.post("/v1/chat/completions", json=_body(ASKED)))
-        await asyncio.sleep(0.1)
+        # Wait for the leader to *reach* the stub rather than for a fixed
+        # interval. The stub decides its status at handler entry, before
+        # first_chunk_delay, so flipping this back on a timer raced the leader's
+        # embedding round trip: on a busy machine the leader arrived after the
+        # flip, succeeded, stored an answer, and the paraphrase below came back
+        # 'semantic'. A test whose subject is a *failed* leader must not be able
+        # to run with one that succeeded.
+        while stub.call_count < 1:
+            await asyncio.sleep(0.01)
         stub.status_code = 200  # the paraphrase's own attempt can succeed
         response = await client.post("/v1/chat/completions", json=_body(PARAPHRASE))
         await leader

@@ -46,6 +46,13 @@ tenant-wide baseline rule would silently widen a deliberately narrow key.
 whose match expressions need their own test suite has moved the risk rather than
 removed it. Measured cost of evaluation: 0.031 ms — see [policy.md](policy.md).
 
+**Rules live in YAML in git, and the admin panel does not undo that.** The reason
+for the file is that a change to who may call what stays a reviewable diff. A
+panel editing live objects would contradict it, so the panel writes the file and
+reloads from what it wrote — it can do nothing a `git diff` cannot show. What it
+adds is the impact of a change, computed before the change: see
+[admin.md](admin.md).
+
 ## 4. One orchestrator owns the stage order
 
 `service.py` knows the order of every stage and every terminal path writes

@@ -243,19 +243,31 @@ class PolicyEngine:
         a model, and a gateway that starts up having silently ignored its rules
         is worse than one that refuses to start.
         """
-        raw = Path(path).read_text()
+        return cls.from_text(Path(path).read_text(), str(path))
+
+    @classmethod
+    def from_text(cls, raw: str, source: str = "<text>") -> PolicyEngine:
+        """The parser, given the document rather than a path to it.
+
+        Exists so that a document can be checked *before* it is anybody's file --
+        the admin surface validates what an operator typed and only then decides
+        whether to write it. ``from_file`` is this, with a read in front, so
+        there is one parser and one set of refusals rather than two that agree
+        until one of them is edited. ``source`` only names the document in the
+        error messages.
+        """
         try:
             parsed = yaml.safe_load(raw) or {}
         except yaml.YAMLError as exc:
-            raise PolicyError(f"policy file {path} is not valid YAML: {exc}") from exc
+            raise PolicyError(f"policy file {source} is not valid YAML: {exc}") from exc
         if not isinstance(parsed, dict):
             raise PolicyError(
-                f"policy file {path} must contain a mapping, got {type(parsed).__name__}"
+                f"policy file {source} must contain a mapping, got {type(parsed).__name__}"
             )
         try:
             document = PolicyDocument.model_validate(parsed)
         except ValidationError as exc:
-            raise PolicyError(f"policy file {path} is invalid: {exc}") from exc
+            raise PolicyError(f"policy file {source} is invalid: {exc}") from exc
         return cls(document)
 
     def evaluate(self, subject: str, tenant: str, model: str) -> Decision:

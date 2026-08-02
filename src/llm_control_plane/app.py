@@ -8,6 +8,7 @@ change.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from contextlib import asynccontextmanager
@@ -21,6 +22,9 @@ from fastapi.responses import (
 )
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
+from . import admin
+from .admin import AdminDenied, AdminError, AdminReloadFailed, AdminUnavailable
+from .admin_page import PAGE as ADMIN_PAGE
 from .config import BackendSpec, Settings, get_settings
 from .db import Database, new_trace_id
 from .errors import (
@@ -207,6 +211,13 @@ def create_app(
         # route: it shows up in the OpenAPI schema and tells an unauthenticated
         # prober exactly what this deployment could be made to expose.
         _register_ops(app, settings)
+
+    if settings.admin_enabled:
+        # Separately gated from the ops page, and for a stronger reason than
+        # symmetry: reading every tenant's spend and rewriting every tenant's
+        # entitlements are not the same risk, and an operator who wants the first
+        # should not have to accept the second to get it.
+        _register_admin(app, settings)
 
     @app.post("/v1/chat/completions")
     async def chat_completions(request: Request):
@@ -441,6 +452,163 @@ def _register_ops(app: FastAPI, settings: Settings) -> None:
             dropped_rows=_dropped_rows(),
         )
         return JSONResponse(detail.to_dict())
+
+
+def _register_admin(app: FastAPI, settings: Settings) -> None:
+    """Read the rules, ask what a change would do, and make it.
+
+    Three verbs and the middle one is the point. ``validate`` is what separates
+    this from a text editor with a Save button: it answers "what would this do to
+    who may call what" against the configuration actually running, before
+    anything is written.
+
+    **Reads carry no credential; writes require the operator token.** Same split
+    as ``_register_ops``, extended rather than contradicted: the JWTs this
+    gateway understands identify callers, not operators, so an operator
+    credential is a shared secret configured out of band, and the surface still
+    belongs somewhere callers cannot reach.
+
+    Registered only when enabled, for the reason ``_register_ops`` gives: a route
+    that exists and returns 404 still appears in the schema and still tells an
+    unauthenticated prober what this deployment could be made to expose. That
+    argument is stronger here -- these routes rewrite entitlements.
+    """
+    # One writer at a time, per process. Two operators applying at once would
+    # interleave a validate against one baseline with a write of another, and the
+    # loser's impact table would have described a configuration that never
+    # existed. On app.state rather than module scope because the test suite runs
+    # several gateways in one process.
+    app.state.admin_lock = asyncio.Lock()
+
+    @app.exception_handler(AdminError)
+    async def _bad_document(request: Request, exc: AdminError):
+        return JSONResponse(status_code=400, content={"error": str(exc)})
+
+    @app.exception_handler(AdminDenied)
+    async def _denied(request: Request, exc: AdminDenied):
+        return JSONResponse(
+            status_code=401,
+            content={"error": str(exc)},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    @app.exception_handler(AdminUnavailable)
+    async def _unavailable(request: Request, exc: AdminUnavailable):
+        return JSONResponse(status_code=503, content={"error": str(exc)})
+
+    @app.exception_handler(AdminReloadFailed)
+    async def _reload_failed(request: Request, exc: AdminReloadFailed):
+        # 500, and the body says what landed. The files are written; only the
+        # process is behind. An error that did not say so would be read as "the
+        # change did not happen", which is the one wrong conclusion available.
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": (
+                    f"the files were written and could not be loaded back: {exc}. "
+                    "The previous configuration is still deciding traffic, so the "
+                    "tree and this process now disagree."
+                ),
+                "applied": [item.to_dict() for item in exc.applied],
+                "reloaded": False,
+            },
+        )
+
+    async def _documents(request: Request) -> tuple[str | None, str | None]:
+        """The two documents from the request body.
+
+        An omitted key means "leave that file alone", which is not the same as an
+        empty string: one is a caller that only edited the policy, the other is a
+        caller asking to clear a file.
+        """
+        raw = await request.body()
+        if len(raw) > settings.max_request_bytes:
+            raise AdminError(f"request body exceeds {settings.max_request_bytes} bytes")
+        try:
+            payload = json.loads(raw or b"{}")
+        except json.JSONDecodeError as exc:
+            raise AdminError(f"request body is not valid JSON: {exc.msg}") from exc
+        if not isinstance(payload, dict):
+            raise AdminError("request body must be a JSON object")
+        documents: list[str | None] = []
+        for kind in admin.KINDS:
+            value = payload.get(kind)
+            if value is not None and not isinstance(value, str):
+                raise AdminError(
+                    f"'{kind}' must be the document as a string, or omitted to leave it alone"
+                )
+            documents.append(value)
+        return documents[0], documents[1]
+
+    @app.get("/admin", response_class=HTMLResponse, include_in_schema=False)
+    async def admin_page() -> HTMLResponse:
+        return HTMLResponse(ADMIN_PAGE)
+
+    @app.get("/admin/api/config", include_in_schema=False)
+    async def admin_config(request: Request) -> JSONResponse:
+        """Both documents as they are on disk, and what this process is running.
+
+        ``writable`` is reported rather than left to be discovered by a 503 on
+        apply: a panel that renders an Apply button on a deployment with no
+        operator token has invited somebody to find out the hard way.
+        """
+        service: GatewayService = request.app.state.service
+        current = admin.read_current(settings)
+        return JSONResponse(
+            {
+                "files": {kind: current[kind].to_dict() for kind in admin.KINDS},
+                "writable": bool(settings.admin_token),
+                "models": list(admin.served_models(service)),
+                "policy_active": service.policy is not None,
+                "rules": len(service.policy.document.rules) if service.policy else 0,
+                "principals": len(service.principals.principals),
+            }
+        )
+
+    @app.post("/admin/api/validate", include_in_schema=False)
+    async def admin_validate(request: Request) -> JSONResponse:
+        """What this change would do. Writes nothing, and needs no token.
+
+        Unauthenticated for the same reason the reads are: it discloses no more
+        than ``/admin/api/config`` already does, and requiring the token here
+        would mean an operator could not see the blast radius of a change until
+        they had already assembled the credential to make it.
+        """
+        service: GatewayService = request.app.state.service
+        policy_text, principals_text = await _documents(request)
+        proposal = admin.propose(
+            settings,
+            service.policy,
+            service.principals,
+            admin.served_models(service),
+            policy_text=policy_text,
+            principals_text=principals_text,
+        )
+        return JSONResponse(proposal.to_dict())
+
+    @app.post("/admin/api/apply", include_in_schema=False)
+    async def admin_apply(request: Request) -> JSONResponse:
+        """Write the changed documents and reload from what was written."""
+        service: GatewayService = request.app.state.service
+        admin.authorise(settings, request.headers.get("authorization"))
+        policy_text, principals_text = await _documents(request)
+        async with request.app.state.admin_lock:
+            proposal, applied = admin.apply(settings, service, policy_text, principals_text)
+        log.warning(
+            "admin: configuration applied, %d files written, %d decisions changed",
+            len(applied),
+            len(proposal.decisions),
+        )
+        return JSONResponse(
+            {
+                "applied": [item.to_dict() for item in applied],
+                "reloaded": True,
+                # Echoed back so the panel can show what it just did rather than
+                # what it predicted a moment ago against a baseline that has now
+                # moved. They are the same table; only one of them happened.
+                "proposal": proposal.to_dict(),
+            }
+        )
 
 
 def _window(requested: int | None, default: int) -> int:
