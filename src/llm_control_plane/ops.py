@@ -103,6 +103,95 @@ class ShedRow:
 
 
 @dataclass
+class SubjectRow:
+    """One credential on a tenant, and what it is actually entitled to.
+
+    Read from the running process rather than from the log, and resolved through
+    the same helpers the request path uses. The three places a limit can come
+    from -- policy rule, principal entitlement, service default -- disagree often
+    enough that a page showing only the configured value would be showing
+    something nobody is enforcing.
+    """
+
+    subject: str
+    quota_usd: float | None
+    allowed_models: tuple[str, ...]
+    max_output_tokens: int | None
+    routing_policy: str | None
+    max_in_flight: int | None
+    requests_per_second: float | None
+    rate_burst: int | None
+
+
+@dataclass
+class BucketRow:
+    """One time bucket of a tenant's traffic, for the shape rather than the total."""
+
+    ts: str
+    requests: int
+    generations: int
+    spend_usd: float
+
+
+@dataclass
+class TenantDetail:
+    """Everything the drill-down draws for one tenant."""
+
+    tenant_id: str
+    window_minutes: int
+    generated_at: str
+    # False when no principal in the running config carries this tenant. The
+    # page says so rather than rendering an empty tenant as a quiet one: a
+    # typo'd URL and a tenant that has sent nothing look identical otherwise.
+    known: bool = False
+    requests: int = 0
+    spend_usd: float = 0.0
+    quota_usd: float | None = None
+    generations: int = 0
+    coalesced: int = 0
+    decisions: dict[str, int] = field(default_factory=dict)
+    models: list[ModelRow] = field(default_factory=list)
+    cache: dict[str, int] = field(default_factory=dict)
+    subjects: list[SubjectRow] = field(default_factory=list)
+    # Live, from the in-flight gauge -- not the log, for the same reason breaker
+    # state is not read from the log.
+    in_flight: int | None = None
+    buckets: list[BucketRow] = field(default_factory=list)
+    dropped_rows: int = 0
+    partial: bool = False
+
+    @property
+    def quota_used_fraction(self) -> float | None:
+        if not self.quota_usd:
+            return None
+        return self.spend_usd / self.quota_usd
+
+    def to_dict(self) -> dict:
+        return {
+            "tenant_id": self.tenant_id,
+            "window_minutes": self.window_minutes,
+            "generated_at": self.generated_at,
+            "known": self.known,
+            "requests": self.requests,
+            "spend_usd": self.spend_usd,
+            "quota_usd": self.quota_usd,
+            "quota_used_fraction": self.quota_used_fraction,
+            "generations": self.generations,
+            "coalesced": self.coalesced,
+            "decisions": self.decisions,
+            "models": [asdict(row) for row in self.models],
+            "cache": self.cache,
+            "subjects": [
+                {**asdict(row), "allowed_models": list(row.allowed_models)} for row in self.subjects
+            ],
+            "in_flight": self.in_flight,
+            "buckets": [asdict(row) for row in self.buckets],
+            "dropped_rows": self.dropped_rows,
+            "partial": self.partial,
+        }
+
+
+@dataclass
 class Snapshot:
     """One poll's worth of everything the page draws."""
 
@@ -205,6 +294,80 @@ ORDER BY requests DESC
 """
 
 
+# --------------------------------------------------------------------------
+# One tenant, in detail
+#
+# Every query below filters on tenant_id *and* ts, which is the leading edge of
+# ix_decision_log_tenant_ts. The overview's queries scan the window; these must
+# not, because the drill-down is the page somebody opens while the incident is
+# still happening, on the tenant with the most rows in it.
+# --------------------------------------------------------------------------
+
+TENANT_TOTALS_SQL = """
+SELECT count(*)                                    AS requests,
+       coalesce(sum(usd_cost), 0)                  AS spend_usd,
+       count(*) FILTER (WHERE NOT cache_hit)       AS generations,
+       count(*) FILTER (WHERE coalesced)           AS coalesced
+FROM decision_log
+WHERE tenant_id = :tenant AND ts >= :since
+"""
+
+# Every outcome, not only the refusals. "How many were denied" is unreadable
+# without "out of how many", and the deny_* vocabulary is the whole point of
+# this panel: a tenant refused for quota and one refused for concurrency need
+# different answers, and the aggregate view collapses them into one number.
+TENANT_DECISION_SQL = """
+SELECT decision, count(*) AS n
+FROM decision_log
+WHERE tenant_id = :tenant AND ts >= :since
+GROUP BY decision
+ORDER BY n DESC
+"""
+
+TENANT_MODEL_SQL = """
+SELECT model,
+       count(*)                                                   AS requests,
+       percentile_cont(0.50) WITHIN GROUP (ORDER BY latency_ms)   AS p50_ms,
+       percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms)   AS p95_ms,
+       percentile_cont(0.99) WITHIN GROUP (ORDER BY latency_ms)   AS p99_ms,
+       coalesce(sum(usd_cost), 0)                                 AS spend_usd
+FROM decision_log
+WHERE tenant_id = :tenant AND ts >= :since
+  AND decision IN ('allow', 'cache_hit') AND model <> ''
+GROUP BY model
+ORDER BY requests DESC
+"""
+
+TENANT_CACHE_SQL = """
+SELECT coalesce(cache_kind, 'miss') AS kind, count(*) AS n
+FROM decision_log
+WHERE tenant_id = :tenant AND ts >= :since
+GROUP BY kind
+"""
+
+# Bucketed by a width the caller computes from the window, so the series is the
+# same length whatever the window is -- a sparkline of 15 points and one of
+# 1,400 are different pictures of the same data, and only one of them renders.
+#
+# Buckets are floored epoch seconds rather than date_trunc: date_trunc's units
+# are fixed (minute, hour), so a 90-minute window would have to pick between 90
+# points and 2.
+TENANT_SERIES_SQL = """
+SELECT to_timestamp(floor(extract(epoch FROM ts) / :width) * :width) AS bucket,
+       count(*)                                  AS requests,
+       count(*) FILTER (WHERE NOT cache_hit)     AS generations,
+       coalesce(sum(usd_cost), 0)                AS spend_usd
+FROM decision_log
+WHERE tenant_id = :tenant AND ts >= :since
+GROUP BY bucket
+ORDER BY bucket
+"""
+
+# How many buckets the series is drawn with. Enough to show a shape, few enough
+# that each one holds samples rather than noise.
+SERIES_BUCKETS = 30
+
+
 class OpsReader:
     """Aggregations for the dashboard. Owns no state beyond its engine."""
 
@@ -281,7 +444,76 @@ class OpsReader:
         ]
         return snapshot
 
-    async def _fetch(self, sql: str, since: dt.datetime) -> list[dict]:
+    async def tenant(
+        self,
+        tenant_id: str,
+        *,
+        window_minutes: int = DEFAULT_WINDOW_MINUTES,
+        subjects: list[SubjectRow] | None = None,
+        quota_usd: float | None = None,
+        in_flight: int | None = None,
+        dropped_rows: int = 0,
+    ) -> TenantDetail:
+        """One tenant, in detail. Entitlements and in-flight are passed in.
+
+        Same split as ``snapshot``: what the log knows is queried, what the
+        running process knows is handed in. A drill-down is opened to answer
+        "what is happening to this tenant *now*", and an entitlement read out of
+        a row records what was true when that row was written.
+        """
+        since = dt.datetime.now(dt.UTC) - dt.timedelta(minutes=window_minutes)
+        params = {"tenant": tenant_id, "since": since}
+        detail = TenantDetail(
+            tenant_id=tenant_id,
+            window_minutes=window_minutes,
+            generated_at=dt.datetime.now(dt.UTC).isoformat(),
+            known=bool(subjects),
+            quota_usd=quota_usd,
+            subjects=subjects or [],
+            in_flight=in_flight,
+            dropped_rows=dropped_rows,
+            partial=dropped_rows > 0,
+        )
+
+        totals = await self._fetch(TENANT_TOTALS_SQL, params)
+        if totals:
+            row = totals[0]
+            detail.requests = int(row["requests"])
+            detail.spend_usd = float(row["spend_usd"])
+            detail.generations = int(row["generations"])
+            detail.coalesced = int(row["coalesced"])
+
+        detail.decisions = {
+            row["decision"]: int(row["n"]) for row in await self._fetch(TENANT_DECISION_SQL, params)
+        }
+        detail.cache = {
+            row["kind"]: int(row["n"]) for row in await self._fetch(TENANT_CACHE_SQL, params)
+        }
+        detail.models = [
+            ModelRow(
+                model=row["model"],
+                requests=int(row["requests"]),
+                p50_ms=_as_float(row["p50_ms"]),
+                p95_ms=_as_float(row["p95_ms"]),
+                p99_ms=_as_float(row["p99_ms"]),
+                spend_usd=float(row["spend_usd"]),
+            )
+            for row in await self._fetch(TENANT_MODEL_SQL, params)
+        ]
+
+        width = max(1, int(window_minutes * 60 / SERIES_BUCKETS))
+        detail.buckets = [
+            BucketRow(
+                ts=row["bucket"].isoformat(),
+                requests=int(row["requests"]),
+                generations=int(row["generations"]),
+                spend_usd=float(row["spend_usd"]),
+            )
+            for row in await self._fetch(TENANT_SERIES_SQL, {**params, "width": width})
+        ]
+        return detail
+
+    async def _fetch(self, sql: str, params: dt.datetime | dict) -> list[dict]:
         """Run one aggregation. A failure here returns nothing, never raises.
 
         The dashboard is an observability surface; if it cannot read, the honest
@@ -291,9 +523,10 @@ class OpsReader:
         engine = self.db.engine
         if engine is None:
             return []
+        bound = {"since": params} if isinstance(params, dt.datetime) else params
         try:
             async with engine.connect() as conn:
-                result = await conn.execute(text(sql), {"since": since})
+                result = await conn.execute(text(sql), bound)
                 return [dict(row._mapping) for row in result]
         except Exception:
             log.warning("ops query failed; returning an empty panel", exc_info=True)
