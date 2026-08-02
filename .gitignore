@@ -20,3 +20,10 @@ config/principals.json
 # ignore rule protects only files that are not already tracked, and only on
 # branches cut after it existed.
 *.local.md
+
+# What was asked of a subagent, and what came back. Kept because a delegated
+# search that found nothing is worth as much as one that found something, and
+# neither survives the session otherwise. Local rather than committed: it is a
+# record of how this working copy was worked on, not of what the project is.
+# See rules/delegation.md.
+.claude/prompts/

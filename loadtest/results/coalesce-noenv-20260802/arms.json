@@ -1,0 +1,7 @@
+[
+{"name":"off-000","coalescing":false,"stagger_ms":0,"started_at":"2026-08-02T08:47:14.713520091Z","ended_at":"2026-08-02T08:48:51.70787205Z"},
+{"name":"off-250","coalescing":false,"stagger_ms":250,"started_at":"2026-08-02T08:48:52.625591820Z","ended_at":"2026-08-02T08:50:28.922065386Z"},
+{"name":"off-500","coalescing":false,"stagger_ms":500,"started_at":"2026-08-02T08:50:30.498407438Z","ended_at":"2026-08-02T08:52:06.782147469Z"},
+{"name":"on-000","coalescing":true,"stagger_ms":0,"started_at":"2026-08-02T08:52:08.382078432Z","ended_at":"2026-08-02T08:53:44.748234559Z"},
+{"name":"on-250","coalescing":true,"stagger_ms":250,"started_at":"2026-08-02T08:53:46.349519408Z","ended_at":"2026-08-02T08:55:22.708841225Z"},
+{"name":"on-500","coalescing":true,"stagger_ms":500,"started_at":"2026-08-02T08:55:24.287628921Z","ended_at":"2026-08-02T08:57:00.571225630Z"}]

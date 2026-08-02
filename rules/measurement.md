@@ -6,14 +6,16 @@ standing consequence of what the repo claims to be; see `CLAUDE.md`.
 
 Warming models before an arm is an account-wide rule — here it is `make warm`.
 
-- **Check the workload can produce the effect before running the campaign.**
-  Without a within-family similarity check on the paraphrase corpus, zero
-  semantic hits would have been indistinguishable from a workload that could
-  never hit. Note the standard this sets for itself: no committed script
-  reproduces that check, so its numbers are **not quotable** — `NEXT.md` carries
-  fixing that. The threshold sweep in `evals/results/threshold-sweep/` is the
-  measurement that *is* backed, and is what [semantic](../docs/semantic.md)
-  reports.
+- **Check the workload can produce the effect before running the campaign**, with
+  a script you commit. Without a within-family similarity check on the paraphrase
+  corpus, zero semantic hits would have been indistinguishable from a workload
+  that could never hit. `evals/family_similarity.py` is that check and it writes
+  its raw output; [semantic](../docs/semantic.md) reports what it found. It also
+  measures the *cross*-family population, because "N% of pairs clear 0.90" means
+  nothing until you know unrelated pairs do not.
+  For weeks this check existed only as figures quoted in these rules with no
+  script behind them. Re-running it reproduced them to within a rounding — which
+  was luck. **Unverifiable is unusable**, whether or not it turns out to be true.
 - **Every arm that exists to observe a refusal must assert the refusal
   happened.** The A3 quota arm ran clean for two campaigns while testing nothing:
   the tenant settled at 91% of its ceiling, was never refused, and the isolation

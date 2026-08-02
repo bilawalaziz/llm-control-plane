@@ -1,0 +1,24 @@
+[2026-08-02 00:13:24,565] FX507ZV4/INFO/locust.main: Starting Locust 2.46.2
+[2026-08-02 00:13:24,565] FX507ZV4/INFO/locust.main: Run time limit set to 100 seconds
+[workload] 8 families, one per wave, 12.0s waves, stagger 500.0ms between users
+[warmup] llama3.2:1b: cold=0.10s warm=0.09s..0.10s
+[warmup] nomic-embed-text: cold=0.01s
+[2026-08-02 00:13:24,874] FX507ZV4/INFO/locust.runners: Ramping to 5 users at a rate of 5.00 per second
+[2026-08-02 00:13:24,874] FX507ZV4/INFO/locust.runners: All users spawned: {"CoalesceUser": 5} (5 total users)
+[2026-08-02 00:15:04,462] FX507ZV4/INFO/locust.main: --run-time limit reached, shutting down
+[2026-08-02 00:15:04,475] FX507ZV4/INFO/locust.main: Shutting down (exit code 0)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+POST     on-500 total                                                                   84445     0(0.00%) |      5       1    1245      5 |  845.21        0.00
+POST     on-500 ttft                                                                    84445     0(0.00%) |      4       1    1245      4 |  845.21        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                    168890     0(0.00%) |      5       1    1245      5 | 1690.43        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+POST     on-500 total                                                                            5      6      6      6      7      7      8      9     40    640   1200  84445
+POST     on-500 ttft                                                                             4      5      5      5      5      6      7      7     39    440   1200  84445
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                              5      5      5      6      6      7      8      9     40    620   1200 168890
+

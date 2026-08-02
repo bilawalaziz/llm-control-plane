@@ -68,11 +68,16 @@ whether it worked.
 
 Without a within-family similarity check on the paraphrase corpus, zero semantic
 hits would have been indistinguishable from a workload that could never hit.
+`evals/family_similarity.py` is that check; it scores the same-family *and*
+cross-family populations, because a same-family rate means nothing until you know
+where unrelated pairs land.
 
-That check has its own lesson attached: **no committed script reproduces it**, so
-its numbers cannot be quoted and are not repeated here. A pre-flight check that
-is not committed is one nobody can confirm you ran. Commit the script with the
-campaign.
+That check carries its own lesson. For weeks it existed only as figures quoted in
+the rules with **no committed script** behind them. Re-running it reproduced
+those figures to within a rounding — which was luck, and would have been
+indistinguishable from a fabrication if it had not been. **A pre-flight check
+nobody can reproduce is one nobody can confirm you ran.** Commit the script with
+the campaign.
 
 ## 6. Say what the measurement does not cover
 

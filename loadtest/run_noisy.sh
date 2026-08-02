@@ -136,7 +136,11 @@ run_arm() {  # run_arm <name> <victim_users> <noisy_users>
 
   printf '%s\t%s\t%s\n' "$name" "$started" "$ended" >> "${OUT}/windows.tsv"
   curl -s "http://127.0.0.1:${PORT}/metrics" > "${OUT}/${name}.metrics.txt"
-  [ -x "$CAPTURE" ] && bash "$CAPTURE" > "${OUT}/${name}.env.txt" 2>&1 || true
+  # <label> <output-file>, both required, and the failure is not swallowed. This
+  # passed neither and redirected the resulting usage error into the file, so
+  # every arm of this campaign recorded a bash error where the GPU state and
+  # model residency should have been.
+  bash "$CAPTURE" "$name" "${OUT}/${name}.env.txt"
 }
 
 : > "${OUT}/windows.tsv"

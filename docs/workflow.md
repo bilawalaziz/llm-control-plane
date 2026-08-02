@@ -136,6 +136,13 @@ arriving from the tool rather than the repo. And no definition may carry a
 measured constant: they go stale unwatched, which happened here to a
 decision-log drop rate that a re-run had superseded.
 
+**Every subagent run leaves a file in `.claude/prompts/`** — the prompt verbatim,
+what came back, and what it changed. Gitignored, refused by the pre-commit hook,
+and written when the agents are dispatched rather than after. A delegated search
+is the one kind of work that otherwise leaves no artefact: the next session
+re-dispatches the same agent against the same tree and pays again for the same
+answer. [`rules/delegation.md`](../rules/delegation.md) is the rule.
+
 ## Commits and PRs
 
 - Commit as soon as a coherent unit works; don't accumulate.
