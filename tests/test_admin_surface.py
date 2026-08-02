@@ -13,6 +13,8 @@ what the process wrote.
 from __future__ import annotations
 
 import json
+import re
+from urllib.parse import urljoin
 
 import pytest
 
@@ -109,10 +111,52 @@ async def test_the_routes_do_not_exist_when_the_surface_is_disabled(tmp_path, st
     """
     settings = _settings(tmp_path, admin_enabled=False)
     async for client, _ in make_gateway(settings, [spec_for(stub, "stub", model="stub-model")]):
+        assert (await client.get("/admin")).status_code == 404
         assert (await client.get("/admin/api/config")).status_code == 404
         assert (await client.post("/admin/api/apply", json={})).status_code == 404
         schema = (await client.get("/openapi.json")).json()
         assert not [path for path in schema["paths"] if path.startswith("/admin")]
+
+
+# -- the panel ---------------------------------------------------------------
+
+
+async def test_every_url_the_panel_fetches_is_a_route_this_app_serves(admin_gateway):
+    """The defect the ops page shipped with, checked for here before it ships.
+
+    ``ops_page.py`` fetched ``"api/snapshot"`` relative, which a browser at
+    ``/ops`` resolves to ``/api/snapshot`` -- not a route -- and thirteen green
+    tests never noticed because every one of them requested the URL it wanted
+    rather than the URL the page asked for. Reading the targets out of the served
+    HTML is the only form of this check that cannot pass for an unrelated reason.
+    """
+    client, app = admin_gateway
+    page = (await client.get("/admin")).text
+
+    targets = re.findall(r"""fetch\(\s*["'`]([^"'`]+)["'`]""", page)
+    assert targets, "no fetch() found in the panel; this test would prove nothing"
+
+    served = {getattr(route, "path", None) for route in app.routes}
+    for target in targets:
+        assert target.startswith("/"), (
+            f"the panel fetches {target!r} relative; from /admin a browser resolves "
+            f"that to {urljoin('/admin', target)!r}"
+        )
+        assert target in served, f"the panel fetches {target!r}, which is not a route"
+
+
+async def test_the_panel_never_stores_the_operator_token(admin_gateway):
+    """It is held in a field and sent as a header, and that is all.
+
+    A panel that remembered an operator credential in local storage would be a
+    credential store nobody audited, sitting on the one interface that can
+    rewrite every tenant's entitlements.
+    """
+    client, _ = admin_gateway
+    page = (await client.get("/admin")).text
+
+    for persistence in ("localStorage", "sessionStorage", "document.cookie"):
+        assert persistence not in page
 
 
 async def test_the_config_read_reports_both_documents_and_whether_writes_are_possible(

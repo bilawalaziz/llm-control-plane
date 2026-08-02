@@ -24,6 +24,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from . import admin
 from .admin import AdminDenied, AdminError, AdminReloadFailed, AdminUnavailable
+from .admin_page import PAGE as ADMIN_PAGE
 from .config import BackendSpec, Settings, get_settings
 from .db import Database, new_trace_id
 from .errors import (
@@ -538,6 +539,10 @@ def _register_admin(app: FastAPI, settings: Settings) -> None:
                 )
             documents.append(value)
         return documents[0], documents[1]
+
+    @app.get("/admin", response_class=HTMLResponse, include_in_schema=False)
+    async def admin_page() -> HTMLResponse:
+        return HTMLResponse(ADMIN_PAGE)
 
     @app.get("/admin/api/config", include_in_schema=False)
     async def admin_config(request: Request) -> JSONResponse:

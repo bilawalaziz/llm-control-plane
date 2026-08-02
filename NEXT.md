@@ -108,6 +108,15 @@ only in a session's context is lost when the session ends.
       dict inside the one shared object instead, so every holder of the
       reference sees the whole new set or the whole old one.
 
+- [x] `test_a_leader_that_fails_does_not_strand_the_paraphrase` raced on a fixed
+      `sleep(0.1)` before flipping the stub back to 200. The stub reads
+      `status_code` at handler entry (`stub_backend.py:154`), *before*
+      `first_chunk_delay`, so on a busy machine the leader reached it after the
+      flip, succeeded, stored an answer, and the paraphrase came back `semantic`
+      instead of `miss`. Passed alone and failed in the full suite. Found while
+      running the gate for the admin surface; it now waits for `call_count` to
+      move rather than for an interval.
+
 ## Known limits
 
 **`rules/rough-edges.md` is the list**, and it is `@`-imported so it always
