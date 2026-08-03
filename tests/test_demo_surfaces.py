@@ -150,3 +150,68 @@ def test_the_http_file_defines_nothing_it_does_not_use():
     defined = set(re.findall(r"^@(\w+)\s*=", text, re.MULTILINE))
     used = set(re.findall(r"\{\{(\w+)\}\}", text))
     assert defined <= used, f"defined but never used: {sorted(defined - used)}"
+
+
+# -- the dashboard -----------------------------------------------------------
+
+DASHBOARD = ROOT / "observability" / "grafana" / "dashboards" / "llm-control-plane.json"
+
+# Suffixes prometheus_client appends when it exposes a metric. The registry
+# knows `lcp_modelled_usd`; the dashboard has to query `lcp_modelled_usd_total`.
+EXPOSED_SUFFIXES = ("_bucket", "_count", "_sum", "_total", "_created")
+
+
+def dashboard_metric_names() -> set[str]:
+    return set(re.findall(r"\blcp_[a-z0-9_]+", DASHBOARD.read_text()))
+
+
+def test_every_metric_the_dashboard_queries_exists():
+    """A dashboard is a document quoting the code, and nothing executes it.
+
+    Rename a metric and every panel that used it goes quietly blank — the shape
+    of failure this repo already refuses for documents citing results paths.
+    A panel that is empty because nothing happened yet looks identical.
+    """
+    from prometheus_client import REGISTRY
+
+    from llm_control_plane import metrics  # noqa: F401 -- registers them
+
+    known = {metric.name for metric in REGISTRY.collect()}
+
+    missing = []
+    for name in sorted(dashboard_metric_names()):
+        base = name
+        for suffix in EXPOSED_SUFFIXES:
+            if base.endswith(suffix):
+                base = base[: -len(suffix)]
+                break
+        if base not in known:
+            missing.append(name)
+
+    assert not missing, f"the dashboard queries metrics that no longer exist: {missing}"
+
+
+def test_the_dashboard_says_the_money_is_modelled():
+    """Every surface that shows a USD figure has to say it was never billed.
+
+    The models run locally and the real spend is zero. A dashboard showing
+    dollars with no such statement is the one artefact somebody screenshots into
+    a slide, where the caveat cannot follow it.
+    """
+    text = DASHBOARD.read_text().lower()
+    assert "modelled" in text and "never billed" in text
+
+
+def test_every_dashboard_panel_declares_the_provisioned_datasource():
+    """A panel with no datasource resolves to whatever Grafana defaults to.
+
+    Which is usually right, and silently wrong on any instance that has a second
+    one — the panel then queries something that has never heard of these series.
+    """
+    dashboard = json.loads(DASHBOARD.read_text())
+    for panel in dashboard["panels"]:
+        if panel["type"] == "text":
+            continue
+        assert panel.get("datasource", {}).get("uid") == "lcp-prometheus", (
+            f"panel {panel['title']!r} does not name the provisioned datasource"
+        )

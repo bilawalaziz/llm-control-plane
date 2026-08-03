@@ -1,0 +1,17 @@
+# Provisioned rather than clicked. `make observe` has to come up on the
+# dashboard with data in it: a demo whose first step is "now add a data source"
+# has already lost the person watching.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    # Fixed, because the dashboard JSON refers to it. A generated uid would make
+    # every panel say "datasource not found" on a fresh volume.
+    uid: lcp-prometheus
+    access: proxy
+    # Prometheus runs with host networking, so it is not a name on this network:
+    # Grafana reaches it the way anything outside would.
+    url: http://host.docker.internal:9390
+    isDefault: true
+    editable: false
