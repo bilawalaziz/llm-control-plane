@@ -215,3 +215,27 @@ def test_every_dashboard_panel_declares_the_provisioned_datasource():
         assert panel.get("datasource", {}).get("uid") == "lcp-prometheus", (
             f"panel {panel['title']!r} does not name the provisioned datasource"
         )
+
+
+# -- the ops page ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("page", ["PAGE", "TENANT_PAGE"])
+def test_every_element_the_ops_page_writes_to_exists_in_its_markup(page: str):
+    """A typo in an id is a value that silently never appears.
+
+    `set("t-spend", ...)` against an id that is not there throws once, in the
+    browser, and the poll that would have filled the rest of the page dies with
+    it — so one typo blanks everything below it. The same family as the relative
+    URL that made this page fetch a route nobody served: the page is only
+    checked by something that reads what it actually asks for.
+    """
+    from llm_control_plane import ops_page
+
+    markup = getattr(ops_page, page)
+    written = set(re.findall(r'(?:set|getElementById)\(\s*"([a-z0-9-]+)"', markup))
+    assert written, "no element ids found — has the page's shape changed?"
+
+    declared = set(re.findall(r'id="([a-z0-9-]+)"', markup))
+    missing = sorted(written - declared)
+    assert not missing, f"{page} writes to ids that its markup does not define: {missing}"
