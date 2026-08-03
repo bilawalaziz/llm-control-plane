@@ -1,0 +1,442 @@
+{
+  "uid": "lcp-overview",
+  "title": "llm-control-plane",
+  "description": "What the gateway did with the traffic it was given. Every metric here is served by the gateway's own /metrics; a test holds these names against the code.",
+  "tags": ["llm-control-plane"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": { "from": "now-15m", "to": "now" },
+  "editable": true,
+  "panels": [
+    {
+      "type": "text",
+      "title": "",
+      "gridPos": { "h": 4, "w": 24, "x": 0, "y": 0 },
+      "options": {
+        "mode": "markdown",
+        "content": "### Every request to a language model, and what was decided about it\n\nApplications do not talk to the models directly — they talk to this gateway, which decides **who may ask**, **what it may cost**, and **how much of a busy machine any one team may take**. The panels below are what it actually did.\n\n**Spend is modelled, never billed.** These are models running on one local machine, so the real bill is zero; the figures price the same work at published rates for the equivalent hosted models."
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Requests",
+      "description": "Everything that arrived in the window, including the ones that were refused.",
+      "datasource": { "type": "prometheus", "uid": "lcp-prometheus" },
+      "gridPos": { "h": 5, "w": 5, "x": 0, "y": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(lcp_request_duration_seconds_count[$__range]))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "color": { "mode": "fixed", "fixedColor": "text" },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "text", "value": null }] }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Answered without asking a model",
+      "description": "Served from the cache: the same question had been answered before, so no model ran and nothing was spent. Higher is cheaper.",
+      "datasource": { "type": "prometheus", "uid": "lcp-prometheus" },
+      "gridPos": { "h": 5, "w": 5, "x": 5, "y": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(lcp_request_duration_seconds_count{outcome=\"cache_hit\"}[$__range])) / clamp_min(sum(increase(lcp_request_duration_seconds_count[$__range])), 1)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "text", "value": null },
+              { "color": "green", "value": 0.2 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Answer time (95th percentile)",
+      "description": "Nineteen out of twenty answers arrived faster than this. The 95th rather than the average, because an average hides exactly the slow tail people complain about.",
+      "datasource": { "type": "prometheus", "uid": "lcp-prometheus" },
+      "gridPos": { "h": 5, "w": 5, "x": 10, "y": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(lcp_request_duration_seconds_bucket[$__rate_interval])))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "#EAB839", "value": 2 },
+              { "color": "red", "value": 8 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Modelled spend",
+      "description": "What this traffic would have cost at published rates for equivalent hosted models. Nobody was billed: the models run locally.",
+      "datasource": { "type": "prometheus", "uid": "lcp-prometheus" },
+      "gridPos": { "h": 5, "w": 5, "x": 15, "y": 4 },
+      "targets": [
+        { "refId": "A", "expr": "sum(lcp_modelled_usd_total)", "instant": true }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "decimals": 4,
+          "color": { "mode": "fixed", "fixedColor": "text" },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "text", "value": null }] }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Refused by a limit",
+      "description": "Requests turned away on purpose — over budget, asking too fast, holding too much of the machine, or not permitted at all. A limit doing its job, not a fault.",
+      "datasource": { "type": "prometheus", "uid": "lcp-prometheus" },
+      "gridPos": { "h": 5, "w": 4, "x": 20, "y": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(lcp_request_duration_seconds_count{outcome=~\"deny_.*\"}[$__range]))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "text", "value": null },
+              { "color": "#EAB839", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "What happened to each request",
+      "description": "Every request ends in exactly one of these. `allow` was answered by a model, `cache_hit` was answered from memory, and each `deny_` is a different limit refusing: policy (not permitted), quota (over budget), rate (too fast), concurrency (holding too much at once).",
+      "datasource": { "type": "prometheus", "uid": "lcp-prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 9 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome) (rate(lcp_request_duration_seconds_count[$__rate_interval]))",
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": { "mode": "normal", "group": "A" },
+            "lineWidth": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "allow" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "cache_hit" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "blue" } }]
+          },
+          {
+            "matcher": { "id": "byRegexp", "options": "deny_.*" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } }]
+          }
+        ]
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "How long an answer took",
+      "description": "The middle request (p50) against the slow ones (p95, p99). When these separate, the machine is queueing: the typical request is fine and the unlucky ones are waiting behind it.",
+      "datasource": { "type": "prometheus", "uid": "lcp-prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 9 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(lcp_request_duration_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "p50 — the typical request"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(lcp_request_duration_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "p95"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(lcp_request_duration_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "p99 — the unluckiest one in a hundred"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": { "drawStyle": "line", "fillOpacity": 8, "lineWidth": 2, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Spend per team",
+      "description": "Modelled cost by tenant, priced at the model that actually answered — which is not always the one the caller asked for. Never billed.",
+      "datasource": { "type": "prometheus", "uid": "lcp-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 18 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (tenant) (lcp_modelled_usd_total)",
+          "legendFormat": "{{tenant}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "decimals": 5,
+          "custom": { "drawStyle": "line", "fillOpacity": 20, "lineWidth": 2, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Where answers came from",
+      "description": "A `hit` is the same question asked again. A `semantic` hit is a *different* question a similarity score judged close enough — the only layer here that can be wrong, which is why it is off unless somebody turns it on.",
+      "datasource": { "type": "prometheus", "uid": "lcp-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 18 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (event) (rate(lcp_cache_events_total[$__rate_interval]))",
+          "legendFormat": "exact {{event}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (event) (rate(lcp_semantic_cache_events_total[$__rate_interval]))",
+          "legendFormat": "semantic {{event}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 0,
+            "stacking": { "mode": "normal", "group": "A" }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "How much of the machine each team is holding",
+      "description": "Requests in flight per tenant. This is the number a neighbour actually feels: a spend ceiling does not stop one team filling the queue, and only this cap does.",
+      "datasource": { "type": "prometheus", "uid": "lcp-prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 26 },
+      "targets": [
+        { "refId": "A", "expr": "lcp_concurrency_in_flight", "legendFormat": "{{tenant}}" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "custom": { "drawStyle": "line", "fillOpacity": 20, "lineWidth": 2, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Why requests were refused",
+      "description": "Each limit counted separately, because they protect different things: budget, the gateway's own capacity, the backend queue, and what a credential is permitted to use at all.",
+      "datasource": { "type": "prometheus", "uid": "lcp-prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 26 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(lcp_quota_rejections_total[$__rate_interval]))",
+          "legendFormat": "over budget"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(lcp_rate_limit_rejections_total[$__rate_interval]))",
+          "legendFormat": "asking too fast"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(rate(lcp_concurrency_rejections_total[$__rate_interval]))",
+          "legendFormat": "holding too much at once"
+        },
+        {
+          "refId": "D",
+          "expr": "sum(rate(lcp_policy_denials_total[$__rate_interval]))",
+          "legendFormat": "not permitted"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 0,
+            "stacking": { "mode": "normal", "group": "A" }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Backend health",
+      "description": "0 is healthy. When a backend keeps failing the gateway stops sending traffic to it (2) and later tries one request to see whether it recovered (1).",
+      "datasource": { "type": "prometheus", "uid": "lcp-prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 26 },
+      "targets": [
+        { "refId": "A", "expr": "lcp_breaker_state", "legendFormat": "{{backend}}" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "max": 2,
+          "custom": { "drawStyle": "line", "fillOpacity": 20, "lineWidth": 2, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Where the time went, stage by stage",
+      "description": "The gateway's own work, split by the decision being made. Everything except `upstream` is the control plane; `upstream` is the model generating. The measured overhead of all this is about 10 ms, which only shows up when nothing else is queueing.",
+      "datasource": { "type": "prometheus", "uid": "lcp-prometheus" },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 34 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, stage) (rate(lcp_stage_duration_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "{{stage}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": { "drawStyle": "line", "fillOpacity": 10, "lineWidth": 2, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "table", "placement": "right", "showLegend": true, "calcs": ["max"] },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      }
+    }
+  ]
+}

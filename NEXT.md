@@ -115,6 +115,13 @@ only in a session's context is lost when the session ends.
       showed a p95 of 11 s from a single sample. Spend admission depends on this
       encoding, so on a machine with no internet the first caller is the one who
       finds out. Warmed at startup now; the download is still a download.
+- [ ] **Grafana cannot be screenshotted headlessly on this host.** Chromium 150
+      renders the app shell and then nothing: the page stays blank whatever the
+      wait, and the only clue is `Automatic fallback to software WebGL has been
+      deprecated` on stderr. `--enable-unsafe-swiftshader` does not fix it. The
+      dashboard itself is verified another way — every panel query was run
+      against Prometheus and returns series — but the README's Grafana image has
+      to be taken from a real browser.
 - [ ] `scripts/mint_token.py` prints a PyJWT `InsecureKeyLengthWarning` to
       stderr on every run, because the *development* default `jwt_secret` is 26
       bytes and HS256 wants 32. Harmless and correct, but it is the first thing a
@@ -125,7 +132,7 @@ only in a session's context is lost when the session ends.
       and nothing documents the `x-lcp-cache` / `x-trace-id` headers that a caller
       needs to interpret an answer. Deliberate that `/ops` and `/admin` are absent;
       not deliberate that the route that *is* published says nothing.
-- [ ] **30-odd Prometheus series and nothing consuming them.** `/metrics` is
+- [x] **30-odd Prometheus series and nothing consuming them.** `/metrics` is
       exposed and well-labelled, and the only thing that reads it is a test.
 - [x] The README and `docs/design.md` called cross-prompt coalescing "best
       effort" in terms that read as far more pessimistic than the measurement:

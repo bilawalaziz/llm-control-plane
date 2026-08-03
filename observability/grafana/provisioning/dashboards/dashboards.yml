@@ -1,0 +1,14 @@
+# Loads every dashboard JSON in the mounted directory. `allowUiUpdates: false`
+# because the file is the source: a dashboard edited in the browser and not
+# exported is a change nobody can review and the next `make observe` throws away.
+apiVersion: 1
+
+providers:
+  - name: llm-control-plane
+    folder: ""
+    type: file
+    disableDeletion: false
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

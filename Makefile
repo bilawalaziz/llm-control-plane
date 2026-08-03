@@ -15,7 +15,7 @@ OLLAMA := http://localhost:11434
 
 .DEFAULT_GOAL := help
 .PHONY: help setup config check lint format test up down infra warm hooks gpu preflight merge \
-        run run-stub openapi
+        run run-stub openapi observe observe-down demo
 
 help:  ## Show this help
 	@grep -hE '^[a-z-]+:.*?##' $(MAKEFILE_LIST) \
@@ -99,6 +99,23 @@ run-stub: config infra  ## Same gateway, fake backend: no GPU and no models need
 # in the same commit as any change to the published API.
 openapi:  ## Regenerate api/openapi.json from the app
 	@$(PY) scripts/export_openapi.py
+
+# Behind a compose profile, so `make up` and the suite never start these.
+observe:  ## Prometheus (9390) and Grafana (3300), preloaded with the dashboard
+	$(COMPOSE) --profile observe up -d
+	@echo
+	@echo "grafana     http://localhost:3300  (no login; the dashboard is the home page)"
+	@echo "prometheus  http://localhost:9390"
+	@echo "It scrapes the gateway on the host — 'make run' in another terminal."
+
+observe-down:  ## Stop them. The gateway and its data are untouched.
+	$(COMPOSE) --profile observe stop prometheus grafana
+
+# Drives whatever is already running on :8080, so it does not care whether that
+# is `make run` or `make run-stub`. A demonstration, never a measurement -- see
+# the script's docstring and rules/measurement.md.
+demo:  ## Provoke one of everything -- a cache hit, a refusal, a burst -- for the dashboards
+	@$(PY) scripts/demo.py
 
 # pg_isready is NOT installed on this host, so CI's `until pg_isready -h
 # localhost` spins forever and reads as a hung test run rather than a failure.
