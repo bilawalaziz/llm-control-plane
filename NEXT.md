@@ -120,7 +120,7 @@ only in a session's context is lost when the session ends.
       bytes and HS256 wants 32. Harmless and correct, but it is the first thing a
       newcomer sees and it reads like a failure. The fix is a longer dev default,
       not silencing the warning.
-- [ ] **`/openapi.json` is not worth importing.** `chat_completions` takes a raw
+- [x] **`/openapi.json` is not worth importing.** `chat_completions` takes a raw
       `Request`, so the one schema'd route carries no request or response shape,
       and nothing documents the `x-lcp-cache` / `x-trace-id` headers that a caller
       needs to interpret an answer. Deliberate that `/ops` and `/admin` are absent;
