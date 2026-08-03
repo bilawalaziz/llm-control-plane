@@ -72,6 +72,21 @@ STYLE = """
   .kv { display: grid; grid-template-columns: auto 1fr; gap: .25rem .75rem; }
   .kv dt { color: var(--muted); }
   .kv dd { margin: 0; font-variant-numeric: tabular-nums; }
+  /* The headline row. Everything in it is derived from the snapshot the page
+     already fetches -- no new endpoint -- because the first question anybody
+     asks is "how much, how fast, how much did it cost", and answering it in a
+     table means reading six rows to find out. */
+  .tiles { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+           margin-bottom: 1rem; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+          padding: .9rem 1rem; }
+  .tile .label { color: var(--muted); font-size: .74rem; text-transform: uppercase;
+                 letter-spacing: .06em; font-weight: 600; }
+  .tile .value { font-size: 1.9rem; font-weight: 600; line-height: 1.2; margin-top: .2rem;
+                 font-variant-numeric: tabular-nums; }
+  .tile .hint { color: var(--muted); font-size: .78rem; margin-top: .15rem; }
+  .tile.good .value { color: var(--ok); }
+  .tile.warn .value { color: var(--warn); }
   .spark { width: 100%; height: 44px; display: block; }
   .spark rect { fill: var(--ok); }
   .unknown { border-left: 3px solid var(--bad); padding: .6rem .8rem; margin-bottom: 1rem;
@@ -90,6 +105,24 @@ PAGE = """<!doctype html>
 <h1>llm-control-plane</h1>
 <p class="sub" id="meta">loading…</p>
 <div id="partial"></div>
+
+<div class="tiles">
+  <div class="tile"><div class="label">Requests</div>
+    <div class="value" id="t-requests">—</div>
+    <div class="hint">including the ones that were refused</div></div>
+  <div class="tile good"><div class="label">Answered from cache</div>
+    <div class="value" id="t-cached">—</div>
+    <div class="hint" id="t-cached-hint">no model ran, nothing was spent</div></div>
+  <div class="tile"><div class="label">Modelled spend</div>
+    <div class="value" id="t-spend">—</div>
+    <div class="hint">never billed — these models are local</div></div>
+  <div class="tile" id="t-denied-tile"><div class="label">Refused by a limit</div>
+    <div class="value" id="t-denied">—</div>
+    <div class="hint" id="t-denied-hint">a limit doing its job, not a fault</div></div>
+  <div class="tile"><div class="label">Tenants</div>
+    <div class="value" id="t-tenants">—</div>
+    <div class="hint">with traffic in this window</div></div>
+</div>
 
 <div class="grid">
   <div class="card">
@@ -170,6 +203,32 @@ function rows(el, items, render) {
     '<tr><td colspan="6" class="muted">nothing in this window</td></tr>';
 }
 
+function set(el, value) { document.getElementById(el).textContent = value; }
+
+// Summed here rather than served: every one of these is already in the
+// snapshot, and a second endpoint computing the same totals is a second thing
+// that can disagree with the tables underneath it.
+function headline(d) {
+  const requests = d.tenants.reduce((n, t) => n + t.requests, 0);
+  const cached   = d.tenants.reduce((n, t) => n + t.cache_hits, 0);
+  const denied   = d.tenants.reduce((n, t) => n + t.denials, 0);
+  const spend    = d.tenants.reduce((n, t) => n + t.spend_usd, 0);
+
+  set("t-requests", requests.toLocaleString());
+  set("t-cached", cached.toLocaleString());
+  set("t-cached-hint", requests
+    ? `${Math.round(cached / requests * 100)}% of requests — no model ran`
+    : "no model ran, nothing was spent");
+  set("t-spend", fmtUsd(spend));
+  set("t-denied", denied.toLocaleString());
+  set("t-tenants", d.tenants.length.toLocaleString());
+
+  // Coloured only when there is something to colour. Selected by id rather than
+  // by the class being toggled: `querySelector(".tile.warn")` stops finding the
+  // element the moment the class comes off, so the next poll would throw.
+  document.getElementById("t-denied-tile").classList.toggle("warn", denied > 0);
+}
+
 async function refresh() {
   let d;
   try {
@@ -191,6 +250,8 @@ async function refresh() {
        total. The writer sheds under load, which is exactly when these numbers
        matter most.</div>`
     : "";
+
+  headline(d);
 
   rows("tenants", d.tenants, t => `<tr>
       <td><a href="/ops/t/${encodeURIComponent(t.tenant_id)}">${esc(t.tenant_id)}</a>

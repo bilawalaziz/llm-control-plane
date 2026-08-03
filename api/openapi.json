@@ -1,0 +1,502 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "llm-control-plane",
+    "description": "An OpenAI-compatible gateway in front of local models, which decides **who may\ncall what**, **what it may cost**, and **how much of a saturated backend one\ntenant may hold**.\n\nThree paths are published here. The operator surfaces — `/ops` for what traffic\ndid and `/admin` for changing the rules — are deliberately absent from this\ndocument and are not registered at all unless enabled, because a route that\nexists tells a prober what a deployment could be made to expose.\n\n**Every USD figure this API reports is modelled, never billed.** The backends are\nlocal models and real spend is zero; the numbers come from a published rate card\nfor the equivalent hosted models, recorded in one file with its source and\nretrieval date.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/healthz": {
+      "get": {
+        "summary": "Liveness",
+        "description": "Answers while the process is up. It does **not** check Postgres, Redis or any backend: a liveness probe that fails when a dependency is unhappy restarts the one component that was still working.",
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Healthz Healthz Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "summary": "Prometheus metrics",
+        "description": "The full `lcp_*` series in text exposition format — latency by stage and backend, cache and semantic-cache outcomes, per-tenant spend and in-flight, breaker state, and each refusal reason counted separately. `observability/` holds a Prometheus scrape config and a Grafana dashboard built on exactly these names.",
+        "operationId": "metrics_metrics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/v1/chat/completions": {
+      "post": {
+        "summary": "Chat completion, through the control plane",
+        "description": "OpenAI-compatible: same path, same request body, same SSE framing, same error\nenvelope. Point an existing SDK at this base URL and change nothing else.\n\nWhat happens between the request and the model is the point of the service.\nIn order: authentication, the tenant's request-rate limit, validation, policy,\nthe cache, spend admission, the tenant's in-flight cap, then routing to a\nbackend. Any of those can refuse, and each refusal has its own status code and\nits own row in the decision log.\n\n**Read `x-lcp-cache` before trusting a fast answer.** `miss` was generated for\nthis request. `hit` is a replay of an identical earlier request. `semantic` is\nthe answer to a *different* request that a similarity score judged close\nenough — at the measured threshold roughly one in twenty of those judgements is\nwrong on an adversarial set, which is why the header exists rather than the\ndistinction being left to be inferred from latency.\n\nStreaming is a passthrough: bytes are not buffered, and failover to another\nbackend is only possible before the first one reaches you.",
+        "operationId": "chat_completions_v1_chat_completions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "description": "Optional. Naming a model is a correctness statement, not a preference: the gateway will refuse rather than substitute. Omit it to let routing choose by the configured policy."
+                  },
+                  "messages": {
+                    "items": {
+                      "properties": {
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "system",
+                            "user",
+                            "assistant"
+                          ]
+                        },
+                        "content": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "role",
+                        "content"
+                      ]
+                    },
+                    "type": "array"
+                  },
+                  "max_tokens": {
+                    "type": "integer",
+                    "description": "Capped by the principal's entitlement and by the service-wide ceiling, whichever is smaller. An absent value is not unbounded."
+                  },
+                  "stream": {
+                    "type": "boolean"
+                  },
+                  "temperature": {
+                    "type": "number"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "messages"
+                ]
+              },
+              "examples": {
+                "ask": {
+                  "summary": "A question, routed by the gateway's own policy",
+                  "value": {
+                    "messages": [
+                      {
+                        "role": "user",
+                        "content": "What is a control plane?"
+                      }
+                    ],
+                    "max_tokens": 128
+                  }
+                },
+                "named-model": {
+                  "summary": "A named model, which will be refused if not entitled",
+                  "value": {
+                    "model": "llama3.2:1b",
+                    "messages": [
+                      {
+                        "role": "user",
+                        "content": "Summarise this policy."
+                      }
+                    ],
+                    "max_tokens": 256
+                  }
+                },
+                "streamed": {
+                  "summary": "Streamed, unbuffered, with usage on the final chunk",
+                  "value": {
+                    "model": "llama3.2:1b",
+                    "messages": [
+                      {
+                        "role": "user",
+                        "content": "Write a haiku about queues."
+                      }
+                    ],
+                    "stream": true,
+                    "stream_options": {
+                      "include_usage": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A completion. `text/event-stream` when `stream` was true, otherwise JSON. A 200 can carry empty content: a cap smaller than a reasoning model's preamble spends the tokens and returns nothing, which is counted as `lcp_answerless_responses_total` rather than turned into an error.",
+            "headers": {
+              "x-lcp-cache": {
+                "description": "miss | hit | semantic — where this answer came from.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "miss",
+                    "hit",
+                    "semantic"
+                  ]
+                }
+              },
+              "x-trace-id": {
+                "description": "Correlates with the decision-log row for this request.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-quota-limit-usd": {
+                "description": "The tenant's monthly ceiling, modelled USD.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-quota-used-usd": {
+                "description": "Spent this window, including this request's reservation.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-quota-remaining-usd": {
+                "description": "What is left of the ceiling.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-quota-window": {
+                "description": "The window these figures belong to, e.g. 2026-08.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "invalid_request_error",
+                            "permission_error",
+                            "rate_limit_error",
+                            "api_error",
+                            "gateway_error"
+                          ]
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "message",
+                        "type"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or one this gateway will not verify.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "invalid_request_error",
+                            "permission_error",
+                            "rate_limit_error",
+                            "api_error",
+                            "gateway_error"
+                          ]
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "message",
+                        "type"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Policy refused it. Deliberately not 429: the call is not permitted, not deferred, and retrying will not help.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "invalid_request_error",
+                            "permission_error",
+                            "rate_limit_error",
+                            "api_error",
+                            "gateway_error"
+                          ]
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "message",
+                        "type"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A model was named that no enabled backend serves.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "invalid_request_error",
+                            "permission_error",
+                            "rate_limit_error",
+                            "api_error",
+                            "gateway_error"
+                          ]
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "message",
+                        "type"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body over the size cap.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "invalid_request_error",
+                            "permission_error",
+                            "rate_limit_error",
+                            "api_error",
+                            "gateway_error"
+                          ]
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "message",
+                        "type"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "One of three different limits: monthly spend, the tenant's request rate, or the tenant's in-flight cap. They bound different resources and the message says which one refused.",
+            "headers": {
+              "retry-after": {
+                "description": "Seconds. Present on every 429.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-quota-limit-usd": {
+                "description": "The tenant's monthly ceiling, modelled USD.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-quota-used-usd": {
+                "description": "Spent this window, including this request's reservation.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-quota-remaining-usd": {
+                "description": "What is left of the ceiling.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-quota-window": {
+                "description": "The window these figures belong to, e.g. 2026-08.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "invalid_request_error",
+                            "permission_error",
+                            "rate_limit_error",
+                            "api_error",
+                            "gateway_error"
+                          ]
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "message",
+                        "type"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The backend failed and failover could not help.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "invalid_request_error",
+                            "permission_error",
+                            "rate_limit_error",
+                            "api_error",
+                            "gateway_error"
+                          ]
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "message",
+                        "type"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No backend was available to take it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "invalid_request_error",
+                            "permission_error",
+                            "rate_limit_error",
+                            "api_error",
+                            "gateway_error"
+                          ]
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "message",
+                        "type"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

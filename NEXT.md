@@ -78,6 +78,62 @@ only in a session's context is lost when the session ends.
       the README's victim p95 780 → 5800 ms comes from, so its headline numbers
       have no machine state recorded beside them. **Not recoverable without
       re-running that campaign** — listed as a documented gap, not a pending fix.
+- [x] **A fresh clone cannot start.** `config/principals.json` is gitignored, so
+      it does not exist after `git clone`, and `make setup` never creates it from
+      the tracked `principals.example.json` — the gateway comes up and refuses
+      every call with `unknown principal`. Same for `config/policy.yaml`, which
+      silently falls back to the per-principal allow-lists instead. Only
+      `docs/workflow.md` prose says to copy them.
+- [x] **The suite was only hermetic because a file did not exist.** `Settings`
+      defaults `policy_file` to `config/policy.yaml`, and most tests construct
+      `Settings(...)` without overriding it — so every gateway under test loads
+      whatever policy the working copy happens to have. It passed for one reason:
+      nothing created that file. The moment `make config` did,
+      `test_request_within_quota_is_admitted_with_headers` went **403 instead of
+      200**, because the repo's example rules say nothing about a subject called
+      `rich`. Found by adding the make target, not by the suite. **The first
+      symptom was not a failure but a hang** — run without `-x`, the suite went
+      past that assertion and stopped making progress for twenty minutes (CPU
+      time frozen at 38 s), because a denied request leaves waiters with nothing
+      to wait for. `tests/conftest.py` now points `LCP_POLICY_FILE` at a path
+      that does not exist.
+- [x] **`config/policy.yaml` was not gitignored.** It never reached a commit only
+      because nothing created it — the moment a make target writes it, an
+      untracked working-copy configuration sits in `git status` waiting to be
+      staged, exactly like `principals.json` which *is* ignored. Found while
+      writing that target.
+- [x] **There is no way to start the gateway from the Makefile.** The invocation
+      lives in `main.py`'s module docstring; `make help` lists no `run`, so the
+      first thing a reader wants to do is the one thing the tooling does not say
+      how to do.
+- [x] **The first request after every boot pays for a tokeniser download, and
+      offline it has nothing to pay with.** `estimation._encoding` calls
+      `tiktoken.get_encoding` lazily, which fetches the `cl100k_base` BPE file
+      over the network and caches it in **`/tmp/data-gym-cache`** — wiped on
+      reboot. Measured here: the first request through a freshly started gateway
+      recorded **13.9 s** against 161 ms for every one after it, and the ops page
+      showed a p95 of 11 s from a single sample. Spend admission depends on this
+      encoding, so on a machine with no internet the first caller is the one who
+      finds out. Warmed at startup now; the download is still a download.
+- [ ] **Grafana cannot be screenshotted headlessly on this host.** Chromium 150
+      renders the app shell and then nothing: the page stays blank whatever the
+      wait, and the only clue is `Automatic fallback to software WebGL has been
+      deprecated` on stderr. `--enable-unsafe-swiftshader` does not fix it. The
+      dashboard itself is verified another way — every panel query was run
+      against Prometheus and returns series — but the README's Grafana image has
+      to be taken from a real browser.
+- [ ] `scripts/mint_token.py` prints a PyJWT `InsecureKeyLengthWarning` to
+      stderr on every run, because the *development* default `jwt_secret` is 26
+      bytes and HS256 wants 32. Harmless and correct, but it is the first thing a
+      newcomer sees and it reads like a failure. The fix is a longer dev default,
+      not silencing the warning.
+- [x] **`/openapi.json` is not worth importing.** `chat_completions` takes a raw
+      `Request`, so the one schema'd route carries no request or response shape,
+      and nothing documents the `x-lcp-cache` / `x-trace-id` headers that a caller
+      needs to interpret an answer. Deliberate that `/ops` and `/admin` are absent;
+      not deliberate that the route that *is* published says nothing.
+- [x] **30-odd Prometheus series and nothing consuming them.** `/metrics` is
+      exposed and well-labelled, and the only thing that reads it is a test.
 - [x] The README and `docs/design.md` called cross-prompt coalescing "best
       effort" in terms that read as far more pessimistic than the measurement:
       at 0 ms designed spread it absorbed **10 of 35, more than at any wider

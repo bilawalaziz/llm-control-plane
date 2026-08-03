@@ -14,6 +14,13 @@ loadtest/results/**/*.html
 loadtest/results/**/gateway.log
 config/principals.json
 
+# The live policy, ignored for the same reason as the principal store: it is
+# this working copy's rules, and `config/policy.example.yaml` is the tracked
+# template. It stayed out of commits by never existing until `make config`
+# created it, which is not a protection -- see rules/data-and-secrets.md for
+# what its presence changes.
+config/policy.yaml
+
 # What the admin surface saves before it overwrites a configuration file. The
 # rule above covers one exact name, so a backup of the principal store -- which
 # holds the same entitlements the file does -- would otherwise be committable.

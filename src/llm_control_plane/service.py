@@ -39,7 +39,7 @@ from .errors import (
     TenantAtCapacity,
     UpstreamFailure,
 )
-from .estimation import effective_max_tokens, estimate_prompt_tokens
+from .estimation import effective_max_tokens, estimate_prompt_tokens, warm_encoding
 from .hashing import request_hash, variant_hash
 from .metrics import (
     ALL_BACKENDS_OPEN,
@@ -193,6 +193,9 @@ class GatewayService:
                     spec.model,
                 )
         self._warn_about_unservable_grants()
+        # Before the first caller rather than during it: the encoding is fetched
+        # over the network on first use and cached under /tmp. See warm_encoding.
+        warm_encoding(self.settings.estimator_encoding)
         self.redis = Redis.from_url(self.settings.redis_url, decode_responses=True)
         await self.redis.ping()
         self.quota = QuotaLedger(self.redis)

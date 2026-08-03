@@ -22,7 +22,7 @@ from fastapi.responses import (
 )
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
-from . import admin
+from . import admin, api_docs
 from .admin import AdminDenied, AdminError, AdminReloadFailed, AdminUnavailable
 from .admin_page import PAGE as ADMIN_PAGE
 from .config import BackendSpec, Settings, get_settings
@@ -185,7 +185,12 @@ def create_app(
             await service.stop()
             await database.close()
 
-    app = FastAPI(title="llm-control-plane", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="llm-control-plane",
+        version="0.1.0",
+        description=api_docs.API_DESCRIPTION,
+        lifespan=lifespan,
+    )
 
     app.add_middleware(TraceMiddleware)
 
@@ -197,11 +202,20 @@ def create_app(
             headers=exc.headers,
         )
 
-    @app.get("/healthz")
+    @app.get(
+        "/healthz",
+        summary=api_docs.HEALTHZ_SUMMARY,
+        description=api_docs.HEALTHZ_DESCRIPTION,
+    )
     async def healthz() -> dict:
         return {"status": "ok"}
 
-    @app.get("/metrics")
+    @app.get(
+        "/metrics",
+        summary=api_docs.METRICS_SUMMARY,
+        description=api_docs.METRICS_DESCRIPTION,
+        response_class=Response,
+    )
     async def metrics() -> Response:
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
@@ -219,7 +233,16 @@ def create_app(
         # should not have to accept the second to get it.
         _register_admin(app, settings)
 
-    @app.post("/v1/chat/completions")
+    # The body is read as a raw Request, so there is no model for FastAPI to
+    # generate a schema from and the published operation was a POST with no body,
+    # no examples and no headers. The description is written by hand instead; see
+    # api_docs for why the passthrough is not given a model.
+    @app.post(
+        "/v1/chat/completions",
+        summary=api_docs.CHAT_SUMMARY,
+        description=api_docs.CHAT_DESCRIPTION,
+        openapi_extra=api_docs.CHAT_COMPLETIONS,
+    )
     async def chat_completions(request: Request):
         import time
 
