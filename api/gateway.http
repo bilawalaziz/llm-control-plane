@@ -1,0 +1,179 @@
+# llm-control-plane — every request worth making, in one file.
+#
+# Open in VS Code with the REST Client extension, or in any JetBrains IDE, and
+# click Send above a request. `api/openapi.json` is the same API for Postman and
+# Insomnia, which import an OpenAPI document directly.
+#
+# Start the gateway first:
+#
+#   make up && make run          # against local Ollama
+#   make up && make run-stub     # against a fake backend: no GPU, no models
+#
+# Then mint a caller credential and paste it into @token below:
+#
+#   .venv/bin/python scripts/mint_token.py acme-prod
+#
+# Entitlements are resolved **server-side** from config/principals.json, so the
+# token names a subject and proves nothing else. Minting one for a subject that
+# does not exist gets you a 401, not a more powerful token.
+
+@baseUrl = http://127.0.0.1:8080
+@token = paste-the-output-of-mint_token-here
+# A second credential, for the requests that are supposed to be refused.
+# .venv/bin/python scripts/mint_token.py smallco
+@smallcoToken = paste-a-smallco-token-here
+# Only `apply` needs this, and only when the gateway was started with one.
+# LCP_ADMIN_ENABLED=true LCP_ADMIN_TOKEN=... make run
+@adminToken = the-operator-token
+
+### Liveness. Answers while the process is up, and checks no dependency —
+### a probe that fails when Postgres is unhappy restarts the one part still working.
+GET {{baseUrl}}/healthz
+
+### The metrics the Grafana dashboard in observability/ is built on.
+GET {{baseUrl}}/metrics
+
+### A completion, with no model named: routing chooses by the configured policy.
+POST {{baseUrl}}/v1/chat/completions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "messages": [{"role": "user", "content": "What is a control plane?"}],
+  "max_tokens": 128
+}
+
+### The same request again. With the cache on this comes back `x-lcp-cache: hit`
+### having performed no inference — check the header, not the latency.
+POST {{baseUrl}}/v1/chat/completions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "messages": [{"role": "user", "content": "What is a control plane?"}],
+  "max_tokens": 128
+}
+
+### Naming a model. This is a correctness statement, not a preference: the
+### gateway refuses rather than substituting something it thinks is close.
+POST {{baseUrl}}/v1/chat/completions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "model": "llama3.2:1b",
+  "messages": [{"role": "user", "content": "Summarise what a rate limit protects."}],
+  "max_tokens": 256
+}
+
+### Streamed, unbuffered, with usage on the final chunk. Failover to another
+### backend is only possible before the first byte here reaches you.
+POST {{baseUrl}}/v1/chat/completions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "model": "llama3.2:1b",
+  "messages": [{"role": "user", "content": "Write a haiku about queues."}],
+  "max_tokens": 128,
+  "stream": true,
+  "stream_options": {"include_usage": true}
+}
+
+### Refused by policy: 403 with `permission_error`. smallco's rule permits
+### llama3.2:1b and nothing else. Deliberately not a 429 — retrying will not help.
+POST {{baseUrl}}/v1/chat/completions
+Authorization: Bearer {{smallcoToken}}
+Content-Type: application/json
+
+{
+  "model": "qwen3.5:0.8b",
+  "messages": [{"role": "user", "content": "This one is not permitted."}],
+  "max_tokens": 32
+}
+
+### Refused for want of a credential: 401, before the request schema is
+### validated. An unauthenticated caller should not be able to learn the schema
+### by probing it.
+POST {{baseUrl}}/v1/chat/completions
+Content-Type: application/json
+
+{
+  "messages": [{"role": "user", "content": "no token"}],
+  "max_tokens": 16
+}
+
+### A model this deployment does not serve: 403, and worth understanding why it
+### is not the 404 you might expect. A rule granting `models: ["*"]` expands over
+### the models that *exist*, so an unknown name is simply outside the
+### entitlement. The 404 — "entitled to it, but nothing serves it" — needs a rule
+### that names the model explicitly, and exists so such a request is refused
+### rather than quietly answered by a different model.
+POST {{baseUrl}}/v1/chat/completions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "model": "gpt-4o",
+  "messages": [{"role": "user", "content": "Not served here."}],
+  "max_tokens": 16
+}
+
+# ----------------------------------------------------------------------------
+# Operator surfaces. Absent from openapi.json on purpose, and not registered at
+# all unless enabled: a route that exists tells a prober what a deployment could
+# be made to expose.
+#
+#   LCP_OPS_DASHBOARD_ENABLED=true   # /ops   — make run sets this
+#   LCP_ADMIN_ENABLED=true           # /admin
+# ----------------------------------------------------------------------------
+
+### What traffic did, aggregated over the window. This is what /ops renders.
+### `partial: true` means the decision log shed rows and every count is a floor.
+GET {{baseUrl}}/ops/api/snapshot
+
+### One tenant's traffic, and the limits actually enforced on each credential.
+GET {{baseUrl}}/ops/api/tenant/acme
+
+### Would this call be permitted? Answered without making it — which otherwise
+### costs quota, a concurrency slot, and a refusal somebody has to interpret.
+### The stage that would refuse is named, because those are three different files.
+POST {{baseUrl}}/admin/api/simulate
+Content-Type: application/json
+
+{
+  "subject": "smallco",
+  "model": "qwen3.5:0.8b"
+}
+
+### The running configuration, structured — not the files on disk. The two
+### differ exactly when somebody has edited a file without applying it.
+GET {{baseUrl}}/admin/api/state
+
+### The files on disk, as the admin panel reads them.
+GET {{baseUrl}}/admin/api/config
+
+### What a change would do, before doing it: every (subject, model) pair whose
+### answer flips. Writes nothing and needs no token.
+POST {{baseUrl}}/admin/api/validate
+Content-Type: application/json
+
+{
+  "policy": "version: 1\nrules:\n  - id: acme-prod-full-access\n    effect: allow\n    match:\n      subjects: [acme-prod]\n      models: [\"llama3.2:1b\"]\n"
+}
+
+### Apply it: writes the file, keeps a .bak, and reloads from disk — so the
+### change stays the reviewable diff the policy engine was designed around.
+### Refused with 503 unless the gateway was started with an operator token.
+###
+### THIS ONE EDITS YOUR WORKING COPY. Sent against a gateway started by
+### `make run`, it rewrites config/policy.yaml — the file you were about to
+### commit. Point a gateway you intend to write to at a scratch directory:
+###   LCP_POLICY_FILE=/tmp/demo/policy.yaml LCP_PRINCIPALS_FILE=/tmp/demo/principals.json
+POST {{baseUrl}}/admin/api/apply
+Content-Type: application/json
+Authorization: Bearer {{adminToken}}
+
+{
+  "policy": "version: 1\nrules:\n  - id: acme-prod-full-access\n    effect: allow\n    match:\n      subjects: [acme-prod]\n      models: [\"llama3.2:1b\"]\n"
+}
