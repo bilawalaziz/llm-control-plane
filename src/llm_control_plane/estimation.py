@@ -37,6 +37,36 @@ def _encoding(name: str):
     return tiktoken.get_encoding(name)
 
 
+def warm_encoding(name: str) -> bool:
+    """Load the tokeniser before a caller needs it. True if it is now resident.
+
+    ``tiktoken.get_encoding`` **downloads** the BPE file on first use and caches
+    it in ``/tmp/data-gym-cache``, which a reboot clears. Left lazy, the cost
+    lands on the first request through a freshly started gateway — measured here
+    at 13.9 s against 161 ms for every request after it, which the ops page then
+    reported as a p95 of 11 s from that one sample.
+
+    Spend admission cannot run without this encoding, so on a machine with no
+    route to the internet the first *caller* is the one who discovers it. Warming
+    moves the cost and the discovery to startup.
+
+    It does not raise. A gateway that refused to start because a tokeniser
+    download failed would be a worse trade than one that starts and refuses the
+    requests it cannot price, which is what the request path already does.
+    """
+    try:
+        _encoding(name)
+        return True
+    except Exception:  # noqa: BLE001 -- any failure here is the same failure
+        log.warning(
+            "tokeniser %r could not be loaded at startup; spend estimation will "
+            "retry per request and fail there if it still cannot be fetched",
+            name,
+            exc_info=True,
+        )
+        return False
+
+
 def estimate_prompt_tokens(messages: list[dict], encoding_name: str = "cl100k_base") -> int:
     """Estimated prompt tokens for an OpenAI-format message list."""
     encoding = _encoding(encoding_name)

@@ -35,6 +35,26 @@ TEST_DATABASE_URL = os.environ.get(
     "LCP_TEST_DATABASE_URL", "postgresql+asyncpg://lcp:lcp@localhost:5433/lcp"
 )
 
+# The suite must not read the working copy's own configuration. `Settings`
+# defaults `policy_file` to `config/policy.yaml` and `principals_file` to
+# `config/principals.json`, and most tests construct `Settings(...)` without
+# naming either -- so every gateway under test was loading whatever the developer
+# happened to have on disk. That was hermetic only because nothing created those
+# files: the day a `make config` target did,
+# `test_request_within_quota_is_admitted_with_headers` returned 403 instead of
+# 200, because the example rules say nothing about a subject called `rich`.
+#
+# Pointed at a path that deliberately does not exist, which is the documented
+# "no policy file" behaviour: fall back to each principal's own allow-list. A
+# test that wants rules still passes `policy_file=` explicitly, and a constructor
+# argument beats the environment in pydantic-settings.
+#
+# Only the policy file. `principals_file` has the same shape of problem, but
+# `load_principals` *raises* when auth is required and the file is missing, so
+# redirecting it would trade a silent dependency for a loud one in tests that
+# already pass their own store.
+os.environ.setdefault("LCP_POLICY_FILE", "tests/does-not-exist-policy.yaml")
+
 
 def free_port() -> int:
     with socket.socket() as sock:

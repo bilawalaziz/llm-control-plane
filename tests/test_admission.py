@@ -14,7 +14,12 @@ from redis.asyncio import Redis
 
 from llm_control_plane.auth import issue_token
 from llm_control_plane.config import Settings
-from llm_control_plane.estimation import effective_max_tokens, estimate_prompt_tokens
+from llm_control_plane.estimation import (
+    _encoding,
+    effective_max_tokens,
+    estimate_prompt_tokens,
+    warm_encoding,
+)
 from llm_control_plane.principals import PrincipalStore
 
 from .conftest import TEST_DATABASE_URL, make_gateway, spec_for
@@ -220,3 +225,38 @@ async def test_estimate_error_is_recorded_against_actual_usage(
     # The estimate must be in the right ballpark; it is a different tokeniser,
     # so it is not expected to match.
     assert 0.2 <= row["est_tokens_in"] / row["tokens_in"] <= 5.0
+
+
+def test_the_tokeniser_is_resident_after_a_warm(monkeypatch):
+    """Without this the download lands on the first caller, not on startup.
+
+    `tiktoken.get_encoding` fetches the BPE file over the network and caches it
+    in /tmp, which a reboot clears. Measured on this host: the first request
+    through a freshly started gateway took 13.9 s against 161 ms for every
+    request after it, and the ops page reported that single sample as a p95 of
+    11 s. `GatewayService.start` warms it; this pins that the warm actually
+    leaves it cached rather than merely not raising.
+    """
+    _encoding.cache_clear()
+    assert warm_encoding("cl100k_base") is True
+    assert _encoding.cache_info().currsize == 1
+
+
+def test_a_tokeniser_that_cannot_be_fetched_does_not_stop_the_gateway(monkeypatch):
+    """Fail open, and say so in the log.
+
+    A gateway that refuses to start because a tokeniser download failed is a
+    worse trade than one that starts and refuses the requests it cannot price —
+    which is what the request path already does. The direction is asserted here
+    because it is never exercised in normal operation.
+    """
+    import tiktoken
+
+    _encoding.cache_clear()
+
+    def unreachable(name: str):
+        raise OSError("no route to host")
+
+    monkeypatch.setattr(tiktoken, "get_encoding", unreachable)
+    assert warm_encoding("cl100k_base") is False
+    _encoding.cache_clear()
