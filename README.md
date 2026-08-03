@@ -1,18 +1,54 @@
 # llm-control-plane
 
-An OpenAI-compatible LLM gateway: JWT auth with server-side entitlements, a
-declarative policy engine, pre-flight spend admission, per-tenant rate and
-concurrency limits, routing with circuit breaking across local Ollama backends,
-and a response cache that matches exactly or semantically.
+**When a company puts language models behind its products, every team's code
+starts calling the same few models — and nothing in between is watching.** One
+team's runaway job can spend the month's budget by lunchtime, or fill the queue
+so everybody else's requests crawl, and the first anybody knows is the invoice.
+
+This is the thing that goes in between. It decides **who may call what**, **what
+it may cost**, and **how much of a busy machine any one team may hold** — and it
+answers, for every request, what was decided and why.
+
+![The operator view: five headline numbers over per-tenant spend, model latency,
+backend health and cache outcomes](docs/img/ops.png)
 
 **The proxy is not the contribution — the measurement is.** LiteLLM and Portkey
 already exist. What follows is a cost and latency study of what a control plane
 in front of a saturated inference backend actually does to your tail latency,
-with a working gateway attached so the numbers mean something.
+with a working gateway attached so the numbers mean something. It includes the
+results that **refused a feature**: load shedding is built, measured, and does
+not turn on, because the quality it costs was worse than the tolerance fixed
+before the run.
 
 Every number here was produced by a committed load test you can re-run, and the
 full write-up of each campaign is in [`docs/`](docs/). Read
 [Honesty of these numbers](#honesty-of-these-numbers) before quoting any of them.
+
+## See it running, in about five minutes
+
+```bash
+make setup && make up     # venv, config from the tracked examples, Postgres + Redis
+make warm                 # load the models — a cold call measured 54.5 s on this host
+make run                  # the gateway, with /ops on   → http://127.0.0.1:8080/ops
+make observe              # Prometheus + Grafana        → http://localhost:3300
+make demo                 # in another terminal: one of everything, for the panels
+```
+
+**No GPU, no models pulled?** `make run-stub` runs the same gateway against the
+test suite's own fake backend. Everything above the model is real — auth, policy,
+admission, the limits, the caches, the decision log; only the inference is
+invented, and the script says so where it matters.
+
+`make demo` provokes each decision the gateway can make, because a dashboard of
+nothing but successes demonstrates half of it: a cache hit that runs no model, a
+credential refused by policy, and a burst where two requests are served and six
+are turned away by the in-flight cap. [`docs/demo.md`](docs/demo.md) is what each
+step is showing.
+
+**Poking at the API:** [`api/openapi.json`](api/openapi.json) imports into Postman
+or Insomnia; [`api/gateway.http`](api/gateway.http) is the same requests for
+anyone who would rather click Send in an editor. Both are checked against the
+running app by the suite.
 
 **How it is built:** [architecture](docs/architecture.md) — the request path,
 what each stage owns, and which way every dependency fails ·
