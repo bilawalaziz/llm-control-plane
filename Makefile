@@ -15,7 +15,7 @@ OLLAMA := http://localhost:11434
 
 .DEFAULT_GOAL := help
 .PHONY: help setup config check lint format test up down infra warm hooks gpu preflight merge \
-        run run-stub
+        run run-stub openapi
 
 help:  ## Show this help
 	@grep -hE '^[a-z-]+:.*?##' $(MAKEFILE_LIST) \
@@ -34,7 +34,8 @@ setup: config  ## Create the venv, install deps, write config, point git at .git
 # a working copy's own entitlements -- so a fresh clone has *no* principals at
 # all and the gateway refuses every call with `unknown principal`. Only prose
 # said to copy them, which is a setup step held in a document rather than in the
-# tooling. `cp -n` never overwrites: these files belong to whoever is running it.
+# tooling. Nothing here overwrites: these files belong to whoever is running it.
+#
 # Tested with `[ -f ]` rather than `cp -n`: GNU cp exits 0 when it declines to
 # overwrite, so `cp -n ... && echo wrote` reports having written a file it left
 # alone -- which is worse than silence, because it is the message that would tell
@@ -92,6 +93,12 @@ run: config infra  ## Start the gateway with /ops enabled
 
 run-stub: config infra  ## Same gateway, fake backend: no GPU and no models needed
 	@$(PY) scripts/stub_serve.py
+
+# The committed spec is what a client imports without having to start anything
+# first. It is a copy, so a test fails when it and the app disagree -- run this
+# in the same commit as any change to the published API.
+openapi:  ## Regenerate api/openapi.json from the app
+	@$(PY) scripts/export_openapi.py
 
 # pg_isready is NOT installed on this host, so CI's `until pg_isready -h
 # localhost` spins forever and reads as a hung test run rather than a failure.
