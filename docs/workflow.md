@@ -32,9 +32,10 @@ make lint      # ruff check . && ruff format --check .  -- reports only
 make check     # lint, then the full suite (~120 s)
 ```
 
-There is **no `.github/workflows/`**, so `.githooks/pre-commit` is the whole
-gate. It runs lint and the suite before the commit exists, and **refuses to run
-rather than skipping** when Postgres or Redis is down — a hook that skips when
+`.githooks/pre-commit` runs lint and the suite before the commit exists, and
+`.github/workflows/ci.yml` runs them again on every pull request and on pushes to
+`main`. The hook **refuses to run rather than
+skipping** when Postgres or Redis is down — a hook that skips when
 infra is down passes in exactly the situation where it was most needed.
 `LCP_SKIP_HOOKS=1` bypasses it, loudly.
 

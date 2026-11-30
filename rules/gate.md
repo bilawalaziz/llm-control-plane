@@ -9,8 +9,9 @@ The suite takes ~2 minutes and needs Postgres and Redis up. Its size is whatever
 `make test` reports — a count written here is a hand-maintained number that goes
 stale on the next test added, which is a smell this repo lists.
 
-There is **no `.github/workflows/` in this repo**, so that is the whole gate.
-`.githooks/pre-commit` runs it before every commit — `make setup` points
+`.github/workflows/ci.yml` runs the same lint and suite on every pull request
+and on pushes to `main`, with a pinned ruff.
+`.githooks/pre-commit` runs the gate before every commit — `make setup` points
 `core.hooksPath` at it, and `LCP_SKIP_HOOKS=1` bypasses it, loudly. The hook
 **refuses to run rather than skipping** when Postgres or Redis is down, so a
 green commit always means the suite actually ran.
