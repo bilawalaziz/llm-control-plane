@@ -242,3 +242,8 @@ Not done, and deliberately not claimed:
 - **Every storm arm's decision log is a partial sample.** The writer sheds 65% of
   rows under 1,500 req/s of refusals. That is the intended trade and it is
   counted, but per-tenant percentiles for those arms come from locust.
+
+## Licence
+
+All rights reserved. The source is published to be read and evaluated; see
+[LICENSE](LICENSE).
