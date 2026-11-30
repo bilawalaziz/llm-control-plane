@@ -44,7 +44,8 @@ tenant-wide baseline rule would silently widen a deliberately narrow key.
 
 **No globs, no regex.** Names are exact or the literal `*`. A policy language
 whose match expressions need their own test suite has moved the risk rather than
-removed it. Measured cost of evaluation: 0.031 ms — see [policy.md](policy.md).
+removed it. Measured cost of the policy stage: about 0.03–0.06 ms for up to 100
+rules, 0.30 ms at 1,000 — see [policy.md](policy.md).
 
 **Rules live in YAML in git, and the admin panel does not undo that.** The reason
 for the file is that a change to who may call what stays a reviewable diff. A
