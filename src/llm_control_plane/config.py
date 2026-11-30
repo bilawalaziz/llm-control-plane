@@ -30,6 +30,11 @@ class BackendSpec(BaseModel):
     connect_timeout_s: float = 5.0
 
 
+# The development signing secret. It is in this repository and in `.env.example`,
+# so it authenticates nobody: see `auth.check_jwt_secret`.
+PUBLISHED_JWT_SECRET = "dev-only-not-a-real-secret"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="LCP_", env_file=".env", extra="ignore", protected_namespaces=()
@@ -48,7 +53,11 @@ class Settings(BaseSettings):
     # A symmetric secret is fine for a single-issuer, single-verifier gateway;
     # the moment a third party needs to mint tokens this should become RS256
     # with a published JWKS, and the algorithm is configurable for that reason.
-    jwt_secret: str = "dev-only-not-a-real-secret"
+    jwt_secret: str = PUBLISHED_JWT_SECRET
+    # Lets the gateway start on the published secret above, for local runs and
+    # load tests. Off by default so that forgetting LCP_JWT_SECRET stops startup
+    # instead of accepting tokens anyone can sign.
+    allow_dev_jwt_secret: bool = False
     jwt_algorithm: str = "HS256"
     jwt_audience: str = "llm-control-plane"
     jwt_issuer: str = "llm-control-plane-dev"

@@ -30,6 +30,8 @@ PY="${REPO_ROOT}/.venv/bin/python"
 CAPTURE="${REPO_ROOT}/loadtest/capture_env.sh"
 OUT="${REPO_ROOT}/loadtest/results/noisy"
 PORT="${LCP_PORT:-8080}"
+# A local campaign on loopback, signed with the published development secret.
+export LCP_ALLOW_DEV_JWT_SECRET="${LCP_ALLOW_DEV_JWT_SECRET:-true}"
 RUNTIME="${NOISY_RUNTIME:-120s}"
 VICTIM_USERS="${VICTIM_USERS:-2}"
 NOISY_USERS="${NOISY_USERS:-18}"

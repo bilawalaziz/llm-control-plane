@@ -2,6 +2,8 @@
 
 .venv/bin/python -m llm_control_plane.main
 .venv/bin/uvicorn llm_control_plane.main:app
+
+Either needs LCP_JWT_SECRET, or LCP_ALLOW_DEV_JWT_SECRET=true for a local run.
 """
 
 from __future__ import annotations

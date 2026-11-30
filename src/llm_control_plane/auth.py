@@ -15,12 +15,39 @@ import logging
 
 import jwt
 
-from .config import Settings
+from .config import PUBLISHED_JWT_SECRET, Settings
 from .errors import AuthError
 from .metrics import AUTH_FAILURES
 from .principals import Principal, PrincipalStore
 
 log = logging.getLogger(__name__)
+
+
+def check_jwt_secret(settings: Settings) -> None:
+    """Refuse to start on a signing secret that anybody can know.
+
+    With HS256 whoever holds the secret can mint a token for any subject in the
+    principal store, and spend that tenant's quota. The default is published, so
+    a deployment that forgot to set one would look healthy while accepting
+    forgeries. A blank secret is refused whatever the opt-in says. With auth off
+    no token is verified, so there is nothing to protect.
+    """
+    if not settings.auth_required:
+        return
+    if not settings.jwt_secret.strip():
+        raise RuntimeError("LCP_JWT_SECRET is blank. Set it to a random value of 32 bytes or more.")
+    if settings.jwt_secret != PUBLISHED_JWT_SECRET:
+        return
+    if not settings.allow_dev_jwt_secret:
+        raise RuntimeError(
+            "LCP_JWT_SECRET is the development value published in this repository. "
+            "Set it to a random value of 32 bytes or more, or, for a local run only, "
+            "set LCP_ALLOW_DEV_JWT_SECRET=true."
+        )
+    log.warning(
+        "using the published development JWT secret (LCP_ALLOW_DEV_JWT_SECRET=true). "
+        "Anyone can sign a token this gateway accepts; for local use only."
+    )
 
 
 class Authenticator:
