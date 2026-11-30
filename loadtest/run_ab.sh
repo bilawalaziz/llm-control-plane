@@ -21,6 +21,8 @@ PY="${REPO_ROOT}/.venv/bin/python"
 CAPTURE="${REPO_ROOT}/loadtest/capture_env.sh"
 OUT_ROOT="${REPO_ROOT}/loadtest/results/ab"
 PORT="${LCP_PORT:-8080}"
+# A local campaign on loopback, signed with the published development secret.
+export LCP_ALLOW_DEV_JWT_SECRET="${LCP_ALLOW_DEV_JWT_SECRET:-true}"
 mkdir -p "${OUT_ROOT}/direct" "${OUT_ROOT}/gateway"
 
 export LOADTEST_GATEWAY_BASE="http://127.0.0.1:${PORT}"

@@ -192,6 +192,9 @@ only in a session's context is lost when the session ends.
 - [ ] `test_no_committed_environment_capture_is_a_usage_error` fails on Windows:
       the expected names use `/` and `Path.relative_to` yields `\`. Linux, and
       so CI, is unaffected.
+- [x] A deployment that forgot `LCP_JWT_SECRET` started normally and accepted
+      tokens signed with the development value published in the repository.
+      Startup now refuses that value, and a blank one, while auth is on.
 
 ## Known limits
 

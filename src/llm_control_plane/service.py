@@ -20,7 +20,7 @@ from pathlib import Path
 import httpx
 from redis.asyncio import Redis
 
-from .auth import Authenticator
+from .auth import Authenticator, check_jwt_secret
 from .breaker import CircuitBreaker, counts_as_failure
 from .cache import CachedResponse, LockOutcome, ResponseCache
 from .concurrency import ConcurrencyLimiter
@@ -157,6 +157,7 @@ class GatewayService:
         self._pending_teardown: set[asyncio.Task] = set()
         self._settlements: asyncio.Queue = asyncio.Queue(maxsize=50_000)
         self._settlement_worker: asyncio.Task | None = None
+        check_jwt_secret(settings)
         self.principals = principals or load_principals(settings)
         self.policy = load_policy(settings)
         self.authenticator = Authenticator(settings, self.principals)

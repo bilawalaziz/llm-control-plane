@@ -27,6 +27,8 @@ LOCUST="${REPO_ROOT}/.venv/bin/locust"
 PY="${REPO_ROOT}/.venv/bin/python"
 OUT="${REPO_ROOT}/loadtest/results/coalesce"
 PORT="${LCP_PORT:-8080}"
+# A local campaign on loopback, signed with the published development secret.
+export LCP_ALLOW_DEV_JWT_SECRET="${LCP_ALLOW_DEV_JWT_SECRET:-true}"
 MODEL="${LOADTEST_MODEL:-llama3.2:1b}"
 # One user per wording: two users on the same string would be answered by the
 # exact cache, which is a different feature and would read as a coalescing win.

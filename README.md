@@ -34,6 +34,10 @@ make observe              # Prometheus + Grafana        → http://localhost:330
 make demo                 # in another terminal: one of everything, for the panels
 ```
 
+**The JWT secret.** The gateway refuses to start on the development secret
+published here. `make run`, `make run-stub` and the load-test scripts opt in for
+local use; anywhere else, set `LCP_JWT_SECRET`.
+
 **No GPU, no models pulled?** `make run-stub` runs the same gateway against the
 test suite's own fake backend. Everything above the model is real — auth, policy,
 admission, the limits, the caches, the decision log; only the inference is
