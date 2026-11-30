@@ -67,6 +67,8 @@ def main() -> int:
     # setdefault, not assignment: an operator who exported one of these meant it.
     os.environ.setdefault("LCP_OPS_DASHBOARD_ENABLED", "true")
     os.environ.setdefault("LCP_CACHE_ENABLED", "true")
+    # A local demonstration, signed with the same secret `mint_token.py` uses.
+    os.environ.setdefault("LCP_ALLOW_DEV_JWT_SECRET", "true")
 
     # Imported after the environment is set. `get_settings` is `lru_cache`d, so
     # the first read wins and an import at module scope would have already made it.

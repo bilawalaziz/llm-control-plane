@@ -55,6 +55,11 @@ TEST_DATABASE_URL = os.environ.get(
 # already pass their own store.
 os.environ.setdefault("LCP_POLICY_FILE", "tests/does-not-exist-policy.yaml")
 
+# Most tests build a gateway with auth on and the default secret, which startup
+# refuses without this. The tests of that refusal pass `allow_dev_jwt_secret`
+# explicitly.
+os.environ.setdefault("LCP_ALLOW_DEV_JWT_SECRET", "true")
+
 
 def free_port() -> int:
     with socket.socket() as sock:

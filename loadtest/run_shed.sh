@@ -39,6 +39,8 @@ LOCUST="${REPO_ROOT}/.venv/bin/locust"
 PY="${REPO_ROOT}/.venv/bin/python"
 OUT="${REPO_ROOT}/loadtest/results/shed"
 PORT="${LCP_PORT:-8080}"
+# A local campaign on loopback, signed with the published development secret.
+export LCP_ALLOW_DEV_JWT_SECRET="${LCP_ALLOW_DEV_JWT_SECRET:-true}"
 USERS="${SHED_USERS:-6}"
 RUNTIME="${SHED_RUNTIME:-90s}"
 EXPENSIVE="${LOADTEST_SHED_FROM:-phi3:mini}"
