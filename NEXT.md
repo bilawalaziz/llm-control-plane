@@ -181,6 +181,18 @@ only in a session's context is lost when the session ends.
       whatever `make test` reports, and `test_repo_hygiene.py` refuses any
       document that writes a suite size down.
 
+- [x] `test_the_drill_down_reports_the_limits_that_are_enforced` expected a
+      `victim` principal that existed only in the gitignored
+      `config/principals.json`, so it failed on every fresh clone. It now writes
+      its own store.
+- [x] Two published figures overstated what was measured. The cache multiplier
+      came from one of two runs that disagree (270 against 4.6 req/s, then 852
+      against 6.3), and the policy cost quoted in the README and design docs was
+      scraped before the YAML engine existed. Both reworded from the raw files.
+- [ ] `test_no_committed_environment_capture_is_a_usage_error` fails on Windows:
+      the expected names use `/` and `Path.relative_to` yields `\`. Linux, and
+      so CI, is unaffected.
+
 ## Known limits
 
 **`rules/rough-edges.md` is the list**, and it is `@`-imported so it always
