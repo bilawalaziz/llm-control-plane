@@ -87,9 +87,11 @@ down:  ## Stop them, keeping the volume. Never `down -v` here.
 # contradiction: the page shows every tenant's spend in one table, which is a
 # deliberate act on a machine somebody is sitting in front of and a data leak on
 # a shared one. The default protects the second case; this target serves the first.
+# The same reasoning covers the published JWT secret: allowed here, refused
+# everywhere that does not ask for it.
 run: config infra  ## Start the gateway with /ops enabled
 	@LCP_OPS_DASHBOARD_ENABLED=true $(PY) -c 'from llm_control_plane.config import get_settings as g; s = g(); base = f"http://{s.host}:{s.port}"; print(f"ops      {base}/ops"); print(f"metrics  {base}/metrics"); print(f"docs     {base}/docs")'
-	@LCP_OPS_DASHBOARD_ENABLED=true $(PY) -m llm_control_plane.main
+	@LCP_OPS_DASHBOARD_ENABLED=true LCP_ALLOW_DEV_JWT_SECRET=true $(PY) -m llm_control_plane.main
 
 run-stub: config infra  ## Same gateway, fake backend: no GPU and no models needed
 	@$(PY) scripts/stub_serve.py

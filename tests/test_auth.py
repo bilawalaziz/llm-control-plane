@@ -13,9 +13,10 @@ import logging
 import jwt
 import pytest
 
-from llm_control_plane.auth import issue_token
-from llm_control_plane.config import Settings
+from llm_control_plane.auth import check_jwt_secret, issue_token
+from llm_control_plane.config import PUBLISHED_JWT_SECRET, Settings
 from llm_control_plane.principals import PrincipalStore
+from llm_control_plane.service import GatewayService
 
 from .conftest import TEST_DATABASE_URL, make_gateway, spec_for
 
@@ -236,3 +237,51 @@ def test_the_shipped_example_only_grants_models_this_repo_declares():
     granted = {m for p in store.principals.values() for m in p.allowed_models}
 
     assert granted <= declared, f"example grants models nothing declares: {granted - declared}"
+
+
+# -- the signing secret ------------------------------------------------------
+
+
+def _signing(secret: str, **kwargs) -> Settings:
+    # Both fields are passed so that neither the suite's environment nor a
+    # developer's `.env` can decide what these tests see.
+    base = {"jwt_secret": secret, "auth_required": True, "allow_dev_jwt_secret": False}
+    base.update(kwargs)
+    return Settings(**base)
+
+
+def test_the_gateway_will_not_start_on_the_published_secret(store):
+    """Asserted through the service, because a check nothing calls protects
+    nothing. Without it a deployment that forgot `LCP_JWT_SECRET` accepts a
+    token signed with a value anybody can read."""
+    with pytest.raises(RuntimeError, match="LCP_JWT_SECRET"):
+        GatewayService(_signing(PUBLISHED_JWT_SECRET), None, principals=store)
+
+
+def test_leaving_the_secret_unset_is_refused(monkeypatch):
+    """The case that actually happens: nobody configured anything."""
+    monkeypatch.delenv("LCP_JWT_SECRET", raising=False)
+    monkeypatch.delenv("LCP_ALLOW_DEV_JWT_SECRET", raising=False)
+    with pytest.raises(RuntimeError, match="published"):
+        check_jwt_secret(Settings(_env_file=None, auth_required=True))
+
+
+@pytest.mark.parametrize("secret", ["", "   "])
+def test_a_blank_secret_is_refused_even_with_the_opt_in(secret):
+    with pytest.raises(RuntimeError, match="blank"):
+        check_jwt_secret(_signing(secret, allow_dev_jwt_secret=True))
+
+
+def test_the_opt_in_allows_the_published_secret_and_says_so(caplog):
+    with caplog.at_level(logging.WARNING, logger="llm_control_plane.auth"):
+        check_jwt_secret(_signing(PUBLISHED_JWT_SECRET, allow_dev_jwt_secret=True))
+    assert "local use only" in caplog.text
+
+
+def test_a_secret_of_its_own_needs_no_opt_in():
+    check_jwt_secret(_signing("a-value-nobody-else-has-0123456789abcdef"))
+
+
+def test_the_secret_is_not_checked_when_auth_is_off():
+    """No token is verified, so refusing would only break a baseline run."""
+    check_jwt_secret(_signing(PUBLISHED_JWT_SECRET, auth_required=False))

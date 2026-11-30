@@ -19,6 +19,8 @@ LOCUST="${REPO_ROOT}/.venv/bin/locust"
 PY="${REPO_ROOT}/.venv/bin/python"
 OUT="${REPO_ROOT}/loadtest/results/semantic"
 PORT="${LCP_PORT:-8080}"
+# A local campaign on loopback, signed with the published development secret.
+export LCP_ALLOW_DEV_JWT_SECRET="${LCP_ALLOW_DEV_JWT_SECRET:-true}"
 USERS="${SEMANTIC_USERS:-4}"
 RUNTIME="${SEMANTIC_RUNTIME:-90s}"
 MODEL="${LOADTEST_MODEL:-llama3.2:1b}"
