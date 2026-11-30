@@ -703,9 +703,10 @@ def propose(
     can only be tested through one.
 
     Nothing here writes, opens a connection, or touches the running objects. It
-    is cheap enough to call on every keystroke: ``docs/policy.md`` measures one
-    evaluation at 0.031 ms, and this is that times a handful of subjects times
-    the models one process serves.
+    is cheap enough to call on every keystroke: ``docs/policy.md`` measures the
+    policy stage at about 0.03-0.06 ms for up to 100 rules, and this is that
+    order of cost times a handful of subjects times the models one process
+    serves.
     """
     current = read_current(settings)
     texts = {

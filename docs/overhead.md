@@ -77,13 +77,18 @@ is already instrumented, so the gateway's cost can be read directly from
 | cache lookup | 2.452 ms | Redis GET, key derivation |
 | admission | 1.593 ms | tiktoken estimate + atomic Redis check-and-reserve |
 | auth | 0.171 ms | JWT signature verification |
-| policy | 0.031 ms | entitlement and routing decision |
+| policy | 0.031 ms | allow-list check and routing decision, before the YAML engine existed |
 | **total** | **4.25 ms** | |
 | *upstream, for scale* | *1223.6 ms* | |
 
 Taken over 415 requests of the 512-prompt cache arm. **Mean, not p50** — the
 histogram buckets are coarse at this scale and a percentile would be a
 stretch of them.
+
+**The policy row predates the YAML policy engine.** The scrape
+([`u512.metrics.txt`](../loadtest/results/cache/u512.metrics.txt)) was taken on
+2026-07-29 and the engine was added on 2026-07-31, so the row is not the cost of
+evaluating rules. For that, see the sweep in [policy](policy.md).
 
 Two things follow that the end-to-end number could not tell you:
 
