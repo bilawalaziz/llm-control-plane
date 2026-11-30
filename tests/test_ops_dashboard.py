@@ -17,7 +17,9 @@ an unbounded one is a full-table aggregate written in a URL.
 
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 from urllib.parse import urljoin
 
 import pytest
@@ -329,16 +331,30 @@ async def test_an_unknown_tenant_is_marked_unknown_rather_than_404(stub: StubBac
         assert detail["requests"] == 0
 
 
-async def test_the_drill_down_reports_the_limits_that_are_enforced(stub: StubBackend):
+async def test_the_drill_down_reports_the_limits_that_are_enforced(
+    stub: StubBackend, tmp_path: Path
+):
     """Not the ones written in the principal file.
 
     A ceiling can come from the entitlement, from a policy rule or from the
     service default. `victim` sets none of its own, so the default is what is
     actually applied — a page reading the principal's field would show "no
     limit" while the gateway enforced one.
+
+    The store is written here rather than read from `config/principals.json`.
+    That file is gitignored, so a test relying on it passes only on a working
+    copy that happens to name the same subject, and fails on a fresh clone.
     """
+    principals = tmp_path / "principals.json"
+    principals.write_text(
+        json.dumps([{"subject": "victim", "tenant_id": "victim", "monthly_usd_quota": 1.0}])
+    )
     spec = spec_for(stub, "only", model="stub-model")
-    settings = _settings(default_max_in_flight=4, default_requests_per_second=7.0)
+    settings = _settings(
+        default_max_in_flight=4,
+        default_requests_per_second=7.0,
+        principals_file=str(principals),
+    )
     async for client, _ in make_gateway(settings, [spec]):
         detail = (await client.get("/ops/api/tenant/victim")).json()
 
