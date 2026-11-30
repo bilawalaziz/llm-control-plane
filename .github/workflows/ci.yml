@@ -1,0 +1,54 @@
+# The same gate as `make check`, run where somebody other than the author can see it.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Nothing here writes back to the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # Pinned although pyproject.toml only sets a floor: a new ruff release can
+      # change what it reports or how it formats, and the build would go red on a
+      # commit that changed nothing. Raise it deliberately.
+      - run: python -m pip install "ruff==0.17.6"
+      - run: ruff check .
+      - run: ruff format --check .
+
+  test:
+    runs-on: ubuntu-24.04
+    # The suite has hung rather than failed before (see NEXT.md), so cap it well
+    # short of the six-hour default.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install -e ".[dev,mcp]"
+      # Compose rather than `services:`. The suite expects ports 5433 and 6380,
+      # and clears the cache between tests with `docker exec lcp-redis`, which
+      # ignores a failure -- under another container name the tests would share
+      # cached answers without saying why.
+      - run: docker compose up -d --wait postgres redis
+      - run: python -m pytest -q
+      - if: failure()
+        run: docker compose logs --tail 100 postgres redis

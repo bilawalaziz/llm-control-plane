@@ -116,14 +116,14 @@ links to how it was arrived at — including the runs that were thrown away.
 
 | Finding | Detail |
 |---|---|
-| **The cache changes throughput 59×**, not because it makes the backend faster but because it removes requests from a queue-bound backend's queue: 270 req/s or 4.6 req/s on the same hardware, depending only on how often traffic repeats | [caching](docs/caching.md) |
+| **The cache moves throughput by about two orders of magnitude**, not because it makes the backend faster but because it removes requests from a queue-bound backend's queue: hundreds of req/s or single digits on the same hardware, depending on how often traffic repeats. Two runs gave 270 vs 4.6 req/s and 852 vs 6.3 req/s, so the scale holds and an exact multiplier does not | [caching](docs/caching.md) |
 | **The gateway costs ~10 ms**, visible only at concurrency 1 — at 50 users queueing buries it, and reporting "free under load" would report the instrument's limits as a property of the system | [overhead](docs/overhead.md) |
 | **A spend ceiling does not buy latency isolation.** A neighbour's burst took the victim's p95 from 780 ms to 5800 ms; only a concurrency cap recovered it, and only a rate limit kept a rejection storm out of the pipeline | [isolation](docs/isolation.md) |
 | **Shed-to-cheaper is built and refuses to arm.** Three candidate pairs, one tolerance fixed before any run, all three failed — the cheap tier anchors the comparison, so a fourth would not help | [shedding](docs/shedding.md) |
 | **A semantic cache is the only layer that can be wrong**, so the threshold was measured first: paraphrases and adversarial near-misses overlap almost entirely, and 0.95 is a knee rather than a safe point | [semantic](docs/semantic.md) |
 | **Coalescing makes cost stop depending on arrival timing.** The same 35 paraphrases cost 35, 24 or 18 generations with it off, decided only by how they happened to arrive; with it on, 25, 18, 18. It is worth most exactly where the semantic cache is worth nothing — the two cover disjoint windows | [coalescing](docs/coalescing.md) |
 | **Three defects were found by running rather than reading** — an embedding backend that returned identical vectors for different words, cache writes lost in a teardown, and arms that reported clean while measuring nothing | [semantic](docs/semantic.md) |
-| **Policy evaluation costs 0.031 ms** and is swept against rule count | [policy](docs/policy.md) |
+| **The policy stage costs about 0.03–0.06 ms for up to 100 rules** (0.30 ms at 1,000), swept against rule count | [policy](docs/policy.md) |
 | **The ops view marks its own snapshot partial** when the decision log has shed rows — which it does hardest during the incidents somebody opens it to understand | [ops](docs/ops.md) |
 | **An admin panel and a git workflow are not a trade-off.** The panel writes the file and reloads from it, so it can do nothing a diff cannot show; what it adds is the impact table — which credential loses which model — computed before the write | [admin](docs/admin.md) |
 | **"Would this call be permitted" is answerable without making it**, and worth answering: otherwise the only way to ask is to try, which spends quota, takes a slot, and writes a refusal somebody has to interpret later | [mcp](docs/mcp.md) |
@@ -242,3 +242,8 @@ Not done, and deliberately not claimed:
 - **Every storm arm's decision log is a partial sample.** The writer sheds 65% of
   rows under 1,500 req/s of refusals. That is the intended trade and it is
   counted, but per-tenant percentiles for those arms come from locust.
+
+## Licence
+
+All rights reserved. The source is published to be read and evaluated; see
+[LICENSE](LICENSE).
