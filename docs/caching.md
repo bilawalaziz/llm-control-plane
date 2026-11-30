@@ -29,10 +29,22 @@ repeat rate by construction. The column that says something about the system is
 
 **The result is what that does to the shape of the system.** A hit is served from
 Redis in ~11 ms; a miss waits on a serialising GPU for ~950 ms. So the same
-gateway, same hardware, same concurrency, delivers **270 req/s or 4.6 req/s**
-depending only on how often the traffic repeats — a 59× spread. The cache does
-not make the backend faster. It removes requests from the queue, and on a
-queue-bound backend that is the only lever that changes throughput at all.
+gateway, same hardware, same concurrency, delivers **hundreds of req/s or single
+digits** depending on how often the traffic repeats — **about two orders of
+magnitude**. The cache does not make the backend faster. It removes requests
+from the queue, and on a queue-bound backend that is the only lever that changes
+throughput at all.
+
+**No exact multiplier is quoted, because it did not hold between runs.** The table
+above is the first campaign: 270 against 4.6 req/s
+([`u8_stats.csv`](../loadtest/results/cache/u8_stats.csv),
+[`u512_stats.csv`](../loadtest/results/cache/u512_stats.csv)). The later
+single-flight-off arms, with the same user count and duration, gave 852 against
+6.3 req/s
+([`u8-sffalse_stats.csv`](../loadtest/results/cache/u8-sffalse_stats.csv),
+[`u512-sffalse_stats.csv`](../loadtest/results/cache/u512-sffalse_stats.csv)).
+Read the `gateway total` row in each. Both runs support the direction and the
+scale, and no explanation for the gap between them is recorded.
 
 #### Single-flight: measured against the defect it fixes
 
@@ -87,6 +99,8 @@ partial content and a 200, with no failover. That is the same asymmetry
 > gateway's own Prometheus counters are authoritative and are what the table
 > uses. Anyone quoting 539 req/s from `u8_stats.csv` would be off by 2×.
 
-Reproduce with `./loadtest/run_cache.sh`. Raw scrapes and CSVs:
-[`loadtest/results/cache/`](../loadtest/results/cache/).
+Run the arms with `./loadtest/run_cache.sh`. It now runs each pool size with
+single-flight off and on, writing `u<N>-sffalse_*` and `u<N>-sftrue_*`; it no
+longer writes the unsuffixed files the first table was read from. Raw scrapes and
+CSVs: [`loadtest/results/cache/`](../loadtest/results/cache/).
 

@@ -41,8 +41,9 @@ acme-prod   llama3.2:1b   allow (acme-mid, out=512)  ->  deny (default-deny)
 It is computed by building the candidate engine and store in memory and
 evaluating both them and the running configuration over every (subject, model)
 pair, reporting only the cells that differ. Cheap enough to run on every
-keystroke — [policy](policy.md) measures one evaluation at 0.031 ms, and this is
-that times a handful of credentials times the models one process serves.
+keystroke — [policy](policy.md) measures the policy stage at about 0.03–0.06 ms
+for up to 100 rules, and this is that order of cost times a handful of
+credentials times the models one process serves.
 
 **Ceilings are reported as enforced, not as written.** A rule saying
 `max_output_tokens: 1024` under a service cap of 512 shows 512, because 512 is
