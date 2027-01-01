@@ -19,8 +19,7 @@ green commit always means the suite actually ran.
 **Merging runs this same gate twice**, through `make merge PR=<n>` — once on the
 branch and once on the updated base, because a base that moved underneath a
 branch is exactly what a branch-only run cannot see. The checks around it, and
-why none of them is optional, are the account-wide `~/.claude/rules/pr-merge.md`;
-`scripts/merge-pr.sh` is the implementation. Never run its steps by hand.
+why none of them is optional, are in `scripts/merge-pr.sh`. Never run its steps by hand.
 
 `.githooks/commit-msg` is where the account-wide `Co-Authored-By: Claude`
 prohibition is actually enforced; it also rejects empty and contentless subjects.
@@ -32,6 +31,5 @@ that reformats mid-commit would stage code the author never read.
 Keep formatting commits separate from behaviour commits. A reflow mixed into a
 change is a diff nobody can review.
 
-The host has no `pg_isready` binary (account-wide rules explain why that matters).
-Here, ask the container:
+The host has no `pg_isready` binary. Ask the container:
 `docker compose exec -T postgres pg_isready -U lcp -d lcp`.

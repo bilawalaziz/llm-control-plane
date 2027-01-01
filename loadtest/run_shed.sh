@@ -35,6 +35,7 @@
 # Output: loadtest/results/shed/
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "${REPO_ROOT}/loadtest/redact.sh"
 LOCUST="${REPO_ROOT}/.venv/bin/locust"
 PY="${REPO_ROOT}/.venv/bin/python"
 OUT="${REPO_ROOT}/loadtest/results/shed"
@@ -122,7 +123,7 @@ for ARM in off on; do
   "$LOCUST" -f "${REPO_ROOT}/loadtest/locustfile_shed.py" \
     --headless -u "$USERS" -r "$USERS" -t "$RUNTIME" \
     --csv "${OUT}/${ARM}" --only-summary \
-    > "${OUT}/${ARM}.stdout.txt" 2>&1 || true
+    2>&1 | redact > "${OUT}/${ARM}.stdout.txt" || true
 
   curl -s "http://127.0.0.1:${PORT}/metrics" > "${OUT}/${ARM}.metrics.txt"
   kill "$GW" 2>/dev/null || true

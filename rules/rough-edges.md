@@ -32,5 +32,5 @@ before: two described defects that had already been fixed.
   to a generator's `finally`. See `rules/conventions.md`.
 - **Storm arms' decision logs are partial samples** by design; the writer sheds
   rows and counts them.
-- **`other-project` is not used here.** This repo talks to host Ollama on 11434
-  directly. The second Ollama on 11435 belongs to another project.
+- **This repo talks to host Ollama on 11434 directly.** The second
+  Ollama on 11435 belongs to another project.

@@ -1,6 +1,6 @@
 ---
 description: Run a measurement campaign safely — warm, verify the workload, then measure
-argument-hint: "[arm or script, e.g. evals/run_shed.sh]"
+argument-hint: "[arm or script, e.g. loadtest/run_shed.sh]"
 ---
 
 Run a measurement campaign for: **$ARGUMENTS**
@@ -11,12 +11,12 @@ Work through the checks below **before** starting the run, and stop if one fails
 
 ## Before the run
 
-1. **Is anything else on the GPU?** `make gpu`. One RTX 4060, ~6.0 GB usable
-   after the other desktop app's ~2174 MiB. Two Ollama processes evict each other at
-   ~54 s per reload with no error, and the benchmark records the reload as its
-   own latency. Do not start if something else is measuring.
-2. **Warm every model the arm will touch.** `make warm`. Cold measured 54.5 s
-   against ~1 s warm.
+1. **Is anything else on the GPU?** `make gpu` shows what is resident and what
+   is left. Two Ollama processes evict each other with no error, and the
+   benchmark records each reload as its own latency. Do not start if something
+   else is measuring.
+2. **Warm every model the arm will touch.** `make warm`. A cold load would be
+   recorded as latency.
 3. **Can the workload even produce the effect?** Check this explicitly, say what
    you checked, and **commit the script that checked it**.
    `evals/family_similarity.py` is the worked example: without it, a zero

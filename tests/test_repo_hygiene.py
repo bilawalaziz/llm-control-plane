@@ -159,6 +159,27 @@ def test_no_committed_environment_capture_is_a_usage_error():
     )
 
 
+_MACHINE_IDENTITY = re.compile(
+    r"^host: (?!loadtest-host$).+"
+    r"|^\[[0-9-]+ [0-9:,]+\] (?!loadtest-host/)[^/ ]+/"
+    r"|/(?:home|Users)/(?!user\b)[\w.-]+",
+    re.MULTILINE,
+)
+
+
+def test_no_committed_result_names_the_machine_or_its_user():
+    """Results are public; `loadtest/redact.sh` is what keeps these out."""
+    named = [
+        str(path.relative_to(REPO))
+        for root in (REPO / "loadtest" / "results", REPO / "evals" / "results")
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
+        and path.suffix not in {".log", ".html"}
+        and _MACHINE_IDENTITY.search(path.read_text(encoding="utf-8", errors="replace"))
+    ]
+    assert not named, f"results name the machine or its user: {named}"
+
+
 # --------------------------------------------------------------------------
 # Published numbers pointing at output that is no longer in the tree
 # --------------------------------------------------------------------------

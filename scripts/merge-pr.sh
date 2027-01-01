@@ -20,7 +20,7 @@
 #   * **the branch survives** -- never delete a branch someone may hold.
 #
 # Portable on purpose: no repo-specific paths, everything below is either
-# detected or overridable. Copy it into any repo. See ~/.claude/rules/pr-merge.md
+# detected or overridable. Copy it into any repo.
 #
 # Knobs, all optional:
 #   GATE_CMD        command that must pass (default: detected, see gate_command)
@@ -86,7 +86,7 @@ esac
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 if [ -z "$PR" ]; then
   # --json avoids `gh pr view`'s plain path, which fails on repos where
-  # Projects (classic) is deprecated -- see ~/.claude/rules/pr-merge.md
+  # Projects (classic) is deprecated.
   PR="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number' 2>/dev/null || true)"
   [ -n "$PR" ] && [ "$PR" != "null" ] || die "no open PR for branch '$BRANCH'; pass a number"
 fi

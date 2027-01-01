@@ -222,8 +222,8 @@ so a fourth candidate will not change it.
    0.7929) on `nomic-embed-text`; whether that is the corpus or the model is
    unanswered, and it takes ~40 s to find out.
 
-**The operator surface is finished** and is no longer on this list. The plan at
-`the local plan file` is complete in all four phases: the
+**The operator surface is finished** and is no longer on this list. The plan
+is complete in all four phases: the
 coalescing campaign, the per-tenant drill-down at `/ops/t/{id}`, the admin
 surface at `/admin`, and the MCP server over that same API. What each decided and
 why is in [`docs/ops.md`](docs/ops.md), [`docs/admin.md`](docs/admin.md) and

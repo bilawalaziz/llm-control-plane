@@ -16,6 +16,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "${REPO_ROOT}/loadtest/redact.sh"
 LOCUST="${REPO_ROOT}/.venv/bin/locust"
 PY="${REPO_ROOT}/.venv/bin/python"
 CAPTURE="${REPO_ROOT}/loadtest/capture_env.sh"
@@ -80,7 +81,7 @@ echo "preflight ok (HTTP 200)"
 ENVFILE="${OUT_ROOT}/environment.txt"
 : > "$ENVFILE"
 {
-  echo "host: $(hostname)"
+  echo "host: loadtest-host"
   echo "started: $(date -Is)"
   echo "ollama version: $(curl -s http://localhost:11434/api/version || echo unknown)"
   echo "gateway: single uvicorn worker, no reverse proxy, port ${PORT}"
@@ -108,7 +109,7 @@ run_one() {
     --csv "${out}/c${users}" \
     --csv-full-history \
     --only-summary \
-    2>&1 | tee "${out}/c${users}.stdout.txt"
+    2>&1 | redact | tee "${out}/c${users}.stdout.txt"
   "$CAPTURE" "after ${arm} c${users}" "$ENVFILE"
 }
 

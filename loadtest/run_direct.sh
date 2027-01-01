@@ -9,6 +9,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "${REPO_ROOT}/loadtest/redact.sh"
 LOCUST="${REPO_ROOT}/.venv/bin/locust"
 OUT="${REPO_ROOT}/loadtest/results/direct"
 mkdir -p "$OUT"
@@ -21,14 +22,14 @@ mkdir -p "$OUT"
 declare -A RUNTIME=( [1]=180s [10]=180s [50]=300s )
 
 {
-  echo "host: $(hostname)"
+  echo "host: loadtest-host"
   echo "date: $(date -Is)"
   echo "gpu: $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>/dev/null || echo unknown)"
   echo "ollama version: $(curl -s http://localhost:11434/api/version || echo unknown)"
   echo "ollama llama-server args: $(pgrep -a llama-server | head -1 || echo none)"
   echo "model: ${LOADTEST_MODEL:-llama3.2:1b}"
   echo "max_tokens: ${LOADTEST_MAX_TOKENS:-64}"
-} > "${OUT}/environment.txt"
+} | redact > "${OUT}/environment.txt"
 
 for USERS in 1 10 50; do
   echo "=== direct baseline: ${USERS} concurrent users, ${RUNTIME[$USERS]} ==="
@@ -42,7 +43,7 @@ for USERS in 1 10 50; do
     --csv "${OUT}/c${USERS}" \
     --csv-full-history \
     --only-summary \
-    2>&1 | tee "${OUT}/c${USERS}.stdout.txt"
+    2>&1 | redact | tee "${OUT}/c${USERS}.stdout.txt"
 done
 
 echo "done. raw output in ${OUT}"
