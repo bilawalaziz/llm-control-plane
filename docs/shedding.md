@@ -51,51 +51,17 @@ which is why the gate checks cost *per answer* and not the rate card.
 
 #### What it does when you force it on
 
-The mechanism still has to be shown to work, so `./loadtest/run_shed.sh` raises
-the tolerance to 0.30 to open a path the evidence keeps closed. **That value must
-not reach a deployment** and the script says so in its header and its output.
-Same ramp, same prompts, same model requested, 6 users, 90 s per arm:
+**Not measured yet: no latency or cost effect is claimed.**
+`./loadtest/run_shed.sh` raises the tolerance to 0.30 to open a path the evidence
+keeps closed. **That value must not reach a deployment** and the script says so in
+its header and its output.
 
-| arm | requests | failures | p50 ms | p95 ms | p99 ms |
-|---|---|---|---|---|---|
-| shedding off | 232 | 0 | 2200 | 2800 | 3100 |
-| shedding on | 231 | 0 | 2200 | 2700 | 3000 |
-
-| arm | → `phi3:mini` | → `llama3.2:1b` | shed | modelled spend |
-|---|---|---|---|---|
-| off | 241 | 0 | 0 | $0.002942 |
-| on | 155 | 85 | 85 (all latency) | $0.002505 |
-
-Cost is **modelled, never billed** — these are local models and real spend is
-zero. This run predates the 2026-08-01 pricing fix, so both figures are floors
-rather than totals; see
-[Honesty of these numbers](../README.md#honesty-of-these-numbers). The 14.9%
-*ratio* below is the claim, and it survives the correction because both arms
-were priced the same wrong way.
-
-Shedding fired, moved 35% of the traffic, and cut modelled spend **14.9%**. Split
-by whether the request was actually shed, from the decision log:
-
-| | n | mean ms | p95 ms | TTFT ms | modelled cost |
-|---|---|---|---|---|---|
-| shed to `llama3.2:1b` | 85 | 2235 | 2638 | 1876 | $0.000648 |
-| served by `phi3:mini` | 384 | 2216 | 2770 | 1867 | $0.004799 |
-
-**Shedding bought no latency at all.** Per request it cost 39% less and took the
-same time — mean 2235 ms against 2216 ms, TTFT identical to within 9 ms.
-
-That is not a bug, and it is the most useful thing this campaign produced.
-Shed-to-cheaper relieves latency only when the cheaper tier has **independent
-capacity**. Here both models sit on one RTX 4060 and Ollama serialises them, so
-moving a request from a 3.8B model to a 1.2B model makes its own generation
-cheaper without shortening the queue it waits in. The gateway did exactly what it
-was asked; the bottleneck was never the thing being shed.
-
-It is the same shape as the rate-limit finding above — a limit inside the gateway
-relocates a storm's cost rather than removing it. Both are cases of a control
-that moves work around a boundary it cannot move work across. On a fleet where
-the cheap tier is a separate pool, the latency argument for shedding returns; on
-one shared accelerator, shedding is a **cost** control and should be sold as one.
+In the committed run, pressure was detected and 85 of 240 requests were sent to
+the cheaper backend. The gateway passed on the model name the caller had asked
+for, though, and both backends are the same Ollama, so `phi3:mini` was asked for
+in both arms while the log and the price named `llama3.2:1b`. The run shows that
+shedding fires, and nothing about what it saves. The quality table above is
+unaffected: the eval calls Ollama directly.
 
 #### Three candidates, and why the answer is not "pick a different pair"
 

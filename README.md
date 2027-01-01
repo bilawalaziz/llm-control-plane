@@ -236,10 +236,9 @@ Not done, and deliberately not claimed:
   were really spent.
 - **Shed-to-cheaper is built and does not arm.** The measured delta is +0.183
   with a 95% upper bound of +0.274 against a 10-point tolerance fixed before the
-  run, so the gateway refuses it. Forced on for one campaign, it cut modelled
-  spend 14.9% and improved latency by nothing at all, because both models share
-  one GPU — shedding relieves latency only where the cheaper tier has independent
-  capacity. See [shedding](docs/shedding.md).
+  run, so the gateway refuses it. What it would save in latency or spend is not
+  measured yet: a shed request still carried the original model's name. See
+  [shedding](docs/shedding.md).
 - **Proxy overhead is resolved per stage, not end to end.** The load test cannot
   see 4 ms through a backend with seconds of variance; two campaigns tried. The
   stage histograms answer it directly — see [overhead](docs/overhead.md).
