@@ -15,7 +15,7 @@ import logging
 
 import jwt
 
-from .config import PUBLISHED_JWT_SECRET, Settings
+from .config import PUBLISHED_JWT_SECRETS, Settings
 from .errors import AuthError
 from .metrics import AUTH_FAILURES
 from .principals import Principal, PrincipalStore
@@ -36,7 +36,7 @@ def check_jwt_secret(settings: Settings) -> None:
         return
     if not settings.jwt_secret.strip():
         raise RuntimeError("LCP_JWT_SECRET is blank. Set it to a random value of 32 bytes or more.")
-    if settings.jwt_secret != PUBLISHED_JWT_SECRET:
+    if settings.jwt_secret not in PUBLISHED_JWT_SECRETS:
         return
     if not settings.allow_dev_jwt_secret:
         raise RuntimeError(

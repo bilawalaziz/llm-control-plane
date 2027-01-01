@@ -122,7 +122,7 @@ only in a session's context is lost when the session ends.
       dashboard itself is verified another way — every panel query was run
       against Prometheus and returns series — but the README's Grafana image has
       to be taken from a real browser.
-- [ ] `scripts/mint_token.py` prints a PyJWT `InsecureKeyLengthWarning` to
+- [x] `scripts/mint_token.py` prints a PyJWT `InsecureKeyLengthWarning` to
       stderr on every run, because the *development* default `jwt_secret` is 26
       bytes and HS256 wants 32. Harmless and correct, but it is the first thing a
       newcomer sees and it reads like a failure. The fix is a longer dev default,
@@ -189,9 +189,11 @@ only in a session's context is lost when the session ends.
       came from one of two runs that disagree (270 against 4.6 req/s, then 852
       against 6.3), and the policy cost quoted in the README and design docs was
       scraped before the YAML engine existed. Both reworded from the raw files.
-- [ ] `test_no_committed_environment_capture_is_a_usage_error` fails on Windows:
+- [x] `test_no_committed_environment_capture_is_a_usage_error` failed on Windows:
       the expected names use `/` and `Path.relative_to` yields `\`. Linux, and
       so CI, is unaffected.
+- [x] The gate could not run on Windows: it needs `make` and `.venv/bin`, and a
+      checkout with CRLF endings broke every script, the hooks included.
 - [x] A deployment that forgot `LCP_JWT_SECRET` started normally and accepted
       tokens signed with the development value published in the repository.
       Startup now refuses that value, and a blank one, while auth is on.
