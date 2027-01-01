@@ -25,14 +25,14 @@ only in a session's context is lost when the session ends.
 
 - [x] README findings table and `docs/design.md` quoted the victim p95 as 956 →
       6314 ms; the raw CSVs say 780 → 5800. Stale pair from the superseded first
-      run (`c78625d`).
+      run (`2a39eae`).
 - [x] `CLAUDE.md` and `docs/workflow.md` carried the same agent-tooling table;
       `NEXT.md` and `rules/rough-edges.md` carried the same limits list.
 - [x] `docs/policy.md` cited a 1.44 ms gateway baseline with no source — it is
       the [semantic](docs/semantic.md) control arm, now named.
 - [x] The cache campaign's raw output (`u8`/`u64`/`u512`) had been deleted when a
       later campaign reused the directory, leaving two published tables pointing
-      at output no longer in the tree. Restored from `38939bc`.
+      at output no longer in the tree. Restored from `c471b62`.
 - [x] `docs/ops.md` and three rule files quoted a 44% decision-log drop rate from
       a superseded arm; the committed metrics say 65%.
 - [x] `docs/shedding.md` and `docs/semantic.md` carried modelled-cost figures

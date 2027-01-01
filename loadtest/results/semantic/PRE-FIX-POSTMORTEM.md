@@ -1,6 +1,6 @@
 # The two campaigns that measured nothing
 
-The first two semantic-cache campaigns (2026-07-31, before commit `46fc3bb`)
+The first two semantic-cache campaigns (2026-07-31, before commit `d30f0c2`)
 reported **zero semantic hits in every arm**. Both are recorded here because the
 result was not "the feature is weak" — it was "the feature never ran", and the
 tables looked entirely normal while that was true.
