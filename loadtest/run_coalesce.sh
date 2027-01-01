@@ -23,6 +23,7 @@
 # Output: loadtest/results/coalesce/
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "${REPO_ROOT}/loadtest/redact.sh"
 LOCUST="${REPO_ROOT}/.venv/bin/locust"
 PY="${REPO_ROOT}/.venv/bin/python"
 OUT="${REPO_ROOT}/loadtest/results/coalesce"
@@ -127,7 +128,7 @@ run_arm() {
   "$LOCUST" -f "${REPO_ROOT}/loadtest/locustfile_coalesce.py" \
     --headless -u "$USERS" -r "$USERS" -t "$RUNTIME" \
     --csv "${OUT}/${NAME}" --only-summary \
-    > "${OUT}/${NAME}.stdout.txt" 2>&1 || true
+    2>&1 | redact > "${OUT}/${NAME}.stdout.txt" || true
 
   # **The arm checks that it measured what it claims to have measured.**
   #

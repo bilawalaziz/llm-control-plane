@@ -13,7 +13,7 @@
   per-principal `allowed_models` list is then ignored entirely. Absent falls back
   to it; malformed refuses to start. `config/policy.example.yaml` is tracked.
 - **`loadtest/results/**` is committed raw**, including the runs that failed and
-  their post-mortems. Do not tidy them: a campaign that was thrown away is part
-  of the record of how the number was arrived at.
+  their post-mortems. Keep every run a published figure or document rests on.
+  `loadtest/redact.sh` replaces the hostname and home paths with placeholders.
 - **`CLAUDE.local.md` is gitignored** and holds the commit identity. Never commit
   it.

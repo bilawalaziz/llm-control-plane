@@ -20,6 +20,7 @@
 # message and nobody noticed until the campaign was long over. So the last thing
 # it does is read back what it wrote.
 set -uo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/redact.sh"
 
 LABEL="${1:?label required}"
 OUT="${2:?output file required}"
@@ -41,7 +42,7 @@ for m in d.get('models',[]):
 if not d.get('models'):
     print('  none resident')" 2>/dev/null || echo "  unavailable"
   echo "llama-server args: $(pgrep -a llama-server | head -1 || echo none)"
-} >> "$OUT"
+} | redact >> "$OUT"
 
 # The point of the file is GPU residency next to the number. A capture whose gpu
 # line reads "unknown" records the machine state of a machine it could not see,

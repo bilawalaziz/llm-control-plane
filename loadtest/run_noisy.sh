@@ -25,6 +25,7 @@
 # Output: loadtest/results/noisy/
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "${REPO_ROOT}/loadtest/redact.sh"
 LOCUST="${REPO_ROOT}/.venv/bin/locust"
 PY="${REPO_ROOT}/.venv/bin/python"
 CAPTURE="${REPO_ROOT}/loadtest/capture_env.sh"
@@ -133,7 +134,7 @@ run_arm() {  # run_arm <name> <victim_users> <noisy_users>
   "$LOCUST" -f "${REPO_ROOT}/loadtest/locustfile_noisy.py" $classes \
     --headless -u "$total" -r "$total" -t "$RUNTIME" \
     --csv "${OUT}/${name}" --only-summary \
-    > "${OUT}/${name}.stdout.txt" 2>&1 || true
+    2>&1 | redact > "${OUT}/${name}.stdout.txt" || true
   ended="$(date -u +%Y-%m-%dT%H:%M:%S.%6NZ)"
 
   printf '%s\t%s\t%s\n' "$name" "$started" "$ended" >> "${OUT}/windows.tsv"

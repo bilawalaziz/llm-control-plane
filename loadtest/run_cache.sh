@@ -13,6 +13,7 @@
 # Output: loadtest/results/cache/
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "${REPO_ROOT}/loadtest/redact.sh"
 LOCUST="${REPO_ROOT}/.venv/bin/locust"
 PY="${REPO_ROOT}/.venv/bin/python"
 OUT="${REPO_ROOT}/loadtest/results/cache"
@@ -67,7 +68,7 @@ for UNIQUE in 8 64 512; do
     -f "${REPO_ROOT}/loadtest/locustfile_gateway.py" \
     --headless -u "$USERS" -r "$USERS" -t "$RUNTIME" \
     --csv "${OUT}/u${UNIQUE}-sf${SF}" --only-summary \
-    > "${OUT}/u${UNIQUE}-sf${SF}.stdout.txt" 2>&1 || true
+    2>&1 | redact > "${OUT}/u${UNIQUE}-sf${SF}.stdout.txt" || true
 
   # Scrape the gateway's own counters before it goes away. locust cannot see
   # these -- a cache hit and a miss are both HTTP 200 from its side.

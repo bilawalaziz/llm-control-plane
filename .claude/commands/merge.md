@@ -18,8 +18,7 @@ make preflight PR=$1
 ```
 
 What it does, and why each part is not optional, is in
-[`scripts/merge-pr.sh`](../../scripts/merge-pr.sh) and the standing rule at
-`~/.claude/rules/pr-merge.md`. In short: it refuses unless local matches the
+[`scripts/merge-pr.sh`](../../scripts/merge-pr.sh). In short: it refuses unless local matches the
 remote head, the tree is clean, no machine-local file is tracked and links
 resolve; it runs the gate on the branch; it merges with a **merge commit, never
 a squash**; then it re-runs the gate on the updated base.

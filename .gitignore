@@ -46,3 +46,4 @@ config/*.bak
 # record of how this working copy was worked on, not of what the project is.
 # See rules/delegation.md.
 .claude/prompts/
+.scratch/

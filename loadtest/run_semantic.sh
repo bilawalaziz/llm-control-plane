@@ -15,6 +15,7 @@
 # Output: loadtest/results/semantic/
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "${REPO_ROOT}/loadtest/redact.sh"
 LOCUST="${REPO_ROOT}/.venv/bin/locust"
 PY="${REPO_ROOT}/.venv/bin/python"
 OUT="${REPO_ROOT}/loadtest/results/semantic"
@@ -89,7 +90,7 @@ for ARM in off 0.90 0.93 0.95; do
   "$LOCUST" -f "${REPO_ROOT}/loadtest/locustfile_semantic.py" \
     --headless -u "$USERS" -r "$USERS" -t "$RUNTIME" \
     --csv "${OUT}/${ARM}" --only-summary \
-    > "${OUT}/${ARM}.stdout.txt" 2>&1 || true
+    2>&1 | redact > "${OUT}/${ARM}.stdout.txt" || true
 
   # locust cannot see any of this: an exact hit, a semantic hit and a miss are
   # all HTTP 200 with a well-formed body from its side.
