@@ -18,6 +18,7 @@ was not built for it.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 import pytest
@@ -86,6 +87,48 @@ async def _run(stub, stub_b, *, stream: bool, db_reader) -> dict:
     rows = await db_reader(trace)
     assert len(rows) == 1
     return rows[0]
+
+
+async def _stored(app) -> None:
+    """A streamed answer is cached on a detached task, on the server's own loop."""
+    async with asyncio.timeout(5):
+        while app.state.service._pending_teardown:
+            await asyncio.sleep(0.01)
+
+
+# -- what the backend is asked for ---------------------------------------------
+
+
+@pytest.mark.parametrize("stream", [False, True])
+async def test_the_failover_backend_is_asked_for_the_model_it_serves(
+    stub: StubBackend, stub_b: StubBackend, db_reader, stream: bool
+):
+    """Read off the wire. Sending the caller's name instead ran the original
+    model while the log and the price named this one."""
+    await _run(stub, stub_b, stream=stream, db_reader=db_reader)
+
+    assert stub.calls[-1]["body"]["model"] == EXPENSIVE
+    assert stub_b.calls[-1]["body"]["model"] == CHEAP
+
+
+@pytest.mark.parametrize("stream", [False, True])
+async def test_a_failover_answer_is_not_cached_as_the_model_that_was_named(
+    stub: StubBackend, stub_b: StubBackend, stream: bool
+):
+    """Otherwise one blip keeps serving the smaller model's answer, for the whole
+    cache TTL, to callers who named the larger one."""
+    settings = _settings(cache_enabled=True)
+    async for client, app in make_gateway(settings, _tiers(stub, stub_b)):
+        stub.status_code = 503
+        await client.post("/v1/chat/completions", json=_body(stream))
+        await _stored(app)
+        assert stub_b.call_count == 1
+
+        stub.status_code = 200
+        for expected in ("miss", "hit"):
+            response = await client.post("/v1/chat/completions", json=_body(stream))
+            await _stored(app)
+            assert response.headers["x-lcp-cache"] == expected
 
 
 # -- the cost ----------------------------------------------------------------
@@ -163,6 +206,7 @@ async def test_a_request_that_named_no_model_has_no_requested_model(
 
     row = (await db_reader(trace))[0]
     assert row["requested_model"] is None
+    assert [c["body"].get("model") for c in stub.calls + stub_b.calls] == [row["model"]]
     assert row["model"] != "", "an unnamed request is priced at usd_cost('') = 0"
     assert row["usd_cost"] == pytest.approx(
         usd_cost(row["model"], row["tokens_in"], row["tokens_out"])

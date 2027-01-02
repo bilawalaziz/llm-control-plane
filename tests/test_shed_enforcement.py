@@ -212,6 +212,7 @@ async def test_consent_permits_the_downgrade(stub: StubBackend, stub_b: StubBack
     assert response.status_code == 200
     assert response.headers["x-lcp-shed"] == f"{EXPENSIVE}->{CHEAP}"
     assert response.headers["x-lcp-shed-reason"] == "latency"
+    assert stub_b.calls[-1]["body"]["model"] == CHEAP
 
 
 async def test_consent_can_be_waived_fleet_wide(stub: StubBackend, stub_b: StubBackend, tmp_path):

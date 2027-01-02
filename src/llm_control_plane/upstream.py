@@ -93,6 +93,8 @@ async def stream_chat(
 ) -> AsyncIterator[bytes]:
     """Yield SSE bytes to the client as they arrive, filling ``outcome`` as a side effect."""
     upstream_payload = dict(payload)
+    # Failover and shedding change the model, and an unnamed request has none.
+    upstream_payload["model"] = spec.model
     upstream_payload["stream"] = True
     opts = dict(upstream_payload.get("stream_options") or {})
     opts["include_usage"] = True
@@ -174,6 +176,7 @@ async def complete_chat(
 ) -> dict:
     """Non-streaming path. Same accounting, no TTFT to speak of."""
     upstream_payload = dict(payload)
+    upstream_payload["model"] = spec.model
     upstream_payload["stream"] = False
     upstream_payload.pop("stream_options", None)
     started = time.perf_counter()
