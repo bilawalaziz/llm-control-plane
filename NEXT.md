@@ -185,6 +185,11 @@ only in a session's context is lost when the session ends.
       `victim` principal that existed only in the gitignored
       `config/principals.json`, so it failed on every fresh clone. It now writes
       its own store.
+- [ ] The gateway never rewrites the request's `model`, so failover or shedding to
+      a different model still sends the original name, and the log and the price
+      name a model that was not asked for. A request naming no model is forwarded
+      without one. Fix it, then re-run `loadtest/run_shed.sh` into a new directory:
+      the latency and spend results from `loadtest/results/shed` are withdrawn.
 - [x] Two published figures overstated what was measured. The cache multiplier
       came from one of two runs that disagree (270 against 4.6 req/s, then 852
       against 6.3), and the policy cost quoted in the README and design docs was
