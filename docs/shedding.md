@@ -51,17 +51,32 @@ which is why the gate checks cost *per answer* and not the rate card.
 
 #### What it does when you force it on
 
-**Not measured yet: no latency or cost effect is claimed.**
 `./loadtest/run_shed.sh` raises the tolerance to 0.30 to open a path the evidence
 keeps closed. **That value must not reach a deployment** and the script says so in
 its header and its output.
 
-In the committed run, pressure was detected and 85 of 240 requests were sent to
-the cheaper backend. The gateway passed on the model name the caller had asked
-for, though, and both backends are the same Ollama, so `phi3:mini` was asked for
-in both arms while the log and the price named `llama3.2:1b`. The run shows that
-shedding fires, and nothing about what it saves. The quality table above is
-unaffected: the eval calls Ollama directly.
+Ten users, 90 s per arm, every request naming `phi3:mini` and consenting to a
+downgrade, both models resident, `OLLAMA_NUM_PARALLEL=1`:
+
+| | shedding off | shedding on |
+|---|---|---|
+| requests completed | 206 | 257 |
+| answered by `llama3.2:1b`, as named in the response | 0 | 238 |
+| requests/s, from 20 s into the arm | 2.55 | 3.13 |
+| p50 | 3800 ms | 3100 ms |
+| p95 | 4200 ms | 6700 ms |
+| modelled spend per routed request | $0.0000118 | $0.0000099 (−16%) |
+
+**The p95 row is unresolved.** Each arm has one early stall in which nothing
+completes: about ten seconds as the off arm starts, and six in the on arm just as
+traffic moves to the cheaper model. The cause is unknown, so the slower tail may
+be a cost of switching or an artefact of a short run. This is also one run per
+arm, off first: read the direction rather than the exact percentages. The cache
+was off, answers were capped at 64 tokens, and spend is modelled, never billed.
+
+Raw data: [`shed-20270102`](../loadtest/results/shed-20270102/). The earlier
+[`shed`](../loadtest/results/shed/) run shows only that shedding fires:
+`phi3:mini` answered both of its arms.
 
 #### Three candidates, and why the answer is not "pick a different pair"
 
@@ -97,6 +112,9 @@ host, and it is the honest place to stop.
   with no traffic produces no observations, its rolling p95 freezes above the low
   watermark, and the latch would be permanent. A quiet backend is released to find
   out whether it recovered — the bet the breaker's half-open state already makes.
+  **Under steady traffic this barely works yet:** the old latencies are still in
+  the window, so the next request latches again and only one probe gets through
+  every 30 s ([`on.shed.txt`](../loadtest/results/shed-20270102/on.shed.txt)).
 - **A named model is not downgraded without `x-lcp-allow-downgrade`.** The router
   treats a named model as a correctness statement rather than a preference, and
   overriding it silently would contradict that in the one case where the caller
@@ -107,7 +125,7 @@ host, and it is the honest place to stop.
   would save nothing in the one place anybody would check.
 
 Reproduce the measurement with `python -m evals.shed_quality --write` and the
-campaign with `./loadtest/run_shed.sh`. Raw data:
-[`evals/results/shed-quality/`](../evals/results/shed-quality/),
-[`loadtest/results/shed/`](../loadtest/results/shed/).
+campaign with `SHED_USERS=10 SHED_OUT=<new directory> ./loadtest/run_shed.sh`; at
+the default six users this card never crossed the watermark. Raw data for the
+measurement: [`evals/results/shed-quality/`](../evals/results/shed-quality/).
 

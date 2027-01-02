@@ -32,13 +32,14 @@
 # ~6.0 GB working budget on this host, which fits with little to spare. If a
 # third thing is on the card this will page and the numbers will be about paging.
 #
-# Output: loadtest/results/shed/
+# Output: loadtest/results/shed/, or SHED_OUT. A new campaign needs a new directory.
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${REPO_ROOT}/loadtest/redact.sh"
 LOCUST="${REPO_ROOT}/.venv/bin/locust"
 PY="${REPO_ROOT}/.venv/bin/python"
-OUT="${REPO_ROOT}/loadtest/results/shed"
+OUT="${SHED_OUT:-${REPO_ROOT}/loadtest/results/shed}"
+CAPTURE="${REPO_ROOT}/loadtest/capture_env.sh"
 PORT="${LCP_PORT:-8080}"
 # A local campaign on loopback, signed with the published development secret.
 export LCP_ALLOW_DEV_JWT_SECRET="${LCP_ALLOW_DEV_JWT_SECRET:-true}"
@@ -126,6 +127,10 @@ for ARM in off on; do
     2>&1 | redact > "${OUT}/${ARM}.stdout.txt" || true
 
   curl -s "http://127.0.0.1:${PORT}/metrics" > "${OUT}/${ARM}.metrics.txt"
+  # After the arm, while both models are still resident.
+  rm -f "${OUT}/${ARM}.env.txt"
+  "$CAPTURE" "shed-${ARM}" "${OUT}/${ARM}.env.txt"
+  [ "$ARM" = on ] && grep ' llm_control_plane.shed ' "${OUT}/gateway-on.log" > "${OUT}/on.shed.txt" || true
   kill "$GW" 2>/dev/null || true
   wait "$GW" 2>/dev/null || true
 done

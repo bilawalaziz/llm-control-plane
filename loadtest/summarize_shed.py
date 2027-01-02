@@ -86,6 +86,24 @@ def locust_row(root: Path, arm: str, kind: str = "total") -> dict[str, float]:
     return {}
 
 
+def answered_by(root: Path, arm: str) -> dict[str, dict[str, float]]:
+    """Requests and latency per model, as named in the responses themselves."""
+    path = root / f"{arm}_stats.csv"
+    if not path.exists():
+        return {}
+    with path.open() as handle:
+        return {
+            row["Name"].split(" answered-by ")[1]: {
+                "requests": float(row["Request Count"]),
+                "mean": float(row["Average Response Time"]),
+                "p50": float(row["50%"]),
+                "p95": float(row["95%"]),
+            }
+            for row in csv.DictReader(handle)
+            if " answered-by " in row.get("Name", "")
+        }
+
+
 def check(arms: dict[str, dict]) -> list[str]:
     """Every way this campaign can be wrong while looking right."""
     problems: list[str] = []
@@ -125,6 +143,12 @@ def check(arms: dict[str, dict]) -> list[str]:
             f"same backends as the control ({sorted(on_backends)}), which cannot "
             "both be true"
         )
+    if on.get("shed_total", 0.0) > 0 and not (set(on["answered_by"]) - set(off["answered_by"])):
+        problems.append(
+            f"the ON arm counted {on['shed_total']:.0f} sheds but no response named a "
+            f"model the control did not use ({sorted(on['answered_by'])}): the cheaper "
+            "model never answered"
+        )
     return problems
 
 
@@ -134,7 +158,11 @@ def main(root: Path) -> int:
         path = root / f"{arm}.metrics.txt"
         if not path.exists():
             continue
-        arms[arm] = {**scrape(path), **locust_row(root, arm)}
+        arms[arm] = {
+            **scrape(path),
+            **locust_row(root, arm),
+            "answered_by": answered_by(root, arm),
+        }
 
     if not arms:
         print("no metrics scrapes found in", root)
@@ -153,6 +181,16 @@ def main(root: Path) -> int:
             f"| {row.get('p99', 0):.0f} |"
         )
 
+    print("\n## Which model answered, from the responses\n")
+    print("| arm | model | requests | mean ms | p50 ms | p95 ms |")
+    print("|---|---|---|---|---|---|")
+    for arm in ARMS:
+        for model, row in sorted(arms.get(arm, {}).get("answered_by", {}).items()):
+            print(
+                f"| {arm} | `{model}` | {row['requests']:.0f} | {row['mean']:.0f} "
+                f"| {row['p50']:.0f} | {row['p95']:.0f} |"
+            )
+
     backends = sorted(
         {k.removeprefix("routed_") for row in arms.values() for k in row if k.startswith("routed_")}
     )
@@ -168,11 +206,17 @@ def main(root: Path) -> int:
             f"| {arm} | {cells} | {row.get('shed_total', 0):.0f} | ${row.get('spend_usd', 0):.6f} |"
         )
 
-    off_spend, on_spend = (arms.get(a, {}).get("spend_usd", 0.0) for a in ARMS)
-    if off_spend:
+    # Per request: a faster arm serves more of them in the same time, so the
+    # totals above are not comparable.
+    off_each, on_each = (
+        arms.get(a, {}).get("spend_usd", 0.0)
+        / max(1.0, sum(v for k, v in arms.get(a, {}).items() if k.startswith("routed_")))
+        for a in ARMS
+    )
+    if off_each:
         print(
-            f"\nmodelled spend: {(on_spend - off_spend) / off_spend * 100:+.1f}% "
-            "on the shedding arm, over the same ramp"
+            f"\nmodelled spend per request: ${off_each:.8f} off, ${on_each:.8f} on "
+            f"({(on_each - off_each) / off_each * 100:+.1f}%)"
         )
 
     reasons = {

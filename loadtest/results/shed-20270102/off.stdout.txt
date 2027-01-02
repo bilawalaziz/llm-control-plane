@@ -1,0 +1,26 @@
+[2027-01-02 00:42:14,355] loadtest-host/INFO/locust.main: Starting Locust 2.49.0
+[2027-01-02 00:42:14,361] loadtest-host/INFO/locust.main: Run time limit set to 90 seconds
+[warmup] shed run: gateway=http://127.0.0.1:8080 backend=http://localhost:11434 expensive=phi3:mini cheap=llama3.2:1b
+[warmup] phi3:mini: cold=0.27s warm=0.03s..0.03s
+[warmup] llama3.2:1b: cold=3.10s warm=0.05s..0.06s
+[2027-01-02 00:42:17,912] loadtest-host/INFO/locust.runners: Ramping to 10 users at a rate of 10.00 per second
+[2027-01-02 00:42:17,913] loadtest-host/INFO/locust.runners: All users spawned: {"ShedUser": 10} (10 total users)
+[2027-01-02 00:43:45,840] loadtest-host/INFO/locust.main: --run-time limit reached, shutting down
+[2027-01-02 00:43:45,864] loadtest-host/INFO/locust.main: Shutting down (exit code 0)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+POST     shed-off answered-by phi3:mini                                                   206     0(0.00%) |   4102    3519   10828   3800 |    2.26        0.00
+POST     shed-off total                                                                   206     0(0.00%) |   4102    3519   10828   3800 |    2.26        0.00
+POST     shed-off ttft                                                                    206     0(0.00%) |   3741    3186   10517   3500 |    2.26        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                       618     0(0.00%) |   3981    3186   10828   3800 |    6.78        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+POST     shed-off answered-by phi3:mini                                                       3800   3900   4000   4000   4100   4200   9400  10000  10828  10828  10828    206
+POST     shed-off total                                                                       3800   3900   4000   4000   4100   4200   9400  10000  10828  10828  10828    206
+POST     shed-off ttft                                                                        3500   3600   3600   3600   3700   3800   9000   9700  10517  10517  10517    206
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                           3800   3900   3900   4000   4100   4200   9400  10000  10828  10828  10828    618
+
