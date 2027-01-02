@@ -187,8 +187,8 @@ def warm_models(
     return out
 
 
-def iter_sse_content(resp: requests.Response):
-    """Yield content deltas from an OpenAI-compatible SSE stream."""
+def iter_sse_content(resp: requests.Response, answered_by: set[str] | None = None):
+    """Yield content deltas, adding each chunk's `model` to ``answered_by`` if given."""
     for raw in resp.iter_lines():
         if not raw:
             continue
@@ -202,6 +202,8 @@ def iter_sse_content(resp: requests.Response):
             chunk = json.loads(data)
         except json.JSONDecodeError:
             continue
+        if answered_by is not None and chunk.get("model"):
+            answered_by.add(chunk["model"])
         for choice in chunk.get("choices", []):
             delta = choice.get("delta") or {}
             piece = delta.get("content")

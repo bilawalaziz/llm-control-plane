@@ -85,6 +85,7 @@ class StreamingChatUser(User):
         started = time.perf_counter()
         ttft: float | None = None
         chars = 0
+        self.answered_by: set[str] = set()
         try:
             resp = self.session.post(
                 f"{self.base_url}/v1/chat/completions",
@@ -96,7 +97,7 @@ class StreamingChatUser(User):
             if resp.status_code != 200:
                 body = resp.text[:200]
                 raise RuntimeError(f"HTTP {resp.status_code}: {body}")
-            for piece in iter_sse_content(resp):
+            for piece in iter_sse_content(resp, self.answered_by):
                 if ttft is None:
                     ttft = time.perf_counter() - started
                 chars += len(piece)

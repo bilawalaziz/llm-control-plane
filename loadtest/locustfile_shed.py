@@ -46,6 +46,15 @@ class ShedUser(StreamingChatUser):
     label = os.environ.get("LOADTEST_LABEL", "shed")
     wait_time = constant(0)
 
+    def _fire(self, name, start_time, elapsed_s, length, exc) -> None:
+        super()._fire(name, start_time, elapsed_s, length, exc)
+        # A second row per answering model, read from the response. The gateway's
+        # counters named the cheap model for a whole campaign it never ran in.
+        if exc is None and name.endswith(" total"):
+            model = "+".join(sorted(self.answered_by)) or "unnamed"
+            row = f"{self.label} answered-by {model}"
+            super()._fire(row, start_time, elapsed_s, length, None)
+
     def auth_headers(self) -> dict:
         headers = {}
         token = os.environ.get("LOADTEST_TOKEN")

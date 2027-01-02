@@ -1,0 +1,5 @@
+2027-01-02 00:43:52,406 INFO llm_control_plane.shed backend expensive p95 3.127s at or above the 3.000s watermark; shedding to a cheaper backend until it falls below 1.500s
+2027-01-02 00:44:29,634 INFO llm_control_plane.shed backend expensive produced no observations for 30s while shed; releasing to see whether it recovered
+2027-01-02 00:44:30,390 INFO llm_control_plane.shed backend expensive p95 6.744s at or above the 3.000s watermark; shedding to a cheaper backend until it falls below 1.500s
+2027-01-02 00:45:01,577 INFO llm_control_plane.shed backend expensive produced no observations for 30s while shed; releasing to see whether it recovered
+2027-01-02 00:45:02,433 INFO llm_control_plane.shed backend expensive p95 6.744s at or above the 3.000s watermark; shedding to a cheaper backend until it falls below 1.500s

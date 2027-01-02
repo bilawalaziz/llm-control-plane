@@ -1,0 +1,28 @@
+[2027-01-02 00:43:48,208] loadtest-host/INFO/locust.main: Starting Locust 2.49.0
+[2027-01-02 00:43:48,218] loadtest-host/INFO/locust.main: Run time limit set to 90 seconds
+[warmup] shed run: gateway=http://127.0.0.1:8080 backend=http://localhost:11434 expensive=phi3:mini cheap=llama3.2:1b
+[warmup] phi3:mini: cold=0.07s warm=0.06s..0.06s
+[warmup] llama3.2:1b: cold=0.03s warm=0.03s..0.03s
+[2027-01-02 00:43:48,512] loadtest-host/INFO/locust.runners: Ramping to 10 users at a rate of 10.00 per second
+[2027-01-02 00:43:48,512] loadtest-host/INFO/locust.runners: All users spawned: {"ShedUser": 10} (10 total users)
+[2027-01-02 00:45:20,458] loadtest-host/INFO/locust.main: --run-time limit reached, shutting down
+[2027-01-02 00:45:20,476] loadtest-host/INFO/locust.main: Shutting down (exit code 0)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+POST     shed-on answered-by llama3.2:1b                                                  238     0(0.00%) |   3402     849   10578   3100 |    2.59        0.00
+POST     shed-on answered-by phi3:mini                                                     19     0(0.00%) |   3731     458    6760   3100 |    0.21        0.00
+POST     shed-on total                                                                    257     0(0.00%) |   3426     458   10578   3100 |    2.80        0.00
+POST     shed-on ttft                                                                     257     0(0.00%) |   3091      21   10001   2800 |    2.80        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                       771     0(0.00%) |   3314      21   10578   3100 |    8.39        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+POST     shed-on answered-by llama3.2:1b                                                      3100   3200   3300   3300   3700   4000   9900  10000  10578  10578  10578    238
+POST     shed-on answered-by phi3:mini                                                        3100   5400   6600   6700   6700   6760   6760   6760   6760   6760   6760     19
+POST     shed-on total                                                                        3100   3200   3300   3300   3900   6700   9900  10000  10578  10578  10578    257
+POST     shed-on ttft                                                                         2800   2900   3000   3000   3500   6400   9500   9800  10000  10000  10000    257
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                           3100   3200   3200   3300   3700   6600   9800  10000  10578  10578  10578    771
+

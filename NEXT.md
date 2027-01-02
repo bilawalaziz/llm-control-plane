@@ -189,8 +189,12 @@ only in a session's context is lost when the session ends.
       a different model still sent the original name, and the log and the price
       named a model that was not asked for. Each attempt now sends the model its
       backend serves, and a substitute's answer is not cached under the named one.
-- [ ] Re-run `loadtest/run_shed.sh` into a new directory. The latency and spend
-      results from `loadtest/results/shed` were withdrawn because of the above.
+- [x] Re-run `loadtest/run_shed.sh` into a new directory. The latency and spend
+      results from `loadtest/results/shed` were withdrawn because of the above;
+      `loadtest/results/shed-20270102` replaces them.
+- [ ] A shed backend that is released after 30 s latches again on the next
+      request, because its old latencies are still in the p95 window. One probe
+      per 30 s against a 200-sample window makes recovery very slow.
 - [x] Two published figures overstated what was measured. The cache multiplier
       came from one of two runs that disagree (270 against 4.6 req/s, then 852
       against 6.3), and the policy cost quoted in the README and design docs was
