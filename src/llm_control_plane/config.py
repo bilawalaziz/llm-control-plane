@@ -220,9 +220,10 @@ class Settings(BaseSettings):
     # this: it has no ceiling to approach.
     shed_spend_high: float = 0.90
     shed_spend_low: float = 0.75
-    # How long a shed backend may produce no observations before it is released.
-    # Without this the latch is permanent: no traffic means no new p95, and the
-    # frozen one never falls below the low watermark.
+    # How long a shed backend may produce no observations before a few requests
+    # are sent to it to see whether it recovered. Without this the latch is
+    # permanent: no traffic means no new p95, and the frozen one never falls
+    # below the low watermark.
     shed_recovery_seconds: float = 30.0
     # Whether a request that *named* its model must consent before being served
     # a different one. On by default, because the router already treats a named

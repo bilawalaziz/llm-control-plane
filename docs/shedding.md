@@ -110,11 +110,14 @@ host, and it is the honest place to stop.
   caused it, so a single threshold oscillates at the request rate.
 - **And a release timer**, because that fix creates the opposite trap: a backend
   with no traffic produces no observations, its rolling p95 freezes above the low
-  watermark, and the latch would be permanent. A quiet backend is released to find
-  out whether it recovered — the bet the breaker's half-open state already makes.
-  **Under steady traffic this barely works yet:** the old latencies are still in
-  the window, so the next request latches again and only one probe gets through
-  every 30 s ([`on.shed.txt`](../loadtest/results/shed-20270102/on.shed.txt)).
+  watermark, and the latch would be permanent. After 30 quiet seconds the old
+  latencies are forgotten and a handful of requests go through as a trial, judged
+  on their own — the bet the breaker's half-open state already makes. The rest
+  stay shed until the trial passes. **Tests cover this; no published run measures
+  it on the card yet**, and the run above predates it. Two limits: on a shared
+  card a trial can slow the cheaper model too, and callers who do not consent to
+  a downgrade keep reaching the backend, so a steady trickle of them means it is
+  never quiet and recovery waits for the window to turn over.
 - **A named model is not downgraded without `x-lcp-allow-downgrade`.** The router
   treats a named model as a correctness statement rather than a preference, and
   overriding it silently would contradict that in the one case where the caller

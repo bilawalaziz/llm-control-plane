@@ -73,6 +73,10 @@ class BackendHealth:
         self._latencies.append(seconds)
         self.observations += 1
 
+    def forget(self) -> None:
+        """Drop the window; `observations` keeps counting."""
+        self._latencies.clear()
+
     @property
     def samples(self) -> int:
         return len(self._latencies)

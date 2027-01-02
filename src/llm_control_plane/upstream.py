@@ -39,6 +39,7 @@ class StreamOutcome:
 
     ttft_s: float | None = None
     total_s: float = 0.0
+    finished: bool = False
     text_parts: list[str] = field(default_factory=list)
     usage: dict | None = None
     finish_reason: str | None = None
@@ -152,6 +153,8 @@ async def stream_chat(
                 if chunk.get("choices"):
                     outcome.chunks.append(chunk)
 
+            outcome.finished = True
+            outcome.total_s = time.perf_counter() - started
             yield SSE_DONE
     except UpstreamFailure:
         outcome.total_s = time.perf_counter() - started
@@ -203,6 +206,7 @@ async def complete_chat(
         ) from exc
 
     outcome.total_s = time.perf_counter() - started
+    outcome.finished = True
     outcome.usage = body.get("usage")
     choices = body.get("choices") or []
     if choices:

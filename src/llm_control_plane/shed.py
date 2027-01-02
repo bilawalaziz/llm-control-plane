@@ -47,9 +47,9 @@ That fixes the flapping and creates a second problem. A backend receiving no
 traffic produces no observations, so its rolling p95 *freezes* at whatever it
 was when shedding started, and it can never fall below the low watermark. The
 latch would be permanent. ``recovery_after_s`` closes it: a backend that has
-gone quiet stops being considered under pressure, and traffic returns to find
-out whether it recovered — the same bet the circuit breaker's half-open state
-makes, for the same reason.
+gone quiet gets a trial. Its old latencies are dropped, a handful of requests go
+through while the rest stay shed, and only their latencies decide — the same bet
+the circuit breaker's half-open state makes, for the same reason.
 """
 
 from __future__ import annotations
@@ -57,6 +57,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -160,6 +161,7 @@ class _Latch:
     shedding: bool = False
     observations: int = 0
     changed_at: float = 0.0
+    trial_places: int = 0
 
 
 class ShedController:
@@ -181,6 +183,7 @@ class ShedController:
         latency_low_s: float,
         spend_high: float,
         spend_low: float,
+        forget: Callable[[str], None],
         min_samples: int = 5,
         recovery_after_s: float = 30.0,
     ) -> None:
@@ -199,6 +202,8 @@ class ShedController:
         self.latency_low_s = latency_low_s
         self.spend_high = spend_high
         self.spend_low = spend_low
+        # Drops a backend's latency window, which this class reads but does not own.
+        self.forget = forget
         self.min_samples = min_samples
         self.recovery_after_s = recovery_after_s
         self._backends: dict[str, _Latch] = {}
@@ -236,8 +241,12 @@ class ShedController:
     ) -> ShedReason | None:
         """The reason to shed, or None. Both reasons are reported when both hold."""
         now = now if now is not None else time.monotonic()
-        latency = self._latency_pressure(backend, p95_s, samples, observations, now)
         spend = self._spend_pressure(tenant_id) if tenant_id else False
+        # A request shed for spend never reaches the backend, so it must not use
+        # up a trial place.
+        latency = self._latency_pressure(
+            backend, p95_s, samples, observations, now, may_try=not spend
+        )
         if latency and spend:
             return ShedReason.BOTH
         if latency:
@@ -253,6 +262,7 @@ class ShedController:
         samples: int,
         observations: int,
         now: float,
+        may_try: bool,
     ) -> bool:
         latch = self._backends.setdefault(backend, _Latch(changed_at=now))
 
@@ -262,27 +272,40 @@ class ShedController:
         elif latch.shedding and now - latch.changed_at >= self.recovery_after_s:
             # Gone quiet while shedding. Its p95 is frozen at the value that
             # caused this, so waiting for the low watermark would wait forever.
-            # Let traffic back and find out.
-            log.info(
-                "backend %s produced no observations for %.0fs while shed; "
-                "releasing to see whether it recovered",
-                backend,
-                now - latch.changed_at,
-            )
-            latch.shedding = False
+            # A window too small to judge is an unfinished trial, and is topped up
+            # rather than dropped: a cache hit or a refusal uses a place without
+            # producing a latency, and starting over each time might never finish.
+            if samples >= self.min_samples:
+                self.forget(backend)
+                p95_s, samples = None, 0
+            latch.trial_places = self.min_samples - samples
             latch.changed_at = now
-            return False
+            log.info(
+                "backend %s has been quiet for %.0fs while shed; trying it with up to %d requests",
+                backend,
+                self.recovery_after_s,
+                latch.trial_places,
+            )
 
         # No p95 at all, or too few samples to mean anything. "No evidence" is
         # not "fast" and it is not "slow" either; it is not a reason to change
         # what the router would have done.
         if p95_s is None or samples < self.min_samples:
+            if latch.shedding and may_try and latch.trial_places > 0:
+                latch.trial_places -= 1
+                return False
             return latch.shedding
 
         if latch.shedding:
             if p95_s <= self.latency_low_s:
                 latch.shedding = False
                 latch.changed_at = now
+                log.info(
+                    "backend %s p95 %.3fs at or below the %.3fs watermark; no longer shedding",
+                    backend,
+                    p95_s,
+                    self.latency_low_s,
+                )
             return latch.shedding
         if p95_s >= self.latency_high_s:
             latch.shedding = True
