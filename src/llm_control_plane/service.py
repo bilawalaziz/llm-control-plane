@@ -1135,6 +1135,10 @@ class GatewayService:
             return
         if not outcome.text:
             return
+        # The key holds the model the caller named, so a substitute's answer would
+        # be replayed to callers who never agreed to one.
+        if record.requested_model and record.model != record.requested_model:
+            return
         await self.cache.put(
             principal.tenant_id,
             record.request_hash,
