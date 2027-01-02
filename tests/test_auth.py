@@ -14,7 +14,7 @@ import jwt
 import pytest
 
 from llm_control_plane.auth import check_jwt_secret, issue_token
-from llm_control_plane.config import PUBLISHED_JWT_SECRET, Settings
+from llm_control_plane.config import PUBLISHED_JWT_SECRET, PUBLISHED_JWT_SECRETS, Settings
 from llm_control_plane.principals import PrincipalStore
 from llm_control_plane.service import GatewayService
 
@@ -250,12 +250,13 @@ def _signing(secret: str, **kwargs) -> Settings:
     return Settings(**base)
 
 
-def test_the_gateway_will_not_start_on_the_published_secret(store):
+@pytest.mark.parametrize("secret", sorted(PUBLISHED_JWT_SECRETS))
+def test_the_gateway_will_not_start_on_a_published_secret(store, secret):
     """Asserted through the service, because a check nothing calls protects
     nothing. Without it a deployment that forgot `LCP_JWT_SECRET` accepts a
     token signed with a value anybody can read."""
     with pytest.raises(RuntimeError, match="LCP_JWT_SECRET"):
-        GatewayService(_signing(PUBLISHED_JWT_SECRET), None, principals=store)
+        GatewayService(_signing(secret), None, principals=store)
 
 
 def test_leaving_the_secret_unset_is_refused(monkeypatch):

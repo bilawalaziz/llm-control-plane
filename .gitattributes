@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# Raw locust output, kept byte for byte.
+loadtest/results/** -text

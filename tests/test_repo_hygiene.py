@@ -30,7 +30,7 @@ REPO = Path(__file__).resolve().parents[1]
 def _shell_lines(path: Path) -> list[tuple[int, str]]:
     return [
         (n, line.strip())
-        for n, line in enumerate(path.read_text().splitlines(), start=1)
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1)
         if line.strip() and not line.strip().startswith("#")
     ]
 
@@ -41,7 +41,7 @@ def _shell_lines(path: Path) -> list[tuple[int, str]]:
 
 
 def _registered_hook_commands() -> list[str]:
-    settings = json.loads((REPO / ".claude" / "settings.json").read_text())
+    settings = json.loads((REPO / ".claude" / "settings.json").read_text(encoding="utf-8"))
     return [
         hook["command"]
         for event in settings.get("hooks", {}).values()
@@ -146,9 +146,9 @@ def test_no_committed_environment_capture_is_a_usage_error():
     like one that holds the machine state. The only difference is inside it."""
     results = REPO / "loadtest" / "results"
     broken = {
-        str(path.relative_to(results))
+        path.relative_to(results).as_posix()
         for path in sorted(results.rglob("*.env.txt"))
-        if not _is_a_real_capture(path.read_text())
+        if not _is_a_real_capture(path.read_text(encoding="utf-8"))
     }
     assert broken <= _EMPTY_CAPTURES, (
         f"environment captures hold no machine state: {sorted(broken - _EMPTY_CAPTURES)}"
@@ -195,7 +195,7 @@ def test_every_results_path_a_document_cites_still_exists():
     following a citation lands somewhere."""
     missing = []
     for doc in [REPO / "README.md", *sorted((REPO / "docs").glob("*.md"))]:
-        for match in _RESULTS_PATH.findall(doc.read_text()):
+        for match in _RESULTS_PATH.findall(doc.read_text(encoding="utf-8")):
             cited = match.rstrip("./`)")
             if not (REPO / cited).exists():
                 missing.append(f"{doc.name} cites {cited}")
@@ -212,7 +212,7 @@ def test_the_rate_card_prices_every_model_the_load_tests_warm():
     unpriced model does not fail — it reports free. `make warm` names the models
     every committed campaign runs against, and every modelled cost figure in the
     README comes from one of them."""
-    makefile = (REPO / "Makefile").read_text()
+    makefile = (REPO / "Makefile").read_text(encoding="utf-8")
     declared = re.search(r"^WARM_MODELS\s*:?=\s*(.+)$", makefile, re.MULTILINE)
     assert declared, "WARM_MODELS is gone from the Makefile; this check is now blind"
 
@@ -267,7 +267,7 @@ def test_no_document_states_the_suite_size_as_a_number():
     for name in _tracked("*.md"):
         if name == "NEXT.md":
             continue
-        for found in _A_SUITE_COUNT.findall((REPO / name).read_text()):
+        for found in _A_SUITE_COUNT.findall((REPO / name).read_text(encoding="utf-8")):
             offenders.append(f"{name} says {found!r}")
     assert not offenders, (
         "a suite size written down is a number with no owner and no test:\n" + "\n".join(offenders)
@@ -297,7 +297,7 @@ def test_no_rule_file_quotes_a_measurement_without_naming_its_source(rule: Path)
     owner and no test — it gets corrected in one place and left in three. Rules
     say how to derive a number and which file holds it, so a percentage here has
     to sit next to a filename."""
-    for block in _blocks(rule.read_text()):
+    for block in _blocks(rule.read_text(encoding="utf-8")):
         found = re.findall(r"\b\d+(?:\.\d+)?%", block)
         if found and not _CITES_A_FILE.search(block):
             pytest.fail(

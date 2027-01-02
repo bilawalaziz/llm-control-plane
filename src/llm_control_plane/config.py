@@ -32,7 +32,9 @@ class BackendSpec(BaseModel):
 
 # The development signing secret. It is in this repository and in `.env.example`,
 # so it authenticates nobody: see `auth.check_jwt_secret`.
-PUBLISHED_JWT_SECRET = "dev-only-not-a-real-secret"
+PUBLISHED_JWT_SECRET = "dev-only-published-in-the-repo-not-a-real-secret"
+# The earlier value stays refused: copies of the old `.env.example` still hold it.
+PUBLISHED_JWT_SECRETS = frozenset({PUBLISHED_JWT_SECRET, "dev-only-not-a-real-secret"})
 
 
 class Settings(BaseSettings):

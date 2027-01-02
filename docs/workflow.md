@@ -39,6 +39,10 @@ skipping** when Postgres or Redis is down — a hook that skips when
 infra is down passes in exactly the situation where it was most needed.
 `LCP_SKIP_HOOKS=1` bypasses it, loudly.
 
+On Windows, or anywhere without `make`, only Docker is needed:
+`git config core.hooksPath .githooks` turns the hooks on, and
+`bash scripts/check.sh` runs the same gate in containers.
+
 The standing expectation is that **every point on a branch is green**, not just
 its tip. A broken intermediate "to be fixed in the next commit" destroys the
 bisectable history that makes the log worth keeping.
