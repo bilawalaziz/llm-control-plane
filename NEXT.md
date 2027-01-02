@@ -192,9 +192,18 @@ only in a session's context is lost when the session ends.
 - [x] Re-run `loadtest/run_shed.sh` into a new directory. The latency and spend
       results from `loadtest/results/shed` were withdrawn because of the above;
       `loadtest/results/shed-20270102` replaces them.
-- [ ] A shed backend that is released after 30 s latches again on the next
-      request, because its old latencies are still in the p95 window. One probe
-      per 30 s against a 200-sample window makes recovery very slow.
+- [x] A shed backend that was released after 30 s latched again on the next
+      request, because its old latencies were still in the p95 window. They are
+      now forgotten and a short trial decides.
+- [x] A client that hung up early was counted as a fast answer, so a few
+      disconnects could end shedding on a backend that was still slow. A hang-up
+      now counts only when it was already slow.
+- [ ] Recovery from shedding has not been measured on the card. Run
+      `loadtest/run_shed.sh` into a new directory with `LOADTEST_STEPS=55:10,140:1`,
+      so the load falls inside each arm.
+- [ ] Requests that do not consent to a downgrade keep a shed backend from ever
+      being quiet, so a steady trickle of them delays its trial until the
+      200-sample window turns over.
 - [x] Two published figures overstated what was measured. The cache multiplier
       came from one of two runs that disagree (270 against 4.6 req/s, then 852
       against 6.3), and the policy cost quoted in the README and design docs was

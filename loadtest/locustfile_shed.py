@@ -18,7 +18,7 @@ import os
 
 from chat_user import StreamingChatUser
 from common import GATEWAY_BASE, OLLAMA_BASE, warm_models
-from locust import constant, events
+from locust import LoadTestShape, constant, events
 
 # The pair the quality report covers. Both must be resident: shedding between
 # two models means both are in VRAM at once, and on this host that is the whole
@@ -65,3 +65,17 @@ class ShedUser(StreamingChatUser):
         # exactly why the arm has to opt in explicitly.
         headers["x-lcp-allow-downgrade"] = "1"
         return headers
+
+
+# "40:10,140:1" is ten users until 40 s, then one until 140 s: pressure has to end
+# inside an arm for it to show a recovery. Overrides SHED_USERS and SHED_RUNTIME.
+if STEPS := os.environ.get("LOADTEST_STEPS"):
+
+    class StepLoad(LoadTestShape):
+        steps = [tuple(map(int, step.split(":"))) for step in STEPS.split(",")]
+
+        def tick(self) -> tuple[int, int] | None:
+            for until, users in self.steps:
+                if self.get_run_time() < until:
+                    return users, 10
+            return None

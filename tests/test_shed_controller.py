@@ -22,6 +22,7 @@ import json
 
 import pytest
 
+from llm_control_plane.router import BackendHealth
 from llm_control_plane.shed import (
     QualityEvidence,
     ShedController,
@@ -48,7 +49,13 @@ def _evidence(**kwargs) -> QualityEvidence:
 
 
 def _controller(**kwargs) -> ShedController:
-    base = {"latency_high_s": 2.0, "latency_low_s": 1.0, "spend_high": 0.9, "spend_low": 0.75}
+    base = {
+        "latency_high_s": 2.0,
+        "latency_low_s": 1.0,
+        "spend_high": 0.9,
+        "spend_low": 0.75,
+        "forget": lambda _: None,
+    }
     base.update(kwargs)
     return ShedController(**base)
 
@@ -184,20 +191,75 @@ def test_a_single_threshold_would_have_flapped():
 # -- the trap the latch creates ----------------------------------------------
 
 
-def test_a_quiet_backend_is_released_rather_than_shed_forever():
-    """Shedding starves the signal that would end it.
+class _SlowThenQuiet:
+    """A controller reading a real latency window, already shedding at t=1000."""
 
-    With traffic gone the rolling p95 stops updating, so it stays above the low
-    watermark for as long as nobody sends anything — which shedding guarantees.
-    The latch would be permanent, and the backend would never be tried again.
-    """
-    shedder = _controller(recovery_after_s=30.0)
-    assert shedder.pressure("mid", 2.4, 50, 100, now=1000.0) is ShedReason.LATENCY
+    def __init__(self) -> None:
+        self.health = BackendHealth("mid")
+        self.shedder = _controller(forget=lambda _: self.health.forget())
+        self.finish(200, 6.7)
+        assert self.passed(1, now=1000.0) == 0
 
-    # Same frozen p95, same observation count: nothing has been measured since.
-    assert shedder.pressure("mid", 2.4, 50, 100, now=1020.0) is ShedReason.LATENCY
-    assert shedder.pressure("mid", 2.4, 50, 100, now=1031.0) is None
-    assert shedder.is_shedding("mid") is False
+    def finish(self, count: int, seconds: float) -> None:
+        for _ in range(count):
+            self.health.observe(seconds)
+
+    def passed(self, count: int, now: float, tenant: str | None = None) -> int:
+        """How many of `count` requests reach the backend rather than being shed."""
+        health = self.health
+        return sum(
+            self.shedder.pressure(
+                "mid", health.p95(), health.samples, health.observations, tenant, now
+            )
+            is None
+            for _ in range(count)
+        )
+
+
+def test_a_recovered_backend_gets_its_traffic_back_after_one_trial():
+    """Judged on the trial alone: 200 old slow latencies would outvote it for an hour."""
+    rig = _SlowThenQuiet()
+    assert rig.passed(10, now=1020.0) == 0
+    assert rig.passed(10, now=1031.0) == 5
+    assert rig.shedder.is_shedding("mid") is True
+
+    rig.finish(5, 0.5)
+    assert rig.passed(20, now=1033.0) == 20
+    assert rig.shedder.is_shedding("mid") is False
+
+
+def test_a_backend_that_is_still_slow_sees_only_the_trial():
+    rig = _SlowThenQuiet()
+    for now in (1031.0, 1070.0, 1110.0):
+        assert rig.passed(50, now=now) == 5
+        rig.finish(5, 6.7)
+        assert rig.passed(50, now=now + 7) == 0
+
+
+def test_a_trial_that_produces_no_latency_is_followed_by_another():
+    """Failures are never observed, so a trial of them ends in silence."""
+    rig = _SlowThenQuiet()
+    assert rig.passed(10, now=1031.0) == 5
+    assert rig.passed(10, now=1050.0) == 0
+    assert rig.passed(10, now=1062.0) == 5
+
+
+def test_an_unfinished_trial_is_topped_up():
+    """Cache hits use places without a latency; starting over could never finish."""
+    rig = _SlowThenQuiet()
+    rig.passed(10, now=1031.0)
+    rig.finish(3, 0.5)
+    assert rig.passed(10, now=1032.0) == 0
+    assert rig.passed(10, now=1063.0) == 2
+    rig.finish(2, 0.5)
+    assert rig.passed(10, now=1064.0) == 10
+
+
+def test_a_request_shed_for_spend_does_not_use_a_trial_place():
+    rig = _SlowThenQuiet()
+    rig.shedder.observe_quota("acme", used_usd=95.0, limit_usd=100.0)
+    assert rig.passed(10, now=1031.0, tenant="acme") == 0
+    assert rig.passed(10, now=1032.0, tenant="beta") == 5
 
 
 def test_a_busy_backend_is_never_released_by_the_timer():

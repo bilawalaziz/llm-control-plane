@@ -19,6 +19,7 @@ not entitled to.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 
@@ -398,3 +399,41 @@ async def test_the_displaced_backend_stays_available_for_failover(
         )
 
     assert response.status_code == 200, "no failover back to the displaced backend"
+
+
+async def test_a_recovered_backend_answers_again(stub: StubBackend, stub_b: StubBackend, tmp_path):
+    settings = _settings(shed_quality_report=_report(tmp_path), shed_recovery_seconds=0.2)
+    answered = []
+    async for client, app in make_gateway(settings, _backends(stub, stub_b)):
+        _apply_pressure(app)
+        for request in range(9):
+            response = await client.post(
+                "/v1/chat/completions", json=_body(), headers={"x-lcp-allow-downgrade": "1"}
+            )
+            answered.append(CHEAP if "x-lcp-shed" in response.headers else EXPENSIVE)
+            if request == 0:
+                await asyncio.sleep(0.3)
+        assert app.state.service.shedder.is_shedding("expensive") is False
+
+    assert answered == [CHEAP] + [EXPENSIVE] * 8
+
+
+async def test_a_hang_up_counts_as_slow_but_never_as_fast(
+    stub: StubBackend, stub_b: StubBackend, tmp_path
+):
+    """Otherwise impatient clients pass a slow backend's recovery trial for it."""
+    settings = _settings(shed_quality_report=_report(tmp_path), shed_latency_low_s=0.5)
+    stub.inter_chunk_delay = 0.2
+    async for client, app in make_gateway(settings, _backends(stub, stub_b)):
+        health = app.state.service.health["expensive"]
+        for patience in (0.0, 0.7):
+            async with client.stream(
+                "POST", "/v1/chat/completions", json={**_body(), "stream": True}
+            ) as response:
+                lines = response.aiter_lines()
+                await anext(lines)
+                await asyncio.sleep(patience)
+            await asyncio.sleep(0.3)
+
+        assert health.samples == 1
+        assert health.mean() > 0.5

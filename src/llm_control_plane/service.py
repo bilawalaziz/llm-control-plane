@@ -367,6 +367,7 @@ class GatewayService:
             latency_low_s=self.settings.shed_latency_low_s,
             spend_high=self.settings.shed_spend_high,
             spend_low=self.settings.shed_spend_low,
+            forget=lambda backend: self.health[backend].forget(),
             recovery_after_s=self.settings.shed_recovery_seconds,
         )
         self.shed_pair = pair
@@ -1393,11 +1394,10 @@ class GatewayService:
                     failure = exc
                     UPSTREAM_ERRORS.labels(backend=spec.name, kind=exc.kind).inc()
                 finally:
-                    STAGE_LATENCY.labels(stage="upstream").observe(
-                        time.perf_counter() - upstream_started
-                    )
+                    elapsed = time.perf_counter() - upstream_started
+                    STAGE_LATENCY.labels(stage="upstream").observe(elapsed)
                     UPSTREAM_LATENCY.labels(backend=spec.name).observe(outcome.total_s)
-                    self._record_attempt(spec, outcome, failure_kind)
+                    self._record_attempt(spec, outcome, failure_kind, elapsed)
 
                 if failure is None:
                     break
@@ -1446,7 +1446,7 @@ class GatewayService:
             await self.finish(record, started, principal, admission)
 
     def _record_attempt(
-        self, spec: BackendSpec, outcome: StreamOutcome, failure_kind: str | None
+        self, spec: BackendSpec, outcome: StreamOutcome, failure_kind: str | None, elapsed: float
     ) -> None:
         """Feed one attempt's result back into the breaker and latency window.
 
@@ -1457,7 +1457,12 @@ class GatewayService:
         breaker = self.breakers[spec.name]
         if failure_kind is None:
             breaker.record_success()
-            self.router.observe(spec.name, outcome.total_s)
+            if outcome.finished:
+                self.router.observe(spec.name, outcome.total_s)
+            # A client that hung up proves only "at least this long": evidence
+            # that the backend is slow, never that it is fast.
+            elif elapsed > self.settings.shed_latency_low_s:
+                self.router.observe(spec.name, elapsed)
         elif counts_as_failure(failure_kind):
             breaker.record_failure()
 
@@ -1495,11 +1500,10 @@ class GatewayService:
                 last = exc
                 UPSTREAM_ERRORS.labels(backend=spec.name, kind=exc.kind).inc()
             finally:
-                STAGE_LATENCY.labels(stage="upstream").observe(
-                    time.perf_counter() - upstream_started
-                )
+                elapsed = time.perf_counter() - upstream_started
+                STAGE_LATENCY.labels(stage="upstream").observe(elapsed)
                 UPSTREAM_LATENCY.labels(backend=spec.name).observe(outcome.total_s)
-                self._record_attempt(spec, outcome, failure_kind)
+                self._record_attempt(spec, outcome, failure_kind, elapsed)
 
             if failure_kind is None:
                 record.decision = "allow"
